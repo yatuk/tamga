@@ -4,10 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type
 import { Button, ContentSwitcher, IconButton, InlineNotification, SkeletonText, Switch, TableContainer } from "@carbon/react";
 import { TrashCan } from "@carbon/icons-react";
 import { useHealth } from "@/hooks/useHealth";
+import { isSessionCredential } from "@/lib/session";
 import { permissionDenied, sessionRefused } from "@/lib/api/fetch-core";
 import type { TimeRange } from "@/lib/types";
 import { Bar } from "./motion";
 import { RefusedKeyNotice } from "./refused-key";
+import { useSignInNotice } from "./sign-in-notice";
 
 /** The page title, one sentence on what the page answers, and its controls. */
 export function PageHead({ title, lede, children }: { title: string; lede: ReactNode; children?: ReactNode }) {
@@ -60,7 +62,10 @@ export function DataNotice({
   // The health check is answered without a key, so it tells a proxy that is
   // down from one that is up and refused the key or could not serve the data.
   const health = useHealth();
+  const signIn = useSignInNotice();
   if (adminKey && !failed && !error) return null;
+  // Without a key, a deployment with company sign-in offers that first.
+  if (!adminKey && signIn) return signIn;
   const denied = adminKey ? permissionDenied(error) : null;
   // A session the proxy no longer honours is not a wrong key, and says so itself.
   const session = adminKey ? sessionRefused(error) : null;
@@ -70,7 +75,9 @@ export function DataNotice({
   const [title, subtitle] = !adminKey
     ? ["No admin key in this browser.", "Add one under Settings to read the proxy's data."]
     : denied
-      ? [`This key's role cannot read ${what}.`, `${denied.needs} Use a key with a higher role under Settings.`]
+      ? isSessionCredential(adminKey)
+        ? [`Your role cannot read ${what}.`, `${denied.needs} An admin can give you a higher role.`]
+        : [`This key's role cannot read ${what}.`, `${denied.needs} Use a key with a higher role under Settings.`]
       : session
         ? [session.title, session.detail]
         : health.data && !health.isError

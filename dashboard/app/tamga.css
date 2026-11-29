@@ -202,6 +202,12 @@ html {
   border-radius: 50%;
   background: var(--tamga-mark-checking);
 }
+/* A person's address, of any length, in the one line of the header. */
+.tamga .t-who {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* Up is a full dot, down an empty one. The words beside it say which. */
 .tamga .t-dot[data-state="up"] {
   background: currentColor;

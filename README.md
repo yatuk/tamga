@@ -353,6 +353,7 @@ is published yet.
 | [Benchmarks](docs/benchmarks/README.md) | Method, corpora and per-category results |
 | [Agents](docs/agents.md) · [Editors](docs/ide.md) · [MCP](docs/mcp.md) | Coding agents, editor assistants and MCP servers through Tamga |
 | [LiteLLM](docs/litellm.md) · [ICAP](docs/icap.md) · [Browser extension](docs/browser-extension.md) | Other ways in |
+| [Company sign-in](docs/sso.md) | OpenID Connect for the console, with roles from groups |
 | [Compliance](docs/compliance/) | KVKK, BDDK, GDPR and OWASP LLM Top 10 mappings |
 | [Threat model](docs/threat-model.md) · [SECURITY.md](SECURITY.md) | Trust boundaries and reporting a vulnerability |
 | [Development](docs/development.md) · [Writing a scanner](docs/scanner-development.md) | Repository layout, local commands |

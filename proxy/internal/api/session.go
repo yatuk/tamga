@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -52,6 +53,46 @@ func (cfg Config) accountRole(userID string) (string, bool) {
 	return "", false
 }
 
+// Where the role of an account comes from, as a sign-in is recorded.
+const (
+	roleFromAdmin   = "assigned"
+	roleFromGroups  = "groups"
+	roleFromDefault = "default"
+)
+
+// signInRole is accountRole for an account that may also bring a role from
+// its identity provider's groups. groupRole is "" for every other account.
+//
+// The order is: the role an admin assigned, whether it is more or less than
+// the groups say; then the groups, unless an admin took the account's role
+// away, which holds until an admin assigns one again; then the operator's
+// default. An account none of them covers has no access.
+func (cfg Config) signInRole(userID, groupRole string) (role, from string, ok bool) {
+	removed := false
+	if cfg.Users != nil && userID != "" {
+		if role, ok := cfg.Users.Role(userID); ok {
+			return strings.ToLower(strings.TrimSpace(role)), roleFromAdmin, true
+		}
+		removed = cfg.Users.RoleRemoved(userID)
+	}
+	if groupRole = strings.ToLower(groupRole); users.IsValidRole(groupRole) && !removed {
+		return groupRole, roleFromGroups, true
+	}
+	if role, ok := cfg.accountRole(userID); ok {
+		return role, roleFromDefault, true
+	}
+	return "", "", false
+}
+
+// claimedGroupRole is the role a session token brings from a company
+// sign-in. It counts for an account of that sign-in, while it is on.
+func (cfg Config) claimedGroupRole(claims *auth.Claims) string {
+	if cfg.OIDC == nil || !auth.IsOIDCUser(claims.Sub) {
+		return ""
+	}
+	return claims.GroupRole
+}
+
 // writeAccountNotAssigned answers an account that has no role. The body
 // carries the id an admin assigns a role to (PUT /team/{id}/role), which
 // the static admin key can do before any user exists.
@@ -91,9 +132,11 @@ type sessionRefusal string
 // interval of 30 s on the others).
 //
 // A user the store does not know has no assigned role and is refused,
-// whatever the token says, unless the operator set a default role. Without a
-// user store the token is all there is, and nothing can be revoked. A role
-// that is none of the three opens nothing: see roleHasScope.
+// whatever the token says, unless the operator set a default role or the
+// token is of a company sign-in whose groups mapped to a role: see
+// signInRole. Without a user store the token is all there is, and nothing
+// can be revoked. A role that is none of the three opens nothing: see
+// roleHasScope.
 func (cfg Config) sessionRole(claims *auth.Claims) (string, sessionRefusal) {
 	if cfg.Users == nil {
 		return strings.ToLower(strings.TrimSpace(claims.Role)), ""
@@ -101,7 +144,7 @@ func (cfg Config) sessionRole(claims *auth.Claims) (string, sessionRefusal) {
 	if claims.Sub != "" && claims.Iat <= cfg.Users.SessionsValidFrom(claims.Sub) {
 		return "", codeSessionRevoked
 	}
-	role, ok := cfg.accountRole(claims.Sub)
+	role, _, ok := cfg.signInRole(claims.Sub, cfg.claimedGroupRole(claims))
 	if !ok {
 		return "", codeAccountNotAssigned
 	}
@@ -156,32 +199,41 @@ func writeGitHubOAuthNotConfigured(w http.ResponseWriter) {
 	})
 }
 
-// issueSession signs a session token for an account that has role and
-// writes the sign-in answer.
+// errRevokedAhead: the account's sessions were revoked at a time further
+// ahead of this server's clock than replicas may differ.
+var errRevokedAhead = errors.New("sessions of this account were revoked at a time ahead of this server's clock; check the clocks of the replicas")
+
+// signSession signs a session token good for lifetime.
 //
 // The token is dated after the user's last revocation. Issue times are whole
 // seconds, so a sign-in in the second of a revocation (a role was just
 // assigned, the user just signed out) would otherwise look like one of the
 // tokens that revocation ended.
-func (cfg Config) issueSession(w http.ResponseWriter, jwtSecret string, claims auth.Claims) {
+func (cfg Config) signSession(jwtSecret string, claims auth.Claims, lifetime time.Duration) (string, error) {
 	now := time.Now()
 	claims.Iat = now.Unix()
 	if cfg.Users != nil {
 		if from := cfg.Users.SessionsValidFrom(claims.Sub); from >= claims.Iat {
 			if from-claims.Iat >= int64(auth.Leeway/time.Second) {
-				// The revocation is dated ahead of this server's clock by
-				// more than replicas may differ. A token dated after it
-				// would be refused as coming from the future.
-				writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-					"error": "sessions of this account were revoked at a time ahead of this server's clock; check the clocks of the replicas",
-				})
-				return
+				// A token dated after it would be refused as coming from
+				// the future.
+				return "", errRevokedAhead
 			}
 			claims.Iat = from + 1
 		}
 	}
-	claims.Exp = now.Add(sessionLifetime).Unix()
-	token, err := auth.CreateToken(claims, []byte(jwtSecret))
+	claims.Exp = now.Add(lifetime).Unix()
+	return auth.CreateToken(claims, []byte(jwtSecret))
+}
+
+// issueSession signs a session token for an account that has role and
+// writes the sign-in answer.
+func (cfg Config) issueSession(w http.ResponseWriter, jwtSecret string, claims auth.Claims) {
+	token, err := cfg.signSession(jwtSecret, claims, sessionLifetime)
+	if errors.Is(err, errRevokedAhead) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create token"})
 		return
@@ -206,15 +258,35 @@ func (cfg Config) issueSession(w http.ResponseWriter, jwtSecret string, claims a
 // Like GET /auth/session it validates the token itself and acts on that
 // token's user only, so a token that no longer opens the management API
 // (its account lost its role) can still be signed out.
+//
+// A session cookie is also taken back, whatever its token is worth by now,
+// and the answer then says where the browser goes to sign out at the
+// identity provider, when it offers that.
 func (cfg Config) handleLogout(w http.ResponseWriter, r *http.Request) {
 	jwtSecret, ok := cfg.sessionSecret(w)
 	if !ok {
 		return
 	}
-	token := bearerToken(r)
+	token, fromCookie, refused := cfg.sessionToken(r)
+	if refused != "" {
+		cfg.refuseCookie(w, r, refused)
+		return
+	}
 	if token == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no bearer token"})
 		return
+	}
+	if fromCookie {
+		cfg.clearSessionCookie(w)
+	}
+	signedOut := func() {
+		body := map[string]interface{}{"ok": true}
+		if fromCookie {
+			if at := cfg.OIDC.Client.EndSessionURL(r.Context(), cfg.OIDC.ConsoleURL+oidcSignInPath); at != "" {
+				body["end_session_url"] = at
+			}
+		}
+		writeJSON(w, http.StatusOK, body)
 	}
 	claims, err := auth.ParseToken(token, []byte(jwtSecret))
 	if err != nil || claims.Sub == "" {
@@ -228,7 +300,7 @@ func (cfg Config) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// Signing out twice is not an error, and does not move the time again:
 	// a token that is already revoked revokes nothing.
 	if claims.Iat <= cfg.Users.SessionsValidFrom(claims.Sub) {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+		signedOut()
 		return
 	}
 	if _, err := cfg.Users.RevokeSessions(claims.Sub); err != nil {
@@ -242,5 +314,5 @@ func (cfg Config) handleLogout(w http.ResponseWriter, r *http.Request) {
 			Actor:  actorUserPrefix + claims.Sub,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+	signedOut()
 }

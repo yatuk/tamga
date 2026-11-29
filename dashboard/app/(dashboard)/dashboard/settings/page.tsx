@@ -29,6 +29,7 @@ import {
 import { AsOf, asOfWords, failureWords, HealthDetailNotice, held } from "@/components/console/health";
 import { uptimeText } from "@/components/console/names";
 import { PageHead, Refused, ScrollTable, Section } from "@/components/console/page";
+import { CompanySignInSection } from "@/components/console/session";
 import { FORGET_STORED_KEY, forgottenWords, KEY_IN_USE, storedKeyNote } from "@/components/console/refused-key";
 import { useAdminKeySource } from "@/hooks/useAdminKey";
 import { HEALTH_KEY } from "@/hooks/useHealth";
@@ -65,7 +66,14 @@ export default function SettingsPage() {
             ))}
           </TabList>
           <TabPanels>
-            <TabPanel>{m.tab === "access" ? <Access m={m} /> : null}</TabPanel>
+            <TabPanel>
+              {m.tab === "access" ? (
+                <>
+                  <CompanySignInSection />
+                  <Access m={m} />
+                </>
+              ) : null}
+            </TabPanel>
             <TabPanel>{m.tab === "retention" ? <Window m={m} /> : null}</TabPanel>
             <TabPanel>{m.tab === "providers" ? <Providers m={m} /> : null}</TabPanel>
             <TabPanel>{m.tab === "runtime" ? <Runtime m={m} /> : null}</TabPanel>
@@ -110,7 +118,7 @@ function Access({ m }: { m: Page }) {
           onChange={(e) => m.setDraft(e.target.value)}
         />
         <div className="t-buttons">
-          <Button type="submit" kind="primary" size="md" disabled={m.draft === m.saved}>
+          <Button type="submit" kind="primary" size="md" disabled={m.draft === m.savedKey}>
             Save the key
           </Button>
         </div>
@@ -400,7 +408,7 @@ function SSOForm({ config, onSave }: { config: SSOSettings | undefined; onSave: 
         lowContrast
         hideCloseButton
         title="No sign-in uses these settings yet."
-        subtitle="The proxy stores them and reads them nowhere: nobody signs in over SAML or OpenID Connect, and saving this form admits or refuses no one. Today people sign in through GitHub OAuth, which is configured on the proxy, or use a key."
+        subtitle="The proxy stores them and reads them nowhere: saving this form admits or refuses no one. Today people sign in through GitHub OAuth, which is configured on the proxy, or use a key. Sign-in with a company account (OpenID Connect) is set on the proxy too, with TAMGA_OIDC_ISSUER. There is no SAML sign-in."
         style={{ marginTop: "1rem", maxWidth: "none" }}
       />
       <form

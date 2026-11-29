@@ -32,6 +32,7 @@ The review behind this page is the maintainer's own.
 | Caller → proxy path (`/v1`, `/anthropic`, …) | Applications and agents. Authenticated only if they send a Tamga key; required only with `TAMGA_REQUIRE_KEY=true` | Prompts, tool results, attachments, the caller's provider credential |
 | Text inside a request | Whoever wrote the user input, the retrieved document or the tool result. Never trusted | Instructions and data aimed at the model |
 | Operator → management API and console (`/api/v1`) | Admin key, API keys (read, write, admin), signed-in users with a role | Policy, keys, roles, alert destinations, stored events |
+| Proxy → identity provider (company sign-in, off by default) | The company's provider, trusted for who someone is and which groups they are in | The sign-in code and the client secret out; an ID token in, checked and not kept |
 | Policy file | Whoever can write the file on the host, and the API roles above | Every decision the proxy makes |
 | Proxy → PostgreSQL, Redis, NATS, analyzer, classifier, scanner service | The operator's own network. Plain connections in the Compose stack; the analyzer, classifier and scanner service take calls only with a token of their own, and TLS to them is optional | Request metadata, masked findings, vault tokens, events; request text to the analyzer, classifier or scanner service only when enabled |
 | Proxy → model provider | A third party | Every request that is not blocked, masked where the policy masks |
@@ -46,7 +47,7 @@ The review behind this page is the maintainer's own.
    memory while a request is handled; not written to the database.
 2. Findings: what was detected, stored with a masked or hashed match.
 3. Credentials: the admin key, Tamga API keys, the session secret
-   (`TAMGA_JWT_SECRET`), provider keys in pools and passing through, webhook
+   (`TAMGA_JWT_SECRET`), the company sign-in client secret, provider keys in pools and passing through, webhook
    tokens, the vault key, the finding hash key, the canary token.
 4. The policy: it decides what is blocked, masked and where traffic may go.
 5. The audit log (administrative actions) and the request log (decisions).
@@ -163,6 +164,8 @@ tag. Signing rests on GitHub Actions and Sigstore's public instance.
 | Privileged policy sections need the admin role; with `governance.require_dual_control` a second person approves, and turning it off needs one too | `proxy/internal/api/policy_change.go`; `policy_governance_test.go` (`TestPrivilegeSplitOnPut`, `TestDirectWritesRefusedUnderDualControl`, `TestTurningDualControlOffNeedsASecondPerson`) |
 | Every policy change, key change and refused credential is written to the audit log with the actor taken from the credential; entries are hash-chained | `policy_governance_test.go` (`TestEveryPolicyChangeIsAudited`, `TestActorComesFromTheCredential`); `proxy/internal/api/refusal_audit.go`; `proxy/internal/incidents/audit.go`, `audit_test.go` |
 | Reading or erasing a person's stored data is admin-only and audited without the selector's value | `proxy/internal/api/privacy.go`, `privacy_audit_test.go` |
+| Company sign-in: code flow with PKCE, state bound to the browser and used once, nonce, an allow-list of signature algorithms; no mapped group and no assignment is no access; sign-in, refusal and sign-out are audited | `proxy/internal/auth/oidc_test.go`, `proxy/internal/api/oidc_test.go` (`TestOIDCRefusals`, `TestOIDCStateIsUsedOnce`, `TestOIDCUnmappedGroup`, `TestOIDCNoOpenRedirect`) |
+| The session cookie is `HttpOnly` and is read only with a header no form can send and, on a write, the console's origin; a token of the provider's never reaches the browser | `proxy/internal/api/session_cookie.go`; `oidc_test.go` (`TestOIDCCookieNeedsTheConsole`, `TestOIDCBrowserSeesNoSecret`) |
 | Sessions end when a role changes; nobody changes their own role; the last admin cannot be demoted | `proxy/internal/api/session_test.go`, `authz_test.go` (`TestTeamRoleGuards`) |
 | The policy mount is read-only by default in Compose and always in the chart | `deploy/docker-compose.yml`; `proxy/internal/api/policy_file_test.go` |
 
@@ -178,6 +181,15 @@ the policy file on disk is outside both, and the log records only that the
 file changed. Whoever controls the host, the database or the environment
 variables controls everything. The console keeps the key a person enters in
 that browser's local storage.
+
+With company sign-in the identity provider decides who is who: whoever
+administers it, or can put an account into a mapped group, can become an
+admin here. An account disabled there keeps an open session for up to 8
+hours unless its sessions are revoked. Whoever holds `TAMGA_JWT_SECRET` can
+sign a session for any account. A script injected into the console could
+act with the session while the page is open, though not read it; the
+cookie is shared with any other service on the proxy's host name
+([company sign-in](sso.md#in-the-browser)).
 
 ### 7. The model provider
 
