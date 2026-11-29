@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import NextLink from "next/link";
-import { Button, Theme } from "@carbon/react";
+import { Theme } from "@carbon/react";
+import { LinkButton } from "./link-button";
 
 /** The frame of the sign-in and sign-up pages: the mark, and one thing to do. */
 export function AuthFrame({ children }: { children: ReactNode }) {
@@ -24,9 +24,9 @@ export function NoAccounts({ title, children }: { title: string; children: React
     <AuthFrame>
       <h1>{title}</h1>
       <p className="t-lede">{children}</p>
-      <Button as={NextLink} href="/dashboard" kind="primary" size="lg" style={{ marginTop: "2rem" }}>
+      <LinkButton href="/dashboard" kind="primary" size="lg" style={{ marginTop: "2rem" }}>
         Open the console
-      </Button>
+      </LinkButton>
     </AuthFrame>
   );
 }
