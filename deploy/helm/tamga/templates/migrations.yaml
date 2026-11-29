@@ -1,20 +1,18 @@
 {{- if .Values.migrations.enabled }}
 {{- $m := .Values.migrations }}
 {{- /*
-The migration Job runs as a Helm hook: after the first install, before each
-upgrade. The ConfigMap with the SQL files is a hook too, so that the Job of an
-upgrade sees the files of the new chart, not those of the release that is
-being replaced.
+An ordinary Job, not a Helm hook: a post-install hook would run only after
+"helm install --wait" saw the proxy ready, and the proxy waits for the schema.
+A Job cannot be changed, so its name carries a hash of what it runs with: a
+new Job runs when the migrations or their settings change.
 */}}
+{{- $name := include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+{{- $hash := include "tamga.migrationsHash" $ }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+  name: {{ $name }}
   labels: {{- include "tamga.labels" (dict "root" $ "component" "migrations") | nindent 4 }}
-  annotations:
-    "helm.sh/hook": post-install,pre-upgrade
-    "helm.sh/hook-weight": "-5"
-    "helm.sh/hook-delete-policy": before-hook-creation
 data:
 {{ (.Files.Glob "files/migrate.sh").AsConfig | indent 2 }}
 {{ (.Files.Glob "files/migrations/*.up.sql").AsConfig | indent 2 }}
@@ -22,12 +20,8 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+  name: {{ $name }}-{{ $hash }}
   labels: {{- include "tamga.labels" (dict "root" $ "component" "migrations") | nindent 4 }}
-  annotations:
-    "helm.sh/hook": post-install,pre-upgrade
-    "helm.sh/hook-weight": "0"
-    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   backoffLimit: 3
   activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
@@ -71,7 +65,7 @@ spec:
       volumes:
         - name: migrations
           configMap:
-            name: {{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+            name: {{ $name }}
         - name: tmp
           emptyDir: {}
       {{- include "tamga.scheduling" (dict "cfg" $m) | nindent 6 }}

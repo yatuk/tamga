@@ -336,6 +336,53 @@ nothing.
 {{- end -}}
 {{- end -}}
 
+{{/* A short hash of everything the migration Job runs with. */}}
+{{- define "tamga.migrationsHash" -}}
+{{- list .Values.migrations .Values.global .Values.serviceAccount .Values.secrets.existingSecret .Values.postgresql.enabled .Values.postgresql.auth .Values.externalDatabase .Chart.Version ((.Files.Glob "files/migrat*").AsConfig) ((.Files.Glob "files/migrations/*.up.sql").AsConfig) | toJson | sha256sum | trunc 8 -}}
+{{- end -}}
+
+{{/*
+The proxy reads its database and Redis once, when it starts, and goes on in
+memory when they do not answer. So it starts after them: after the last
+migration is recorded, or, with migrations.enabled false, after the database
+accepts connections. An external Redis is not waited for.
+*/}}
+{{- define "tamga.waitInit" -}}
+{{- $m := .Values.migrations -}}
+- name: wait-for-data
+  image: {{ include "tamga.image" (dict "root" . "image" $m.image "defaultTag" "") | quote }}
+  imagePullPolicy: {{ $m.image.pullPolicy }}
+  securityContext: {{- include "tamga.securityContext" (dict "root" . "cfg" $m) | nindent 4 }}
+  command:
+    - sh
+    - -c
+    - |
+{{ .Files.Get "files/wait.sh" | indent 6 }}
+  env:
+    - name: HOME
+      value: /tmp
+    - name: WAIT_SECONDS
+      value: {{ $m.waitSeconds | quote }}
+    {{- if $m.enabled }}
+    - name: LAST_MIGRATION
+      value: {{ include "tamga.lastMigration" . | quote }}
+    {{- end }}
+    {{- if .Values.redis.enabled }}
+    - name: REDIS_HOST
+      value: {{ include "tamga.componentName" (dict "root" . "component" "redis") | quote }}
+    {{- end }}
+    {{- include "tamga.dbEnv" (dict "root" . "name" "TAMGA_DB_URL") | nindent 4 }}
+  resources: {{- toYaml $m.resources | nindent 4 }}
+{{- end -}}
+
+{{- define "tamga.lastMigration" -}}
+{{- $last := "" -}}
+{{- range $path, $_ := .Files.Glob "files/migrations/*.up.sql" -}}
+{{- $last = trimSuffix ".up.sql" (base $path) -}}
+{{- end -}}
+{{- $last -}}
+{{- end -}}
+
 {{/* storageClassName for a claim: empty leaves the line out, "-" writes "". Takes the persistence block. */}}
 {{- define "tamga.storageClass" -}}
 {{- if .storageClass -}}
