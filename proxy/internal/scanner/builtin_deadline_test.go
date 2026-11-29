@@ -93,7 +93,12 @@ func TestBuiltinScannersHonourTheDeadlineOnALargeInput(t *testing.T) {
 	// normaliser, which cannot be interrupted), and far below the four to
 	// five seconds the same scan takes when the deadline is ignored on the
 	// machine this was written on. A slower machine still has to stop.
-	const bound = 3 * time.Second
+	bound := 3 * time.Second
+	if raceDetector {
+		// About six times slower, and over 3 s on a busy CI machine, where the
+		// whole scan takes far longer than this too.
+		bound = 12 * time.Second
+	}
 
 	for _, mode := range []PipelineMode{ModeSync, ModeAdaptive} {
 		t.Run(string(mode), func(t *testing.T) {
