@@ -5,6 +5,7 @@
 | `docker-compose.yml` | Profile `full`: the full stack on one host: proxy, analyzer, scanner service, console, PostgreSQL, Redis, NATS, Jaeger. Profile `minimal`: the proxy alone, with no database. See the [root README](../README.md#quick-start) and [Docker Compose profiles](../docs/operations.md#docker-compose-profiles). |
 | `edge/Caddyfile` | The TLS edge of the full profile, in front of the proxy and the console. See [TLS](../docs/operations.md#tls). |
 | `docker-compose.public.yml` | Added to `docker-compose.yml` when the edge serves a public DNS name: publishes port 80 for Let's Encrypt. |
+| `helm/tamga/` | A Helm chart for the whole stack: proxy, console, analyzer, PostgreSQL, Redis, the migrations, and optionally the scanner service, classifier and NATS. See [Kubernetes](../docs/kubernetes.md). |
 | `helm/tamga-proxy/` | A Helm chart for the proxy alone. |
 | `terraform/aws/` | An EKS cluster on AWS with that chart installed in it. |
 | `migrations/` | The PostgreSQL schema. |
@@ -28,7 +29,13 @@ environment and Compose setting table is in
 
 ## Helm
 
-The chart installs the proxy only:
+Two charts. `helm/tamga` installs the whole stack, with NetworkPolicy, Ingress,
+generated credentials and a migration Job; its guide is
+[docs/kubernetes.md](../docs/kubernetes.md) and its values are in
+[helm/tamga/README.md](helm/tamga/README.md). The rest of this section is about
+`helm/tamga-proxy`, which installs the proxy only and is unchanged.
+
+The `tamga-proxy` chart installs the proxy only:
 
 - a `Deployment` (non-root user 1001, read-only root filesystem, all
   capabilities dropped), listening on port 8443,
@@ -41,7 +48,7 @@ The chart installs the proxy only:
 - a `ConfigMap` with the policy when `policy.inline` is set.
 
 It does not install PostgreSQL, Redis, the analyzer, NATS or the console, and
-it has no Ingress or NetworkPolicy.
+it has no Ingress or NetworkPolicy; the `tamga` chart does.
 
 ```bash
 helm upgrade --install tamga-proxy ./helm/tamga-proxy \
@@ -262,8 +269,10 @@ Things to know before applying:
 ## SQL migrations
 
 `migrations/` holds numbered pairs, `NNN_name.up.sql` and `NNN_name.down.sql`.
-Nothing in the repository applies them for you outside Docker Compose, and
-nothing records which ones a database has had.
+Nothing in the repository applies them for you outside Docker Compose and the
+`helm/tamga` chart (whose Job records them in `tamga_schema_migrations`;
+[docs/kubernetes.md](../docs/kubernetes.md#migrations)), and nothing else records
+which ones a database has had.
 
 - Docker Compose mounts every `.up.sql` into the PostgreSQL image's init
   directory, so a new, empty data volume gets the whole schema. An existing

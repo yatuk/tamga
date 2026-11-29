@@ -1,0 +1,52 @@
+{{- if .Values.ingress.enabled }}
+{{- $hosts := list }}
+{{- with .Values.ingress.proxy.host }}{{ $hosts = append $hosts . }}{{ end }}
+{{- with .Values.ingress.console.host }}{{ $hosts = append $hosts . }}{{ end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "tamga.fullname" . }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "ingress") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        {{- range $hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- with .Values.ingress.tls.secretName }}
+      secretName: {{ . | quote }}
+      {{- end }}
+  {{- end }}
+  rules:
+    {{- with .Values.ingress.proxy.host }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tamga.componentName" (dict "root" $ "component" "proxy") }}
+                port:
+                  name: http
+    {{- end }}
+    {{- with .Values.ingress.console.host }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tamga.componentName" (dict "root" $ "component" "console") }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}

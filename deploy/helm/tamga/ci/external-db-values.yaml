@@ -1,0 +1,73 @@
+# PostgreSQL and Redis outside the cluster, each URL in a Secret you made:
+#
+#   kubectl -n tamga create secret generic tamga-external \
+#     --from-literal=TAMGA_ADMIN_KEY=... \
+#     --from-literal=TAMGA_ANALYZER_TOKEN=... \
+#     --from-literal=TAMGA_DB_URL='postgresql://tamga:...@db.example.invalid:5432/tamga?sslmode=require' \
+#     --from-literal=REDIS_URL='rediss://:...@cache.example.invalid:6380'
+#
+# The Secret holds the database and Redis URLs under the default key names;
+# secrets.existingSecret supplies the admin key and the analyzer token.
+# TLS at the Ingress, autoscaling for the proxy, a ServiceMonitor.
+secrets:
+  existingSecret: tamga-external
+
+postgresql:
+  enabled: false
+externalDatabase:
+  existingSecret: tamga-external
+  secretKey: TAMGA_DB_URL
+
+redis:
+  enabled: false
+externalRedis:
+  existingSecret: tamga-external
+  secretKey: REDIS_URL
+
+proxy:
+  trustedProxies: ["10.244.0.0/16"]
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 12
+  env:
+    TAMGA_REGION: eu
+
+ingress:
+  enabled: true
+  className: public
+  proxy:
+    host: tamga.example.invalid
+  console:
+    host: tamga-console.example.invalid
+  tls:
+    enabled: true
+    secretName: tamga-tls
+
+# The NetworkPolicy denies egress that is not listed: allow the database and
+# the Redis server by address (documentation ranges here).
+networkPolicy:
+  extraEgress:
+    proxy:
+      - to:
+          - ipBlock: {cidr: 203.0.113.10/32}
+        ports: [{port: 5432, protocol: TCP}]
+      - to:
+          - ipBlock: {cidr: 203.0.113.20/32}
+        ports: [{port: 6380, protocol: TCP}]
+    analyzer:
+      - to:
+          - ipBlock: {cidr: 203.0.113.10/32}
+        ports: [{port: 5432, protocol: TCP}]
+    migrations:
+      - to:
+          - ipBlock: {cidr: 203.0.113.10/32}
+        ports: [{port: 5432, protocol: TCP}]
+
+serviceMonitor:
+  enabled: true
+  labels:
+    release: monitoring
+  authorization:
+    secretName: tamga-metrics-token
+    key: token

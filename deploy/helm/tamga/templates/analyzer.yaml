@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "analyzer") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "analyzer") | nindent 4 }}
+spec:
+  replicas: {{ .Values.analyzer.replicaCount }}
+  selector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "analyzer") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tamga.selectorLabels" (dict "root" $ "component" "analyzer") | nindent 8 }}
+        {{- with .Values.analyzer.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        {{- if not .Values.secrets.existingSecret }}
+        checksum/secret: {{ list .Values.secrets .Values.postgresql.auth .Values.redis.auth | toJson | sha256sum }}
+        {{- end }}
+        {{- with .Values.analyzer.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "tamga.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "tamga.podSecurityContext" (dict "root" $ "cfg" .Values.analyzer) | nindent 8 }}
+      {{- include "tamga.imagePullSecrets" $ | nindent 6 }}
+      containers:
+        - name: analyzer
+          image: {{ include "tamga.image" (dict "root" $ "image" .Values.analyzer.image "defaultTag" (include "tamga.appTag" $)) | quote }}
+          imagePullPolicy: {{ .Values.analyzer.image.pullPolicy }}
+          securityContext: {{- include "tamga.securityContext" (dict "root" $ "cfg" .Values.analyzer) | nindent 12 }}
+          # The command is the image's own: uvicorn on port 8444, as in
+          # docker-compose.yml.
+          ports:
+            - name: http
+              containerPort: 8444
+              protocol: TCP
+            - name: grpc
+              containerPort: 50051
+              protocol: TCP
+          env:
+            # The home of the image's user is /app, which is read-only here:
+            # whatever a library caches under the home goes to /tmp.
+            - name: HOME
+              value: /tmp
+            - name: TAMGA_GRPC_PORT
+              value: "50051"
+            - name: TAMGA_ANALYZER_WORKERS
+              value: {{ .Values.analyzer.workers | quote }}
+            {{- with .Values.analyzer.llmJudge }}
+            - name: TAMGA_LLM_JUDGE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- include "tamga.dbEnv" (dict "root" $ "name" "DATABASE_URL") | nindent 12 }}
+            {{- include "tamga.secretEnv" (dict "root" $ "name" "TAMGA_ANALYZER_TOKEN" "key" "TAMGA_ANALYZER_TOKEN") | nindent 12 }}
+            - name: TAMGA_REQUIRE_SERVICE_TOKENS
+              value: {{ .Values.requireServiceTokens | quote }}
+            {{- range $name, $value := .Values.analyzer.env }}
+            {{- if ne (toString $value) "" }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
+            {{- range .Values.analyzer.extraSecretEnv }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: {{ .key }}
+            {{- end }}
+          # spaCy and Presidio load at start: allow up to three minutes.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.analyzer.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- include "tamga.scheduling" (dict "cfg" .Values.analyzer) | nindent 6 }}
+      {{- include "tamga.topologySpread" (dict "root" $ "component" "analyzer" "cfg" .Values.analyzer) | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "analyzer") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "analyzer") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8444
+      targetPort: http
+      protocol: TCP
+    - name: grpc
+      port: 50051
+      targetPort: grpc
+      protocol: TCP
+  selector: {{- include "tamga.selectorLabels" (dict "root" $ "component" "analyzer") | nindent 4 }}
+---
+{{- include "tamga.pdb" (dict "root" $ "component" "analyzer" "cfg" .Values.analyzer "replicas" .Values.analyzer.replicaCount) }}

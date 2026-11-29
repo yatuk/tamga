@@ -1,0 +1,597 @@
+# The whole Tamga stack: proxy, console, analyzer, PostgreSQL, Redis and the
+# SQL migrations, and optionally the scanner service, the classifier and NATS.
+# deploy/docker-compose.yml is the reference for names, ports, tokens and
+# limits. deploy/helm/tamga-proxy installs the proxy alone and is unchanged.
+#
+# Every default passes Pod Security "restricted": non-root user, read-only
+# root filesystem, all capabilities dropped, seccomp RuntimeDefault, no
+# service-account token.
+
+global:
+  # One registry for every image of the chart, bundled PostgreSQL, Redis and
+  # NATS included. Empty: each component's image.registry is used. Set it to
+  # a private mirror that holds copies of all the images (docs/kubernetes.md,
+  # "Private registry and offline installs").
+  imageRegistry: ""
+  # Secrets of type kubernetes.io/dockerconfigjson that the pods pull with:
+  # [{name: my-registry-secret}]
+  imagePullSecrets: []
+  # Applied to every pod and container, then overridden by the component's
+  # own podSecurityContext and securityContext. Leave these as they are.
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    capabilities:
+      drop: ["ALL"]
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # The pods never get a service-account token; the stack calls no
+  # Kubernetes API.
+
+# Credentials. Either set existingSecret to a Secret you created, or leave it
+# empty and the chart creates one. Every value left empty is generated once
+# (40 random letters and digits) and kept across `helm upgrade` by reading
+# the Secret that is already in the cluster. A value you give must not be a
+# placeholder such as change-me or password: the render fails.
+#
+# existingSecret must hold these keys:
+#   TAMGA_ADMIN_KEY, TAMGA_ANALYZER_TOKEN;
+#   TAMGA_SCANNER_SERVICE_TOKEN when scannerService.enabled;
+#   TAMGA_CLASSIFIER_TOKEN when classifier.enabled;
+#   POSTGRES_PASSWORD when postgresql.enabled, REDIS_PASSWORD when
+#   redis.enabled (each unless that component has its own existingSecret);
+# and may hold these, which are passed to the proxy when present:
+#   TAMGA_JWT_SECRET, TAMGA_VAULT_KEY, TAMGA_FINDING_HASH_KEY.
+# With existingSecret set, the inline values below are refused, not ignored.
+secrets:
+  existingSecret: ""
+  # TAMGA_ADMIN_KEY, the management API key. At least 16 characters.
+  adminKey: ""
+  # TAMGA_ANALYZER_TOKEN. The proxy and the analyzer share it.
+  analyzerToken: ""
+  # TAMGA_SCANNER_SERVICE_TOKEN, used only when scannerService.enabled.
+  scannerServiceToken: ""
+  # TAMGA_CLASSIFIER_TOKEN, used only when classifier.enabled.
+  classifierToken: ""
+  # Optional. Passed to the proxy only when set. See docs/operations.md,
+  # "Configuration". Generate: openssl rand -hex 32 (TAMGA_JWT_SECRET),
+  # openssl rand -base64 32 (the other two).
+  jwtSecret: ""
+  vaultKey: ""
+  findingHashKey: ""
+
+# TAMGA_REQUIRE_SERVICE_TOKENS for the proxy, the analyzer, the scanner
+# service and the classifier. With true none of them starts without its
+# token (docs/operations.md, "Internal service tokens").
+requireServiceTokens: true
+
+# The proxy's policy. Empty: the policy built into the image. Otherwise a
+# complete policy document, mounted read-only from a ConfigMap at
+# /etc/tamga/policy.yaml. The console shows the policy and cannot save
+# changes to it; change this value and upgrade.
+policy:
+  inline: ""
+
+proxy:
+  replicaCount: 2
+  image:
+    registry: ghcr.io
+    repository: yatuk/tamga
+    # Empty: the chart's appVersion.
+    tag: ""
+    # sha256:... pins the image; with a tag too the reference is
+    # repository:tag@digest.
+    digest: ""
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8443
+    annotations: {}
+  # TAMGA_MOCK_UPSTREAM: answer with a canned response instead of calling
+  # a provider. Scanning and policy still run. For a trial or a CI check.
+  mockUpstream: false
+  # TAMGA_TRUSTED_PROXIES: the addresses of the Ingress controller pods (or
+  # the load balancer in front), as IPs or CIDR ranges. Only a connection
+  # from one of them may supply the caller's address in X-Forwarded-For.
+  # Empty: the header is ignored and every caller behind the Ingress shares
+  # one rate-limit bucket.
+  trustedProxies: []
+  # TAMGA_CORS_ORIGINS. Empty with ingress.console.host set: the console's
+  # address, https://<host> (http:// when ingress.tls.enabled is false).
+  corsOrigins: []
+  # TAMGA_SSO_DEFAULT_ROLE: empty or "viewer".
+  ssoDefaultRole: ""
+  # TAMGA_RETENTION_ENABLED: the retention job, once a day.
+  retention:
+    enabled: true
+  # Other environment variables, as name: value, by the names in
+  # docs/operations.md. An empty value is not passed. The render fails on a
+  # name the chart sets itself and on a name that ends in _KEY, _SECRET,
+  # _TOKEN, _PASSWORD or _WEBHOOK_URL: use extraSecretEnv for those.
+  env: {}
+  # Variables read from a Secret, for example a provider key:
+  # - {name: OPENAI_API_KEY, secretName: provider-keys, key: openai}
+  extraSecretEnv: []
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+  # 1001 is the user proxy/Dockerfile creates.
+  podSecurityContext:
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+  securityContext: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  # Rendered only when it cannot block a node drain: the lowest replica
+  # count must be above minAvailable. A percentage is rendered as given.
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # Empty: the chart spreads the pods over nodes (see topologySpread).
+  topologySpreadConstraints: []
+  extraVolumes: []
+  extraVolumeMounts: []
+
+console:
+  enabled: true
+  replicaCount: 1
+  # The console's address for the proxy is compiled into the image
+  # (NEXT_PUBLIC_API_URL, a build argument of dashboard/Dockerfile): build the
+  # image with the address the BROWSER reaches the proxy at, normally
+  # https://<ingress.proxy.host>, and push it to your registry. The image at
+  # the default repository is built for https://localhost:8443.
+  image:
+    registry: ghcr.io
+    repository: yatuk/tamga-dashboard
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 3000
+    annotations: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  podSecurityContext:
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+  securityContext: {}
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+analyzer:
+  replicaCount: 1
+  image:
+    registry: ghcr.io
+    repository: yatuk/tamga-analyzer
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  # Whether the proxy sends the analyzer the text of requests it forwarded
+  # (TAMGA_ANALYZER_SEND_CONTENT). Off: request text does not leave the
+  # proxy for the analyzer. See docs/operations.md, "Analyzer".
+  sendContent: false
+  # TAMGA_LLM_JUDGE, set on the analyzer: "" (off) or "anthropic". On, the
+  # analyzer sends the start of request text to that provider and needs the
+  # key (extraSecretEnv ANTHROPIC_API_KEY) and egress to it
+  # (networkPolicy.providerEgress).
+  llmJudge: ""
+  # TAMGA_ANALYZER_WORKERS: one CPU per worker.
+  workers: 2
+  env: {}
+  extraSecretEnv: []
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  # The image's user is a system account whose number the Dockerfile does not
+  # fix (999 on python:3.11-slim). Any non-root number works: the files are
+  # world-readable and every writable path is a volume.
+  podSecurityContext:
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+  securityContext: {}
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+# The standalone scanner service. Off: the proxy scans in-process. On: the
+# proxy sends the stateless scanners to it over gRPC and falls back to
+# in-process scanning when a call fails.
+scannerService:
+  enabled: false
+  replicaCount: 1
+  image:
+    registry: ghcr.io
+    repository: yatuk/tamga-scanner-service
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  # SCANNER_PIPELINE_MODE: adaptive, sync, async or workerpool.
+  pipelineMode: adaptive
+  workerPoolSize: 4
+  # 0: twice the pool size.
+  workerQueueSize: 0
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: "2"
+      memory: 512Mi
+  podSecurityContext:
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+  securityContext: {}
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+# The inline prompt-injection classifier. No model is shipped: without one the
+# service runs and reports itself unavailable (docs/operations.md, "Inline
+# classifier"). Give each model as a PersistentVolumeClaim you filled.
+classifier:
+  enabled: false
+  replicaCount: 1
+  image:
+    registry: ghcr.io
+    repository: yatuk/tamga-classifier
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  # Each model directory is mounted read-only. existingClaim empty: an empty
+  # directory, which that model reports as unavailable.
+  models:
+    injection:
+      existingClaim: ""
+      subPath: ""
+      name: prompt-injection-guard-small
+    topics:
+      existingClaim: ""
+      subPath: ""
+      name: mdeberta-v3-base-xnli-multilingual-nli-2mil7
+    # A candidate injection model scored in shadow (docs/operations.md,
+    # "Shadow mode"). Empty claim: no shadow.
+    shadow:
+      existingClaim: ""
+      subPath: ""
+      name: ""
+  # 0 lets onnxruntime start a thread per node core. With a CPU limit keep
+  # threads + shadowThreads (+ topicsThreads) at or under it.
+  threads: 0
+  topicsThreads: 0
+  shadowThreads: 0
+  shadowWaitMs: 20
+  window: 512
+  overlap: 64
+  maxWindows: 16
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 3Gi
+  podSecurityContext:
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+  securityContext: {}
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+# Bundled PostgreSQL: one pod, for a trial or a small installation. For
+# production use a managed or operated database and set enabled: false and
+# externalDatabase.
+postgresql:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: library/postgres
+    tag: 16-alpine
+    digest: ""
+    pullPolicy: IfNotPresent
+  auth:
+    username: tamga
+    database: tamga
+    # Empty: generated. A value you give must be made of letters, digits and
+    # . _ ~ - only, because it is placed in a connection URL.
+    password: ""
+    # Your own Secret. The key holds the password, with the same character
+    # limits. Empty: the chart's Secret, or secrets.existingSecret.
+    existingSecret: ""
+    secretKey: POSTGRES_PASSWORD
+  persistence:
+    enabled: true
+    size: 8Gi
+    # Empty: the cluster's default class. "-" is written as "".
+    storageClass: ""
+    # A PersistentVolumeClaim you made. Empty: the chart makes one through
+    # the StatefulSet's volume claim template.
+    existingClaim: ""
+    accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+  # 70 is the postgres user of the Alpine image.
+  podSecurityContext:
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+  securityContext: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Used when postgresql.enabled is false. The Secret holds the whole
+# connection URL, for example postgresql://user:password@host:5432/tamga?sslmode=require
+# The proxy, the analyzer and the migration job read it.
+externalDatabase:
+  existingSecret: ""
+  secretKey: TAMGA_DB_URL
+
+# Bundled Redis: one pod with a password.
+redis:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: library/redis
+    tag: 7-alpine
+    digest: ""
+    pullPolicy: IfNotPresent
+  auth:
+    # Empty: generated. Letters, digits and . _ ~ - only (it goes in a URL).
+    password: ""
+    existingSecret: ""
+    secretKey: REDIS_PASSWORD
+  persistence:
+    # Off: Redis keeps nothing across a restart (rate-limit state, the
+    # response cache, vault tokens). On: a snapshot is written every 60
+    # seconds when a key changed, as in docker-compose.yml.
+    enabled: false
+    size: 1Gi
+    storageClass: ""
+    existingClaim: ""
+    accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  # 999 is the redis user of the Alpine image.
+  podSecurityContext:
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+  securityContext: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Used when redis.enabled is false. The Secret holds the whole URL, for
+# example redis://:password@host:6379
+externalRedis:
+  existingSecret: ""
+  secretKey: REDIS_URL
+
+# Optional NATS with JetStream, for the proxy's event stream. For an
+# external server leave this off and set proxy.env.TAMGA_NATS_URL (a URL
+# without credentials) or proxy.extraSecretEnv.
+nats:
+  enabled: false
+  image:
+    registry: docker.io
+    repository: library/nats
+    tag: 2.15-alpine
+    digest: ""
+    pullPolicy: IfNotPresent
+  persistence:
+    enabled: false
+    size: 2Gi
+    storageClass: ""
+    existingClaim: ""
+    accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  podSecurityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+  securityContext: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Applies deploy/migrations to the database: a Job that runs before every
+# upgrade and after the first install. It records what it applied in the table
+# tamga_schema_migrations and applies only what is missing. It uses the psql
+# of the PostgreSQL image below.
+migrations:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: library/postgres
+    tag: 16-alpine
+    digest: ""
+    pullPolicy: IfNotPresent
+  # How long the Job waits for the database, in seconds.
+  waitSeconds: 300
+  # For a database that already has the schema (made by Docker Compose or
+  # by hand) and no tamga_schema_migrations table: the highest migration
+  # number it has, for example "021". Those are recorded without being run
+  # and the rest is applied. Without it the Job stops on such a database.
+  baseline: ""
+  activeDeadlineSeconds: 900
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  podSecurityContext:
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+  securityContext: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Traces. Empty endpoint: tracing is off. The chart installs no collector.
+tracing:
+  # TAMGA_OTEL_ENDPOINT, OTLP over HTTP, for example http://collector.observability.svc:4318
+  endpoint: ""
+  # TAMGA_OTEL_SAMPLE_RATE, 0 to 1.
+  sampleRate: "0.05"
+
+ingress:
+  enabled: false
+  # Empty: the cluster's default class.
+  className: ""
+  annotations: {}
+  # The proxy's public name. Callers (applications, the browser) reach the
+  # providers' routes, /v1 and the rest, here.
+  proxy:
+    host: ""
+  # The console's public name.
+  console:
+    host: ""
+  # TLS for both hosts. secretName empty: the controller's default
+  # certificate. Set enabled to false only for a trial over plain HTTP.
+  tls:
+    enabled: true
+    secretName: ""
+
+networkPolicy:
+  # Default deny for every pod of the release, then only the paths below.
+  enabled: true
+  # Where DNS answers. The pods may reach it on port 53.
+  dns:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+  # Who may reach the proxy and the console (NetworkPolicy peers). Default:
+  # any pod in the cluster. Narrow it to the Ingress controller's namespace
+  # and your applications' namespaces.
+  proxyFrom:
+    - namespaceSelector: {}
+  consoleFrom:
+    - namespaceSelector: {}
+  # Where the proxy may call the providers: HTTPS to any address outside
+  # the private ranges. An internal model server or a company gateway is not
+  # covered: add it to extraEgress.proxy.
+  providerEgress:
+    enabled: true
+    cidr: 0.0.0.0/0
+    except:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    ports: [443]
+  # Rules appended to a component's egress, as NetworkPolicy egress rules
+  # ({to: [...], ports: [...]}). Needed for an external database, Redis,
+  # NATS or tracing collector.
+  extraEgress:
+    proxy: []
+    analyzer: []
+    migrations: []
+
+# Spreads the pods of a component over nodes. A component's own
+# topologySpreadConstraints replaces this.
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+# Needs the Prometheus Operator's CRDs. The proxy's /api/v1/metrics wants a
+# management credential: the proxy takes it as the header X-Tamga-Admin-Key or
+# as a signed session token in "Authorization: Bearer", and a ServiceMonitor
+# can send only the second. authorization names a Secret that holds such a
+# token; without it the scrape is answered 401.
+serviceMonitor:
+  enabled: false
+  namespace: ""
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}
+  authorization:
+    secretName: ""
+    key: token

@@ -106,8 +106,11 @@ against each of them:
 - **PostgreSQL.** The store's tests start their own Postgres container.
 - **OpenTelemetry and Jaeger.** The Go tests initialise the exporter and
   never assert on an exported span.
-- **Helm and Terraform.** Never linted, rendered or applied by anything in
-  this repository.
+- **Helm and Terraform.** The Helm charts are linted and rendered by
+  `.github/workflows/helm.yml`, and the whole-stack chart is installed on a kind
+  cluster with the proxy in mock mode (`scripts/helm-check.sh`); that install
+  leaves out NATS, the scanner service, the classifier and the Ingress.
+  Terraform is never linted, rendered or applied by anything in this repository.
 
 ## Built with
 

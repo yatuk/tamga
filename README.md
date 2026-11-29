@@ -337,8 +337,11 @@ Every environment variable is described in
 [docs/operations.md](docs/operations.md#configuration) and in
 [`.env.example`](.env.example).
 
-A Helm chart is in [`deploy/helm/tamga-proxy`](deploy/helm/tamga-proxy); it
-has not been tested, and no public image is published yet.
+Helm charts are in [`deploy/helm/tamga`](deploy/helm/tamga) (the whole stack,
+see [docs/kubernetes.md](docs/kubernetes.md)) and
+[`deploy/helm/tamga-proxy`](deploy/helm/tamga-proxy) (the proxy alone). A
+workflow lints and renders them and installs the first on kind; no public image
+is published yet.
 
 ## Documentation
 
