@@ -96,7 +96,12 @@ def mock_presidio_module():
     predef.SpacyRecognizer = MagicMock
     sys.modules["presidio_analyzer.predefined_recognizers"] = predef
 
+    nlp = types.ModuleType("presidio_analyzer.nlp_engine")
+    nlp.NlpEngineProvider = MagicMock
+    sys.modules["presidio_analyzer.nlp_engine"] = nlp
+
     yield pres_mod
 
     sys.modules.pop("presidio_analyzer", None)
     sys.modules.pop("presidio_analyzer.predefined_recognizers", None)
+    sys.modules.pop("presidio_analyzer.nlp_engine", None)
