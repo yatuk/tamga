@@ -42,7 +42,7 @@ services:
   # TAMGA_PROXY_PORT and TAMGA_DASHBOARD_PORT choose the host ports.
   edge:
     profiles: ["full"]
-    image: caddy:2.11.7-alpine  # TODO: pin by digest (see IMAGES above)
+    image: caddy:2.11.9-alpine  # TODO: pin by digest (see IMAGES above)
     ports:
       - "${TAMGA_PROXY_BIND:-0.0.0.0}:${TAMGA_PROXY_PORT:-8443}:8443"
       - "${TAMGA_DASHBOARD_BIND:-0.0.0.0}:${TAMGA_DASHBOARD_PORT:-3000}:3000"
@@ -485,16 +485,17 @@ services:
 
   jaeger:
     profiles: ["full"]
-    image: jaegertracing/all-in-one:1.76.0  # TODO: pin by digest (see IMAGES above)
+    image: jaegertracing/jaeger:2.23.0  # TODO: pin by digest (see IMAGES above)
     expose:
       - "4318"
     ports:
       - "${TAMGA_OBSERVABILITY_BIND:-127.0.0.1}:16686:16686"
     environment:
-      COLLECTOR_OTLP_ENABLED: "true"
-      # Traces are kept in memory. Without a bound they grow until the
-      # memory limit stops the container.
-      MEMORY_MAX_TRACES: "${TAMGA_JAEGER_MAX_TRACES:-50000}"
+      # Traces are kept in memory, at most this many (deploy/jaeger/config.yaml).
+      TAMGA_JAEGER_MAX_TRACES: "${TAMGA_JAEGER_MAX_TRACES:-50000}"
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    volumes:
+      - ./jaeger/config.yaml:/etc/jaeger/config.yaml:ro
     networks:
       - internal
     restart: unless-stopped
