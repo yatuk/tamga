@@ -1,12 +1,5 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
-import jsxA11y from "eslint-plugin-jsx-a11y";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({ baseDirectory: __dirname });
+import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
 
 // Ban hardcoded color literals (hex, rgb/hsl/oklch functions) so components
 // are forced to use the tokens in app/tamga.css.
@@ -41,11 +34,10 @@ const noHardcodedColor = {
 };
 
 const eslintConfig = [
-  ...compat.extends("next/core-web-vitals"),
-  ...compat.extends("next/typescript"),
+  ...nextCoreWebVitals,
+  ...nextTypescript,
   {
     plugins: {
-      "jsx-a11y": jsxA11y,
       tamga: { rules: { "no-hardcoded-color": noHardcodedColor } },
     },
     rules: {
@@ -55,6 +47,13 @@ const eslintConfig = [
       }],
       "@typescript-eslint/no-explicit-any": "warn",
       "react-hooks/exhaustive-deps": "warn",
+      // eslint-plugin-react-hooks 7 (shipped with eslint-config-next 16) added
+      // compiler-based rules. Existing code trips them; they stay visible as
+      // warnings until those components are reworked.
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/refs": "warn",
+      "react-hooks/immutability": "warn",
+      "react-hooks/use-memo": "warn",
       "react/no-unescaped-entities": "off",
       "tamga/no-hardcoded-color": "warn",
       "jsx-a11y/alt-text": "warn",
