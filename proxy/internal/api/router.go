@@ -123,6 +123,9 @@ type Config struct {
 	// one: "" refuses it, "viewer" admits it as a viewer. See
 	// config.Config.SSODefaultRole.
 	SSODefaultRole string
+	// OIDC is company sign-in. Nil means it is off, and then no cookie is
+	// read or set.
+	OIDC *OIDCSignIn
 	// Scan serves POST /scan (the proxy package builds it, around the proxy
 	// path's own scanners and policy evaluation). It authenticates its own
 	// callers and is mounted outside the admin middleware, because a proxy
@@ -231,7 +234,19 @@ func corsMiddleware(cfg Config) func(http.Handler) http.Handler {
 			}
 
 			w.Header().Set("Access-Control-Allow-Methods", methods)
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Tamga-Admin-Key")
+			allowHeaders := "Content-Type, Authorization, X-Tamga-Admin-Key"
+			if cfg.OIDC != nil && r.Header.Get("Origin") == cfg.OIDC.ConsoleURL {
+				// The session cookie is for the console alone: it is let
+				// send it and read the answer, whatever else may call this.
+				w.Header().Set("Access-Control-Allow-Origin", cfg.OIDC.ConsoleURL)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+				allowHeaders += ", " + sessionHeader
+			}
+			if cfg.OIDC != nil && !allowlistMode {
+				// The answer above depends on the origin.
+				w.Header().Add("Vary", "Origin")
+			}
+			w.Header().Set("Access-Control-Allow-Headers", allowHeaders)
 			w.Header().Set("Access-Control-Expose-Headers",
 				"X-Tamga-Input-Risk, X-Tamga-Risk-Level, X-Tamga-Confidence-Score, "+
 					"X-Tamga-Request-Id, X-Tamga-Org-Id, X-Tamga-Action-Reason, "+
@@ -315,8 +330,22 @@ func adminAuth(cfg Config) func(http.Handler) http.Handler {
 			// which role its user has.
 			// 3. JWT Bearer token (SSO / GitHub OAuth).
 			// The secret is trimmed as it is where the token is signed.
+			// The session cookie of a company sign-in carries the same token,
+			// and is read only when the request presents nothing else: what a
+			// caller sends on purpose is what it is judged by.
 			if secret := strings.TrimSpace(cfg.JWTSecret); secret != "" {
-				if claims := validateJWTFromRequest(r, secret); claims != nil {
+				claims := validateJWTFromRequest(r, secret)
+				if token, fromCookie, cookieRefused := cfg.sessionToken(r); cookieRefused != "" {
+					cfg.refuseCookie(w, r, cookieRefused)
+					return
+				} else if fromCookie {
+					var err error
+					if claims, err = auth.ParseToken(token, []byte(secret)); err != nil {
+						cfg.refuseCookieToken(w, r, err)
+						return
+					}
+				}
+				if claims != nil {
 					// A token that is signed and in date still opens
 					// nothing when its user's sessions were revoked or the
 					// account has no role now.

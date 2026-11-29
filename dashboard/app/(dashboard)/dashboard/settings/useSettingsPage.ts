@@ -9,11 +9,14 @@ import { RETENTION_STORAGE, SETTINGS_TAB_IDS } from "./_constants";
 import { useAdminKey } from "@/hooks/useAdminKey";
 import { useHealth, useHealthDetail } from "@/hooks/useHealth";
 import { useEnumParam } from "@/hooks/useUrlState";
+import { isSessionCredential } from "@/lib/session";
 
 export function useSettingsPage() {
   const [tab, setTab] = useEnumParam("tab", SETTINGS_TAB_IDS, "access");
   const [adminKey, setAdminKey] = useAdminKey();
-  const [draft, setDraft] = useState(adminKey);
+  // The key in use. A company session is none, and is not something to edit.
+  const key = isSessionCredential(adminKey) ? "" : adminKey;
+  const [draft, setDraft] = useState(key);
   const [saved, setSaved] = useState(adminKey);
   const [retention, setRetention] = useState<string>("30");
   const qc = useQueryClient();
@@ -24,7 +27,10 @@ export function useSettingsPage() {
   }, []);
 
   useEffect(() => {
-    setDraft(adminKey);
+    setDraft(key);
+  }, [key]);
+
+  useEffect(() => {
     setSaved(adminKey);
   }, [adminKey]);
 
@@ -67,7 +73,10 @@ export function useSettingsPage() {
     setTab,
     draft,
     setDraft,
+    /** The credential this console's calls are made with. */
     saved,
+    /** The admin key in use, if one is. */
+    savedKey: isSessionCredential(saved) ? "" : saved,
     retention,
     setRetention,
     up,

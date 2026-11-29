@@ -23,9 +23,9 @@ var (
 
 // Claims is the JWT payload carried in every Tamga-issued token.
 type Claims struct {
-	Sub    string `json:"sub"`    // user ID (GitHub user ID)
-	Email  string `json:"email"`  // primary email from GitHub
-	Name   string `json:"name"`   // display name from GitHub
+	Sub    string `json:"sub"`    // user ID (GitHub user ID, or an OIDC account id: see OIDCUserID)
+	Email  string `json:"email"`  // primary email from the sign-in
+	Name   string `json:"name"`   // display name from the sign-in
 	Avatar string `json:"avatar"` // avatar URL from GitHub
 	Role   string `json:"role"`   // local RBAC role (admin/analyst/viewer)
 	Iat    int64  `json:"iat"`    // issued at (unix seconds)
@@ -38,6 +38,9 @@ type Claims struct {
 	// Nbf is never set by CreateToken; a token that carries it is refused
 	// until then.
 	Nbf int64 `json:"nbf,omitempty"`
+	// GroupRole is the role the groups of a company sign-in mapped to, kept
+	// apart from Role, which may be one an admin assigned.
+	GroupRole string `json:"group_role,omitempty"`
 }
 
 const (

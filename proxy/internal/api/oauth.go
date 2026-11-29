@@ -157,7 +157,11 @@ func (cfg Config) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token := bearerToken(r)
+	token, fromCookie, cookieRefused := cfg.sessionToken(r)
+	if cookieRefused != "" {
+		cfg.refuseCookie(w, r, cookieRefused)
+		return
+	}
 	if token == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no bearer token"})
 		return
@@ -166,11 +170,17 @@ func (cfg Config) handleSession(w http.ResponseWriter, r *http.Request) {
 	claims, err := auth.ParseToken(token, []byte(jwtSecret))
 	if err != nil {
 		status := http.StatusUnauthorized
-		msg := "invalid token"
+		body := map[string]string{"error": "invalid token"}
 		if err == auth.ErrTokenExpired {
-			msg = "token expired"
+			body["error"] = "token expired"
+			if fromCookie {
+				body["code"] = codeSessionExpired
+			}
 		}
-		writeJSON(w, status, map[string]string{"error": msg})
+		if fromCookie {
+			cfg.clearSessionCookie(w)
+		}
+		writeJSON(w, status, body)
 		return
 	}
 	// The answer is what the management API would say to this token now:

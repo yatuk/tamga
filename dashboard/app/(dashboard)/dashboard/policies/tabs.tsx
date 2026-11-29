@@ -24,7 +24,7 @@ import { clockTime, dayLabel } from "@/components/console/names";
 import { Remove, ScrollTable, Section } from "@/components/console/page";
 import { Verdict } from "@/components/console/verdict";
 import { api, type PolicyRevision, type PolicySimulateResult } from "@/lib/api";
-import { API_BASE, authHeaders } from "@/lib/api/fetch-core";
+import { API_BASE, authHeaders, cookiesFor } from "@/lib/api/fetch-core";
 import type { CustomEntity } from "@/lib/api/types-core";
 import { toast } from "@/lib/toast";
 import { NOTIFY_MASK } from "./policyUtils";
@@ -448,7 +448,8 @@ export function Competitors({ adminKey }: { adminKey: string }) {
   const list = useQuery({
     queryKey: ["policy-competitors", adminKey],
     queryFn: async () => {
-      const r = await fetch(`${API_BASE}/api/v1/policies`, { headers: authHeaders(adminKey) });
+      const headers = authHeaders(adminKey);
+      const r = await fetch(`${API_BASE}/api/v1/policies`, { headers, ...cookiesFor(headers) });
       if (!r.ok) throw new Error(`The policy request failed with status ${r.status}.`);
       // The proxy answers with a list that holds the one running policy.
       const body = (await r.json()) as unknown;

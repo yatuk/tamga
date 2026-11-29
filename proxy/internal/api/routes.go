@@ -52,6 +52,10 @@ func routes(cfg *Config) []route {
 		// no route that takes a bare code.
 		{method: "GET", path: "/auth/github/login", public: publicSignIn, handler: h(cfg.handleGitHubLogin)},
 		{method: "GET", path: "/auth/github/callback", public: publicSignIn, handler: h(cfg.handleGitHubCallback)},
+		// Company sign-in. The first says only whether it is on.
+		{method: "GET", path: "/auth/oidc", public: publicSignIn, handler: h(cfg.handleOIDCStatus)},
+		{method: "GET", path: "/auth/oidc/login", public: publicSignIn, handler: h(cfg.handleOIDCLogin)},
+		{method: "GET", path: "/auth/oidc/callback", public: publicSignIn, handler: h(cfg.handleOIDCCallback)},
 		{method: "GET", path: "/auth/session", public: publicToken, handler: h(cfg.handleSession)},
 		{method: "POST", path: "/auth/logout", public: publicToken, handler: h(cfg.handleLogout)},
 		// There is no Clerk sign-in: both answer 501 and issue nothing.

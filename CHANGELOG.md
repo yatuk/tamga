@@ -12,6 +12,14 @@
   classifier profiles, `deploy/`, the policy and optional models into one
   archive with checksums; `scripts/airgap/install.sh` verifies and loads it
   on a machine without internet access (`docs/air-gapped.md`).
+- Company sign-in for the console with OpenID Connect (code flow with PKCE),
+  with roles from groups. It is off unless `TAMGA_OIDC_*` is set, and a part
+  of those settings stops the start. New routes: `GET /api/v1/auth/oidc`,
+  `/auth/oidc/login` and `/auth/oidc/callback`; `/auth/session` and
+  `/auth/logout` also take the session cookie, and logout may return
+  `end_session_url`. New audit kinds `auth.login` and `auth.login.refused`.
+  Tried against Keycloak 26.3; not against Entra ID, Okta or ADFS
+  (`docs/sso.md`).
 
 ### Security
 - The proxy is built with Go 1.26.10 (`proxy/go.mod`; was 1.26.9), which
