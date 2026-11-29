@@ -1,6 +1,6 @@
 module github.com/yatuk/tamga
 
-go 1.26.11
+go 1.27.4
 
 require (
 	github.com/coregx/ahocorasick v0.3.1
