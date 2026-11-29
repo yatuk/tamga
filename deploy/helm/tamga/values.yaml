@@ -564,6 +564,8 @@ networkPolicy:
       - 10.0.0.0/8
       - 172.16.0.0/12
       - 192.168.0.0/16
+      - 169.254.0.0/16
+      - 100.64.0.0/10
     ports: [443]
   # Rules appended to a component's egress, as NetworkPolicy egress rules
   # ({to: [...], ports: [...]}). Needed for an external database, Redis,
