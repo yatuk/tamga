@@ -4,6 +4,9 @@ Deployment, configuration, cost control, and the management REST API. The
 proxy README is the full reference for env vars and endpoints; this page is
 the operator-facing summary.
 
+A host that cannot reach the internet is covered in
+[Air-gapped installation](air-gapped.md).
+
 ## Docker Compose profiles
 
 Every service in `deploy/docker-compose.yml` belongs to a profile, and
