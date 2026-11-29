@@ -1,0 +1,137 @@
+{{- if .Values.classifier.enabled }}
+{{- $dirs := dict "injection" "classifier" "topics" "topics" "shadow" "shadow" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "classifier") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "classifier") | nindent 4 }}
+spec:
+  replicas: {{ .Values.classifier.replicaCount }}
+  selector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "classifier") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tamga.selectorLabels" (dict "root" $ "component" "classifier") | nindent 8 }}
+        {{- with .Values.classifier.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        {{- if not .Values.secrets.existingSecret }}
+        checksum/secret: {{ list .Values.secrets .Values.postgresql.auth .Values.redis.auth | toJson | sha256sum }}
+        {{- end }}
+        {{- with .Values.classifier.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "tamga.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "tamga.podSecurityContext" (dict "root" $ "cfg" .Values.classifier) | nindent 8 }}
+      {{- include "tamga.imagePullSecrets" $ | nindent 6 }}
+      containers:
+        - name: classifier
+          image: {{ include "tamga.image" (dict "root" $ "image" .Values.classifier.image "defaultTag" (include "tamga.appTag" $)) | quote }}
+          imagePullPolicy: {{ .Values.classifier.image.pullPolicy }}
+          securityContext: {{- include "tamga.securityContext" (dict "root" $ "cfg" .Values.classifier) | nindent 12 }}
+          ports:
+            - name: grpc
+              containerPort: 50052
+              protocol: TCP
+          env:
+            - name: HOME
+              value: /tmp
+            - name: TAMGA_CLASSIFIER_PORT
+              value: "50052"
+            - name: TAMGA_CLASSIFIER_MODEL_DIR
+              value: /models/classifier
+            - name: TAMGA_CLASSIFIER_MODEL_NAME
+              value: {{ .Values.classifier.models.injection.name | quote }}
+            - name: TAMGA_CLASSIFIER_THREADS
+              value: {{ .Values.classifier.threads | quote }}
+            - name: TAMGA_CLASSIFIER_WINDOW
+              value: {{ .Values.classifier.window | quote }}
+            - name: TAMGA_CLASSIFIER_OVERLAP
+              value: {{ .Values.classifier.overlap | quote }}
+            - name: TAMGA_CLASSIFIER_MAX_WINDOWS
+              value: {{ .Values.classifier.maxWindows | quote }}
+            - name: TAMGA_TOPICS_MODEL_DIR
+              value: /models/topics
+            - name: TAMGA_TOPICS_MODEL_NAME
+              value: {{ .Values.classifier.models.topics.name | quote }}
+            - name: TAMGA_TOPICS_THREADS
+              value: {{ .Values.classifier.topicsThreads | quote }}
+            - name: TAMGA_CLASSIFIER_SHADOW_MODEL_DIR
+              value: /models/shadow
+            - name: TAMGA_CLASSIFIER_SHADOW_MODEL_NAME
+              value: {{ .Values.classifier.models.shadow.name | quote }}
+            - name: TAMGA_CLASSIFIER_SHADOW_THREADS
+              value: {{ .Values.classifier.shadowThreads | quote }}
+            - name: TAMGA_CLASSIFIER_SHADOW_WAIT_MS
+              value: {{ .Values.classifier.shadowWaitMs | quote }}
+            {{- include "tamga.secretEnv" (dict "root" $ "name" "TAMGA_CLASSIFIER_TOKEN" "key" "TAMGA_CLASSIFIER_TOKEN") | nindent 12 }}
+            - name: TAMGA_REQUIRE_SERVICE_TOKENS
+              value: {{ .Values.requireServiceTokens | quote }}
+          # The image's own probe, which sends the token from the environment.
+          startupProbe:
+            exec:
+              command: ["python", "-m", "app.healthcheck"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            exec:
+              command: ["python", "-m", "app.healthcheck"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["python", "-m", "app.healthcheck"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.classifier.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- range $key, $dir := $dirs }}
+            {{- $model := get $.Values.classifier.models $key }}
+            - name: models-{{ $key }}
+              mountPath: /models/{{ $dir }}
+              readOnly: true
+              {{- with $model.subPath }}
+              subPath: {{ . | quote }}
+              {{- end }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- range $key, $dir := $dirs }}
+        {{- $model := get $.Values.classifier.models $key }}
+        - name: models-{{ $key }}
+          {{- if $model.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ $model.existingClaim }}
+            readOnly: true
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+      {{- include "tamga.scheduling" (dict "cfg" .Values.classifier) | nindent 6 }}
+      {{- include "tamga.topologySpread" (dict "root" $ "component" "classifier" "cfg" .Values.classifier) | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "classifier") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "classifier") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: grpc
+      port: 50052
+      targetPort: grpc
+      protocol: TCP
+  selector: {{- include "tamga.selectorLabels" (dict "root" $ "component" "classifier") | nindent 4 }}
+---
+{{- include "tamga.pdb" (dict "root" $ "component" "classifier" "cfg" .Values.classifier "replicas" .Values.classifier.replicaCount) }}
+{{- end }}

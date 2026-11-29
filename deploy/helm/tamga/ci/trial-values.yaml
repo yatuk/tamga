@@ -1,0 +1,48 @@
+# A trial on a small cluster: bundled PostgreSQL and Redis, no persistence,
+# the proxy answers from a canned response (TAMGA_MOCK_UPSTREAM), no Ingress.
+# scripts/helm-check.sh installs this on kind. The values below are for a
+# throwaway cluster; they are not a recommendation for production.
+secrets:
+  adminKey: ci-trial-admin-key-0001
+  analyzerToken: ci-trial-analyzer-token-0001
+
+proxy:
+  replicaCount: 1
+  mockUpstream: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+console:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+
+analyzer:
+  workers: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+
+postgresql:
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+
+redis:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi

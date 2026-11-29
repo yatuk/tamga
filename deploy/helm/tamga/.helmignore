@@ -1,0 +1,5 @@
+ci/
+.git
+*.swp
+*.bak
+*.orig

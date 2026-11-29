@@ -1,0 +1,107 @@
+{{- if .Values.nats.enabled }}
+{{- $n := .Values.nats }}
+{{- $name := include "tamga.componentName" (dict "root" $ "component" "nats") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "nats") | nindent 4 }}
+spec:
+  # Headless: one pod, reached by name.
+  clusterIP: None
+  ports:
+    - name: client
+      port: 4222
+      targetPort: client
+      protocol: TCP
+    - name: monitor
+      port: 8222
+      targetPort: monitor
+      protocol: TCP
+  selector: {{- include "tamga.selectorLabels" (dict "root" $ "component" "nats") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "nats") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "nats") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tamga.selectorLabels" (dict "root" $ "component" "nats") | nindent 8 }}
+      {{- with $n.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "tamga.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "tamga.podSecurityContext" (dict "root" $ "cfg" $n) | nindent 8 }}
+      {{- include "tamga.imagePullSecrets" $ | nindent 6 }}
+      containers:
+        - name: nats
+          image: {{ include "tamga.image" (dict "root" $ "image" $n.image "defaultTag" "") | quote }}
+          imagePullPolicy: {{ $n.image.pullPolicy }}
+          securityContext: {{- include "tamga.securityContext" (dict "root" $ "cfg" $n) | nindent 12 }}
+          # The flags of docker-compose.yml (JetStream, monitoring on 8222)
+          # and a store directory on the volume.
+          args: ["-js", "-m", "8222", "-sd", "/data"]
+          ports:
+            - name: client
+              containerPort: 4222
+              protocol: TCP
+            - name: monitor
+              containerPort: 8222
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: monitor
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: monitor
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: monitor
+            periodSeconds: 5
+          resources: {{- toYaml $n.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if $n.persistence.existingClaim }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $n.persistence.existingClaim }}
+        {{- else if not $n.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- include "tamga.scheduling" (dict "cfg" $n) | nindent 6 }}
+  {{- if and $n.persistence.enabled (not $n.persistence.existingClaim) }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "nats") | nindent 10 }}
+      spec:
+        accessModes: {{- toYaml $n.persistence.accessModes | nindent 10 }}
+        {{- include "tamga.storageClass" $n.persistence | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ $n.persistence.size | quote }}
+  {{- end }}
+{{- end }}

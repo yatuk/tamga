@@ -1,0 +1,10 @@
+{{- if .Values.policy.inline }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" . "component" "policy") }}
+  labels: {{- include "tamga.labels" (dict "root" . "component" "proxy") | nindent 4 }}
+data:
+  policy.yaml: |
+{{ .Values.policy.inline | indent 4 }}
+{{- end }}

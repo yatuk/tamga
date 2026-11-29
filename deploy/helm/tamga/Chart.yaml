@@ -1,0 +1,25 @@
+apiVersion: v2
+name: tamga
+description: "The whole Tamga stack: proxy, console, analyzer, PostgreSQL, Redis and the SQL migrations, and optionally the scanner service, the classifier and NATS."
+type: application
+# Chart version. deploy/helm/tamga-proxy (the proxy only) is unchanged and
+# keeps its own version.
+version: 0.1.0
+# The version of the repository this chart was written against (see
+# CHANGELOG.md). The release workflow publishes images under
+# ghcr.io/yatuk/tamga* when a version tag is pushed; for any other version
+# build your own and set the image values.
+appVersion: "0.9.0"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/yatuk/tamga
+icon: https://raw.githubusercontent.com/yatuk/tamga/main/docs/logo/tamga-mark.svg
+annotations:
+  artifacthub.io/license: AGPL-3.0-only
+sources:
+  - https://github.com/yatuk/tamga
+keywords:
+  - llm
+  - security
+  - proxy
+  - pii
+  - dlp

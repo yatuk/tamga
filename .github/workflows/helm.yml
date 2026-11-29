@@ -1,0 +1,62 @@
+name: Helm chart
+
+# Checks deploy/helm/tamga (the whole stack) and lints deploy/helm/tamga-proxy.
+#
+#   static  helm lint --strict, helm template of every ci/*.yaml file with an
+#           audit of the output, the values the chart must refuse, and the
+#           chart's copy of deploy/migrations
+#   kind    builds the proxy, analyzer and console images, installs the chart
+#           on a kind cluster, waits for the rollouts, upgrades it, sends one
+#           clean and one blocked request through the proxy
+#
+# Both run scripts/helm-check.sh, which does the same on a workstation.
+# Nothing here reaches a model provider (TAMGA_MOCK_UPSTREAM). kind, kubectl
+# and helm are the ones installed on ubuntu-latest.
+#
+# Every action is pinned to a commit, the same one release.yml uses.
+
+on:
+  pull_request:
+    branches: [main, development]
+    paths:
+      - "deploy/helm/**"
+      - "deploy/migrations/**"
+      - "scripts/helm-check.sh"
+      - ".github/workflows/helm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Lint, render, refusals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Static checks
+        run: bash scripts/helm-check.sh static
+
+  kind:
+    name: Install on kind
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the images
+        run: bash scripts/helm-check.sh images
+      - name: Install, wait for the rollouts, send requests
+        run: bash scripts/helm-check.sh install
+      - name: Delete the cluster
+        if: always()
+        run: bash scripts/helm-check.sh cleanup
