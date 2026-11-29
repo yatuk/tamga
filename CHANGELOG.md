@@ -17,7 +17,26 @@
   still fails the check, listed or not, and an entry that no longer
   matches anything is named so it can be removed.
 
+- The analyzer moves to pypdf 6.21.4, which fixes the seven advisories
+  pip-audit lists for 6.21.2. The console moves to Next.js 16.4.6: no
+  Next 15 release is without the open advisories (one critical). `npm audit`
+  finds nothing in the console or the TypeScript SDK.
+- The proxy images, the release binaries and CI build with Go 1.27.4
+  (`proxy/go.mod`). govulncheck on 2026-11-29 finds no vulnerability that
+  the code calls.
+
 ### Fixed
+- The monthly `request_logs` partitions are counted from the first of the
+  month. A maintenance run on the 29th to the 31st used to skip a short
+  month: on 29 November 2026, February 2027 was not created. The next run
+  creates what is missing; rows that arrived in between are moved out of
+  the default partition (`proxy/internal/store/retention.go`).
+- The analyzer loads the spaCy model its image holds (`en_core_web_sm`).
+  It used to try to download `en_core_web_lg` on the first deep scan, which
+  failed on a network without internet access. **Names and places are now
+  found with the small model where the large one could be downloaded
+  before**; `TAMGA_SPACY_MODEL` names another installed model
+  (`analyzer/app/scanners/pii_deep.py`).
 - The ICAP server could count a connection accepted during `Shutdown`
   after it had begun waiting for the open ones (a race the race detector
   reports). Such a connection is now closed and `Serve` returns
@@ -96,6 +115,25 @@
 - The classifier requires protobuf 7 (`>=7.36.2,<8`, as the analyzer
   already runs) and onnxruntime 1.31 or later. The committed gRPC stubs
   load under protobuf 7 unchanged.
+- The proxy moves to pgx 5.13, nats.go 1.56, go-redis 9.24, gRPC 1.85 and
+  x/text 0.44, and its tests to testcontainers-go 0.45.
+- The console moves to Next.js 16, TypeScript 6, Carbon 1.121, motion 14.14,
+  TanStack Query 5.108, MSW 3.0.8 and Vitest 5.1, and runs on Node 24 in the
+  image and in CI. The React Compiler lint rules that come with it are
+  warnings. The TypeScript SDK is tested with Vitest 5; its built output is
+  unchanged.
+- The analyzer moves to FastAPI 0.165, Pydantic 2.14.3, gRPC 1.85.3, the
+  Anthropic SDK 2.10 and ReportLab 5.1, its OCR extra to onnxruntime 1.32
+  and OpenCV 5.1, and the classifier to gRPC 1.85.3.
+- The full Compose profile moves to Caddy 2.11.9 and to Jaeger 2.23: Jaeger
+  1.x is out of support. **Jaeger reads `deploy/jaeger/config.yaml`, which
+  Compose mounts, and its query API is at `/api/v3` instead of `/api`.**
+  `TAMGA_JAEGER_MAX_TRACES` bounds the traces in memory as before. Only OTLP
+  over HTTP is open; Jaeger's own receivers and its AI endpoints are off.
+- The LiteLLM end-to-end test runs against LiteLLM v1.104.8, with a fake
+  model on Python 3.13 and Alpine 3.24 (Alpine 3.20 is out of support).
+- `release.yml` moves to cosign 3.1.5, and the workflows to the current
+  setup-go, sbom-action and login-action.
 
 ### Contributing
 - Commits in a pull request need a Developer Certificate of Origin
