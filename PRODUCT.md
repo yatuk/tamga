@@ -36,7 +36,7 @@ Tamga combines inline enforcement, Turkish and regulated-industry data controls 
 
 - Next.js 16, React 19, TypeScript, IBM Carbon (`@carbon/react`) re-skinned in `dashboard/app/tamga.css`, TanStack Query, nuqs, Motion, Sonner, CodeMirror. No Tailwind and no shadcn/ui.
 - One light theme, by decision. There is no theme toggle and no dark theme.
-- The console has no sign-in of its own. It reads the proxy's management API with the admin key entered under Settings, which is kept in that browser. `/sign-in` and `/sign-up` say so.
+- The console reads the proxy's management API with the admin key entered under Settings, which is kept in that browser, or, when the proxy has company sign-in (OpenID Connect) switched on, with the signed-in person's session, a cookie no script can read. A key wins over a session and the console says so. Without company sign-in, `/sign-in` says there is nothing to sign in to.
 - The proxy decides what a key or a signed-in account may do (viewer, analyst, admin). The console cannot know a key's role beforehand, so it offers the action and shows the proxy's refusal.
 - The interface is English only.
 - The console must stay useful when there is no admin key, when the proxy is down or refuses the key, and when there is no data. Each of those states is worded differently.

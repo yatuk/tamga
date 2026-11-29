@@ -383,6 +383,7 @@ func main() {
 		log.Warn().Str("role", cfg.SSODefaultRole).
 			Msg("TAMGA_SSO_DEFAULT_ROLE is set: an account that signs in without an assigned role gets this role instead of being refused")
 	}
+	signIn := companySignIn(cfg)
 	var historyPool *pgxpool.Pool
 	if pgStore != nil {
 		historyPool = pgStore.Pool()
@@ -888,6 +889,7 @@ func main() {
 		GitHubClientSecret:     cfg.GitHubClientSecret,
 		GitHubOAuthCallbackURL: cfg.GitHubOAuthCallbackURL,
 		SSODefaultRole:         cfg.SSODefaultRole,
+		OIDC:                   signIn,
 		AnalyzerHTTPURL:        cfg.AnalyzerHTTPURL,
 		AnalyzerToken:          cfg.AnalyzerToken,
 		ClientAddr:             func(r *http.Request) string { return proxy.ClientIP(r, cfg.TrustedProxies) },

@@ -20,7 +20,9 @@ import {
 import { Search } from "@carbon/icons-react";
 import { EXPRESSIVE, Motion } from "./motion";
 import { findNavItem, navGroups } from "./nav";
+import { HeaderSession, SessionEndedNotice } from "./session";
 import { useProxyHealth } from "./use-proxy-health";
+import { useShellSession } from "./use-shell-session";
 
 // The palette is only needed once it is opened.
 const CommandPalette = dynamic(() => import("./palette").then((m) => m.CommandPalette), { ssr: false });
@@ -30,6 +32,7 @@ export function TamgaShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const current = findNavItem(pathname)?.item.href;
   const health = useProxyHealth();
+  const sessionPending = useShellSession(health.up);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteLoaded, setPaletteLoaded] = useState(false);
   const router = useRouter();
@@ -87,6 +90,7 @@ export function TamgaShell({ children }: { children: ReactNode }) {
               >
                 <Search size={20} />
               </HeaderGlobalAction>
+              <HeaderSession />
             </HeaderGlobalBar>
           </Header>
         </Theme>
@@ -133,9 +137,10 @@ export function TamgaShell({ children }: { children: ReactNode }) {
               onActionButtonClick={() => router.push("/dashboard/proxy")}
             />
           ) : null}
+          <SessionEndedNotice />
           {/* Pages read filters from the URL, which suspends during prerender. */}
           <Suspense fallback={<SkeletonText paragraph lineCount={6} />}>
-            {children}
+            {sessionPending ? <SkeletonText paragraph lineCount={6} /> : children}
           </Suspense>
         </main>
 

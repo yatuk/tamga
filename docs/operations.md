@@ -186,6 +186,7 @@ What else follows from the edge:
   size is still limited by the proxy (`TAMGA_MAX_BODY_BYTES`).
 - **GitHub sign-in** sets its cookies with `Secure`, which a browser keeps
   only over HTTPS (or on `localhost`); behind the edge it works on any name.
+  [Company sign-in](sso.md) needs HTTPS for the proxy and the console.
 - Leave `TAMGA_TLS_CERT` and `TAMGA_TLS_KEY` empty in the full profile: the
   edge talks plain HTTP to the proxy on the Compose network.
 - Only HTTP/1.1 and HTTP/2 are served; the edge has no admin endpoint, so a
@@ -405,9 +406,18 @@ Access:
 |---|---|---|
 | `TAMGA_ORG_ID` | empty | UUID of the organisation used when a request names none |
 | `TAMGA_DEV_MODE` | `false` | Every caller of the management API is treated as admin, with no key. Local development only |
-| `TAMGA_JWT_SECRET` | empty | HMAC key that signs session tokens. Needed for GitHub sign-in |
+| `TAMGA_JWT_SECRET` | empty | HMAC key that signs session tokens. Needed for GitHub sign-in and, with 32 characters or more, for company sign-in |
 | `TAMGA_GITHUB_CLIENT_ID`, `TAMGA_GITHUB_CLIENT_SECRET` | empty | Credentials of the GitHub OAuth app |
 | `TAMGA_GITHUB_OAUTH_CALLBACK_URL` | empty | Redirect URI registered with that app, ending in `/api/v1/auth/github/callback` |
+| `TAMGA_OIDC_ISSUER` | empty (off) | Issuer of the company's identity provider. Turns on [company sign-in](sso.md), which also needs the next three; a part of them stops startup |
+| `TAMGA_OIDC_CLIENT_ID`, `TAMGA_OIDC_CLIENT_SECRET` | empty | Credentials of the client registered there |
+| `TAMGA_OIDC_REDIRECT_URL` | empty | Redirect URI registered there, ending in `/api/v1/auth/oidc/callback` |
+| `TAMGA_OIDC_CONSOLE_URL` | the one origin in `TAMGA_CORS_ORIGINS` | The console's origin, the only one the session cookie is accepted from |
+| `TAMGA_OIDC_ROLE_MAP` | empty | `group=role,...`. Without it only accounts an admin assigned get in |
+| `TAMGA_OIDC_GROUPS_CLAIM` | `groups` | ID token claim that lists the groups |
+| `TAMGA_OIDC_SCOPES` | `openid profile email` | Scopes asked for |
+| `TAMGA_OIDC_EMAIL_DOMAINS` | empty: any | Comma-separated e-mail domains that may sign in |
+| `TAMGA_OIDC_CA_FILE` | empty | PEM file trusted for the provider besides the system's roots |
 | `TAMGA_CLERK_SECRET_KEY` | empty | Clerk Backend API key. Used only to list names and email addresses on the Team page; nobody is signed in with it |
 | `TAMGA_IP_ALLOWLIST` | empty | Comma-separated CIDR ranges. When set, a proxy request from any other address gets 403 |
 | `TAMGA_ICAP_ADDR` | empty (off) | Address of the ICAP server for a company web proxy, e.g. `:1344`. See [ICAP](icap.md) |
@@ -3013,8 +3023,10 @@ A caller is the admin key, an API key, or a signed-in user, and has one of
 three roles. The admin key is an admin; an API key of scope `admin`, `write`
 or `read` is an admin, an analyst or a viewer; a key of scope `proxy` is
 refused. A signed-in user has the role set under Team, read on every
-request. Changing or removing a role also ends that user's sessions: they
-sign in again and get the new role.
+request; with company sign-in, an account without one has the role its
+groups are mapped to ([order of precedence](sso.md#who-gets-which-role)).
+Changing or removing a role also ends that user's sessions: they sign in
+again and get the new role.
 
 | Role | May |
 |---|---|
@@ -3037,10 +3049,11 @@ Things that follow from this:
   `X-Tamga-Admin-Key`. A browser reads `GET /api/v1/live/events` with
   `fetch`, as the console does, since `EventSource` cannot send a header.
   The stream carries a `: ping` comment every 15 seconds while it is quiet.
-- The console holds no key. Each person enters the admin key or an API key of
+- The console holds no key. With [company sign-in](sso.md) each person signs
+  in; otherwise, or in place of that, each enters the admin key or an API key of
   scope `read`, `write` or `admin` under Settings; it is kept in that browser
-  and sent with every call. The browser calls the proxy directly, so
-  `TAMGA_CORS_ORIGINS` must list the console's origin.
+  and sent with every call, in place of a session. The browser calls the
+  proxy directly, so `TAMGA_CORS_ORIGINS` must list the console's origin.
   `NEXT_PUBLIC_ADMIN_KEY` is for `next dev` only: a value under that name is
   written into the JavaScript every visitor downloads, and a production
   build of the dashboard stops when it is set.
@@ -3063,7 +3076,8 @@ Things that follow from this:
   sessions, `POST /api/v1/team/{id}/sessions/revoke` ends someone else's,
   and `DELETE /api/v1/team/{id}/role` takes the role and the sessions away.
   The replica that serves the call refuses the old tokens at once, the
-  others within 30 seconds. A session token lasts 24 hours otherwise.
+  others within 30 seconds. A session token lasts 24 hours otherwise, and
+  one of a company sign-in 8.
   Replicas need clocks that agree: a token is ended by comparing when it was
   issued with when the sessions were ended.
 - Sign-in through Clerk does not exist. The callbacks that were there could
@@ -3127,6 +3141,9 @@ audit entry of kind `auth.refused`:
 | `invalid_token` | 401 | A bearer token that is malformed or not signed by this deployment |
 | `token_expired` | 401 | A bearer token of this deployment, past its expiry |
 | `session_revoked` | 401 | A valid token whose sessions were ended |
+| `session_origin` | 403 | A session cookie without the `X-Tamga-Session` header, or from an origin that is not the console's |
+| `oidc_state` | 302 | A company sign-in callback that fits no sign-in of that browser, or came late or twice |
+| `oidc_provider_error`, `oidc_provider_unavailable`, `oidc_code_refused`, `oidc_token_refused` | 302 | A company sign-in the provider refused, did not answer, or answered with a token that does not check out |
 | `account_not_assigned` | 403 | A valid token of an account without a role |
 | `proxy_key` | 403 | A live key of scope `proxy` on the management API |
 | `permission_denied` | 403 | A role without the permission the route asks for |

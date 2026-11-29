@@ -101,6 +101,8 @@ type Config struct {
 	// events, findings, the policy, incidents and costs. No other value is
 	// accepted. Set via TAMGA_SSO_DEFAULT_ROLE env var.
 	SSODefaultRole string
+	// OIDC is company sign-in (TAMGA_OIDC_*). Off unless an issuer is set.
+	OIDC OIDC
 
 	// ScannerPipelineMode selects the scanner execution strategy.
 	// "adaptive" (default): fast scanners sequential, slow scanners parallel goroutines.
@@ -276,6 +278,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	oidc, err := LoadOIDC(os.Getenv, os.Getenv("TAMGA_JWT_SECRET"), os.Getenv("TAMGA_CORS_ORIGINS"))
+	if err != nil {
+		return nil, err
+	}
+
 	alertNets, alertHosts, err := ParseAlertAllowPrivate(os.Getenv("TAMGA_ALERT_ALLOW_PRIVATE"))
 	if err != nil {
 		return nil, err
@@ -336,6 +343,7 @@ func Load() (*Config, error) {
 		GitHubOAuthCallbackURL:   envOrDefault("TAMGA_GITHUB_OAUTH_CALLBACK_URL", ""),
 		ClerkSecretKey:           envOrDefault("TAMGA_CLERK_SECRET_KEY", ""),
 		SSODefaultRole:           ssoDefaultRole,
+		OIDC:                     oidc,
 		ScannerPipelineMode:      envOrDefault("TAMGA_SCANNER_PIPELINE_MODE", "adaptive"),
 		ScannerPipelineTimeoutMs: envOrDefaultInt("TAMGA_SCANNER_PIPELINE_TIMEOUT_MS", 5000),
 		ScannerWorkerPoolSize:    envOrDefaultInt("TAMGA_SCANNER_WORKER_POOL_SIZE", 0),

@@ -1,4 +1,5 @@
-import { API_BASE } from "@/lib/api/fetch-core";
+import { API_BASE, authHeaders, cookiesFor, errorFromResponse } from "@/lib/api/fetch-core";
+import { isSessionCredential } from "@/lib/session";
 
 /**
  * The proxy's live feed of scanned and stopped requests, read in the browser.
@@ -6,7 +7,8 @@ import { API_BASE } from "@/lib/api/fetch-core";
  * The browser connects to the proxy itself, as it does for every other call,
  * and sends the caller's own key in the X-Tamga-Admin-Key header. EventSource
  * cannot send a header, which is why this is `fetch` with a streamed body: the
- * key is never in a URL, and no server holds a key on anyone's behalf.
+ * key is never in a URL, and no server holds a key on anyone's behalf. With a
+ * company session it sends the session cookie instead.
  */
 
 /**
@@ -100,7 +102,8 @@ export function openLiveStream(adminKey: string, { onEvent, onStatus }: LiveStre
     let res: Response;
     try {
       res = await fetch(`${API_BASE}${LIVE_PATH}`, {
-        headers: { Accept: "text/event-stream", "X-Tamga-Admin-Key": adminKey },
+        headers: { Accept: "text/event-stream", ...authHeaders(adminKey) },
+        ...cookiesFor(authHeaders(adminKey)),
         cache: "no-store",
         signal: attempt.signal,
       });
@@ -111,7 +114,9 @@ export function openLiveStream(adminKey: string, { onEvent, onStatus }: LiveStre
     }
 
     if (!res.ok || !res.body) {
-      void res.body?.cancel().catch(() => {});
+      // Read for what it says of the session, and otherwise left alone.
+      if (isSessionCredential(adminKey) && res.status < 500) void errorFromResponse(res, authHeaders(adminKey));
+      else void res.body?.cancel().catch(() => {});
       if (res.status === 401) return end("refused");
       if (res.status === 403) return end("forbidden");
       // Another 4xx is the proxy's answer to this request and will not change. 408 and 429 pass.
