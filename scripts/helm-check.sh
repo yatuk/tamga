@@ -134,7 +134,7 @@ for d in docs:
         res = c.get("resources") or {}
         if not res.get("requests") or not res.get("limits"):
             problems.append(f"{cw}: resources.requests and limits are not both set")
-        if kind != "Job" and not (c.get("readinessProbe") and c.get("livenessProbe")):
+        if kind != "Job" and c in spec["containers"] and not (c.get("readinessProbe") and c.get("livenessProbe")):
             problems.append(f"{cw}: no readiness or liveness probe")
         seen = []
         for e in c.get("env", []):
@@ -301,7 +301,7 @@ kind_install() {
   expected="$(find "$ROOT/deploy/migrations" -name '*.up.sql' | wc -l | tr -d ' ')"
   [ "$rows" = "$expected" ] || { echo "tamga_schema_migrations has $rows rows, expected $expected" >&2; exit 1; }
 
-  echo "--- an upgrade runs the Job again, changes no row and keeps the generated values"
+  echo "--- an upgrade changes no row and keeps the generated values"
   admin_key="$(kubectl -n "$NS" get secret "$REL" -o jsonpath='{.data.TAMGA_ADMIN_KEY}' | base64 -d)"
   helm upgrade "$REL" "$CHART" --namespace "$NS" --reuse-values --wait --timeout 12m
   [ "$(kubectl -n "$NS" get secret "$REL" -o jsonpath='{.data.TAMGA_ADMIN_KEY}' | base64 -d)" = "$admin_key" ] ||

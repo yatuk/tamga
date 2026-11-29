@@ -195,16 +195,18 @@ initialised database: run `ALTER USER` there first.
 
 ## Migrations
 
-`deploy/migrations/*.up.sql` is applied by a Job that runs as a Helm hook: after
-the first install and before every upgrade, so that the schema is ahead of the
-new pods. The Job uses the `psql` of the PostgreSQL image (`migrations.image`),
+`deploy/migrations/*.up.sql` is applied by a Job, and the proxy's init container
+waits until the last one is recorded: the proxy reads its database and Redis
+once, when it starts, and would go on in memory without them. The Job's name
+ends in a hash of what it runs with, so an upgrade that brings new migrations
+starts a new Job; one that does not, starts none. The Job uses the `psql` of the PostgreSQL image (`migrations.image`),
 waits up to `migrations.waitSeconds` for the database, and records each file it
 applied in the table `tamga_schema_migrations`; the next run applies only the
-files not recorded. It is deleted when it succeeds. If it fails, the install or
-upgrade fails; read its log:
+files not recorded. If it fails, the new proxy pods stay in Init and the old ones
+go on; read its log:
 
 ```bash
-kubectl -n tamga logs job/tamga-migrations
+kubectl -n tamga logs -l app.kubernetes.io/component=migrations
 ```
 
 - A file is not run inside a transaction: `002` uses `CREATE INDEX
@@ -323,7 +325,7 @@ fit, scrape through a sidecar or a scrape configuration that can set the header.
 helm upgrade tamga ./deploy/helm/tamga --namespace tamga --reuse-values --set proxy.image.tag=<new tag>
 ```
 
-The Job applies the new migrations first, then the Deployments roll. Pods restart
+The Job applies the new migrations, and the new proxy pods start after it. Pods restart
 when a value that reaches them through the chart's Secret or the policy changes
 (a checksum annotation); they do not restart when a Secret you manage changes.
 
