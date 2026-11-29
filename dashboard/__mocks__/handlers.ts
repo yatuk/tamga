@@ -4,6 +4,29 @@ import { teamHandlers } from "./team-handlers";
 
 const API = "/api/v1";
 
+/** GET /auth/oidc, GET /auth/session and POST /auth/logout: off, as a deployment starts. */
+export const sessionMock = {
+  enabled: false,
+  user: null as null | { id: string; email?: string; name?: string; role: string },
+  /** The code of the 401 a session request gets while `user` is null. */
+  code: "",
+  endSessionUrl: "",
+  /** Requests that carried the session header, as "METHOD path". */
+  calls: [] as string[],
+  reset() {
+    Object.assign(this, { enabled: false, user: null, code: "", endSessionUrl: "", calls: [] });
+  },
+};
+
+function sessionAnswer(request: Request, answer: () => Record<string, unknown>) {
+  if (request.headers.get("X-Tamga-Session") === null) return HttpResponse.json({ error: "no bearer token" }, { status: 401 });
+  sessionMock.calls.push(`${request.method} ${new URL(request.url).pathname}`);
+  if (!sessionMock.user) {
+    return HttpResponse.json({ error: "refused", ...(sessionMock.code ? { code: sessionMock.code } : {}) }, { status: 401 });
+  }
+  return HttpResponse.json(answer());
+}
+
 /** GET/PUT /settings/sso. A test may replace `config` to start from another one. */
 export const ssoMock = {
   config: { provider_type: "", metadata_url: "", attribute_mapping: {} as Record<string, string>, enabled: false, domain: "" },
@@ -465,6 +488,14 @@ export const handlers = [
   // Health
   // As the proxy answers: the full body to a key it accepts, the public
   // fields to anyone else. A key starting with "wrong" is one it rejects.
+  http.get(`${API}/auth/oidc`, () =>
+    HttpResponse.json(sessionMock.enabled ? { enabled: true, login_path: "/api/v1/auth/oidc/login" } : { enabled: false }),
+  ),
+  http.get(`${API}/auth/session`, ({ request }) => sessionAnswer(request, () => ({ user: sessionMock.user }))),
+  http.post(`${API}/auth/logout`, ({ request }) =>
+    sessionAnswer(request, () => ({ ok: true, ...(sessionMock.endSessionUrl ? { end_session_url: sessionMock.endSessionUrl } : {}) })),
+  ),
+
   http.get(`${API}/health/detailed`, ({ request }) =>
     HttpResponse.json(
       healthKeyAccepted(request)

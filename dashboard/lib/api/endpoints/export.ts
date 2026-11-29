@@ -1,4 +1,4 @@
-import { API_BASE, authHeaders, errorFromResponse } from "@/lib/api/fetch-core";
+import { API_BASE, authHeaders, cookiesFor, errorFromResponse } from "@/lib/api/fetch-core";
 
 export const exportEndpoints = {
   exportEventsUrl: (filters: {
@@ -31,18 +31,16 @@ export const exportEndpoints = {
     if (filters.range) params.set("range", filters.range);
     if (filters.action) params.set("action", filters.action);
     params.set("format", filters.format || "csv");
-    const resp = await fetch(`${API_BASE}/api/v1/events/export?${params.toString()}`, {
-      headers: authHeaders(adminKey),
-    });
-    if (!resp.ok) throw await errorFromResponse(resp);
+    const headers = authHeaders(adminKey);
+    const resp = await fetch(`${API_BASE}/api/v1/events/export?${params.toString()}`, { headers, ...cookiesFor(headers) });
+    if (!resp.ok) throw await errorFromResponse(resp, headers);
     return resp.blob();
   },
 
   getMetricsText: async (adminKey: string): Promise<string> => {
-    const resp = await fetch(`${API_BASE}/api/v1/metrics`, {
-      headers: authHeaders(adminKey),
-    });
-    if (!resp.ok) throw await errorFromResponse(resp);
+    const headers = authHeaders(adminKey);
+    const resp = await fetch(`${API_BASE}/api/v1/metrics`, { headers, ...cookiesFor(headers) });
+    if (!resp.ok) throw await errorFromResponse(resp, headers);
     return resp.text();
   },
 
@@ -62,7 +60,8 @@ export type ReportRange = "24h" | "7d" | "30d";
 /** A PDF report as a Blob, or an ApiError carrying the proxy's own message and code. */
 async function fetchPdf(path: string, adminKey: string, range: ReportRange): Promise<Blob> {
   const qs = "?" + new URLSearchParams({ range }).toString();
-  const resp = await fetch(`${API_BASE}${path}${qs}`, { headers: authHeaders(adminKey) });
-  if (!resp.ok) throw await errorFromResponse(resp);
+  const headers = authHeaders(adminKey);
+  const resp = await fetch(`${API_BASE}${path}${qs}`, { headers, ...cookiesFor(headers) });
+  if (!resp.ok) throw await errorFromResponse(resp, headers);
   return resp.blob();
 }
