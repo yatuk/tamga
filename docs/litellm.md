@@ -282,8 +282,9 @@ names the kinds of finding and carries no match.
 - The Go tests call the endpoint as a fake caller that speaks that contract.
 - **A real LiteLLM container has called it**: v1.104.2, where the
   end-to-end test in `deploy/e2e/litellm/`, run by the `litellm-e2e` CI
-  job, first passed on 2026-10-11, and v1.104.7, the release that test is
-  pinned to now, where it passed on 2026-10-27. Both runs used the
+  job, first passed on 2026-10-11, v1.104.7, where it passed on 2026-10-27,
+  and v1.104.8, the release that test is pinned to now, where it passed on
+  2026-11-29. Every run used the
   `guardrails:` entry above, in front of a fake model: a clean request
   is answered 200 and reaches the model; a request with a national id
   is refused by LiteLLM with a 4xx that names the finding and
@@ -292,7 +293,7 @@ names the kinds of finding and carries no match.
   national id is refused; an answer with an address reaches the caller
   masked. Not exercised by that test: tools and tool calls, streamed
   answers, what LiteLLM does when Tamga answers 503, and any LiteLLM
-  version but those two. The source was read at v1.104.2 only.
+  version but those three. The source was read at v1.104.2 only.
 
 To run the end-to-end test yourself (Docker with the compose plugin):
 

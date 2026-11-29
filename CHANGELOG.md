@@ -8,6 +8,10 @@
   Redis either bundled for a trial or external. The proxy-only chart
   `tamga-proxy` is unchanged. CI renders it, checks its refusals and
   installs it on kind (`docs/kubernetes.md`).
+- `scripts/airgap/bundle.sh` packs every image of the Compose full and
+  classifier profiles, `deploy/`, the policy and optional models into one
+  archive with checksums; `scripts/airgap/install.sh` verifies and loads it
+  on a machine without internet access (`docs/air-gapped.md`).
 
 ### Security
 - The proxy is built with Go 1.26.10 (`proxy/go.mod`; was 1.26.9), which
