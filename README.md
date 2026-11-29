@@ -345,6 +345,7 @@ has not been tested, and no public image is published yet.
 | | |
 |---|---|
 | [Operations](docs/operations.md) | Compose profiles, TLS, configuration, keys, vault, alerts, management API |
+| [Air-gapped install](docs/air-gapped.md) | Bundle the Compose images on a connected machine and install them with no registry |
 | [Architecture](docs/architecture/README.md) | Topology, request lifecycle, scanner pipeline, schema |
 | [Benchmarks](docs/benchmarks/README.md) | Method, corpora and per-category results |
 | [Agents](docs/agents.md) · [Editors](docs/ide.md) · [MCP](docs/mcp.md) | Coding agents, editor assistants and MCP servers through Tamga |

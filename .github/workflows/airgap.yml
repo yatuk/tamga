@@ -1,0 +1,26 @@
+name: Air-gapped install
+
+# Runs the tests of scripts/airgap against a fake docker. Nothing is built or
+# downloaded.
+
+on:
+  pull_request:
+    branches: [main, development]
+    paths:
+      - "scripts/airgap/**"
+      - "deploy/**"
+      - ".github/workflows/airgap.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/airgap/test.sh
