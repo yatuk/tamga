@@ -5,6 +5,7 @@ All tests use mocking — no real NLP models loaded.
 """
 
 import asyncio
+import importlib
 import sys
 import types
 from concurrent.futures import ProcessPoolExecutor
@@ -31,6 +32,10 @@ def _make_presidio_mock_modules():
     predef.SpacyRecognizer = MagicMock
     sys.modules["presidio_analyzer.predefined_recognizers"] = predef
 
+    nlp = types.ModuleType("presidio_analyzer.nlp_engine")
+    nlp.NlpEngineProvider = MagicMock
+    sys.modules["presidio_analyzer.nlp_engine"] = nlp
+
 
 _make_presidio_mock_modules()
 
@@ -43,6 +48,8 @@ pytest.importorskip("presidio_analyzer")
 # Now it's safe to import the module under test.
 from app.scanners.pii_deep import (  # noqa: E402
     DeepPIIScanner,
+    _DEFAULT_SPACY_MODEL,
+    _init_presidio_worker,
     _severity,
 )
 from app.scanners.base import Finding, ScanResult  # noqa: E402
@@ -81,6 +88,63 @@ def test_severity_boundaries():
 def test_scanner_name():
     scanner = DeepPIIScanner()
     assert scanner.name == "pii_deep"
+
+
+def test_init_uses_the_spacy_model_installed_in_the_image(monkeypatch):
+    """Presidio must be built on en_core_web_sm, not its en_core_web_lg default.
+
+    The image downloads en_core_web_sm at build time. A worker that does not
+    name a model makes Presidio download en_core_web_lg on first use.
+    """
+    monkeypatch.delenv("TAMGA_SPACY_MODEL", raising=False)
+    _assert_worker_uses_model(monkeypatch, _DEFAULT_SPACY_MODEL)
+
+
+def test_init_uses_tamga_spacy_model_when_set(monkeypatch):
+    """An already installed model can be selected without changing the default."""
+    monkeypatch.setenv("TAMGA_SPACY_MODEL", "en_core_web_lg")
+    _assert_worker_uses_model(monkeypatch, "en_core_web_lg")
+
+
+def _assert_worker_uses_model(monkeypatch, model_name: str) -> None:
+    created: dict = {}
+
+    class Provider:
+        def __init__(self, nlp_configuration=None):
+            created["configuration"] = nlp_configuration
+
+        def create_engine(self):
+            engine = MagicMock(name="nlp")
+            created["engine"] = engine
+            return engine
+
+    class Engine:
+        def __init__(self, *args, **kwargs):
+            created["engine_kwargs"] = kwargs
+
+    # Only the installed package shows that its classes take these arguments.
+    if getattr(importlib.import_module("presidio_analyzer"), "__file__", None) is None:
+        pytest.skip("presidio-analyzer is not installed")
+    nlp_mod = importlib.import_module("presidio_analyzer.nlp_engine")
+    monkeypatch.setattr(nlp_mod, "NlpEngineProvider", Provider)
+    monkeypatch.setattr(importlib.import_module("presidio_analyzer"), "AnalyzerEngine", Engine)
+    # The recognizer is left as it is: the real class refuses an argument it
+    # does not know.
+
+    import app.scanners.pii_deep as pii_deep
+
+    monkeypatch.setattr(pii_deep, "_analyzer_engine", None)
+    _init_presidio_worker()
+    try:
+        assert created["configuration"] == {
+            "nlp_engine_name": "spacy",
+            "models": [{"lang_code": "en", "model_name": model_name}],
+        }
+        assert created["engine_kwargs"]["registry"] is not None
+        assert created["engine_kwargs"]["nlp_engine"] is created["engine"]
+        assert created["engine_kwargs"]["supported_languages"] == ["en"]
+    finally:
+        pii_deep._analyzer_engine = None
 
 
 # ── Scanner: empty content ──────────────────────────────────────────────────

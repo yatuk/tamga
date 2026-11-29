@@ -15,12 +15,21 @@ copy of the spaCy model so inference runs in true parallelism.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from typing import Any
 
 import structlog
 
 from app.scanners.base import BaseScanner, Finding, ScanResult
+
+# The analyzer image installs this model at build time
+# (analyzer/Dockerfile: `python -m spacy download en_core_web_sm`).
+# Presidio's own default is en_core_web_lg. Its spaCy engine downloads a
+# model that is not already installed, which fails when the host has no
+# network. Name the model that is in the image unless TAMGA_SPACY_MODEL
+# names another model that is already installed.
+_DEFAULT_SPACY_MODEL = "en_core_web_sm"
 
 logger = structlog.get_logger()
 
@@ -30,6 +39,24 @@ logger = structlog.get_logger()
 # ═══════════════════════════════════════════════════════════════════════════════
 
 _analyzer_engine: Any = None  # Presidio AnalyzerEngine (per-process singleton)
+
+
+def _spacy_model_name() -> str:
+    """The spaCy model Presidio should load. Never a model it would download."""
+    configured = os.environ.get("TAMGA_SPACY_MODEL", "").strip()
+    return configured or _DEFAULT_SPACY_MODEL
+
+
+def _presidio_nlp_engine() -> Any:
+    """A spaCy engine bound to the installed model, shared by the recognizer."""
+    from presidio_analyzer.nlp_engine import NlpEngineProvider
+
+    model = _spacy_model_name()
+    provider = NlpEngineProvider(nlp_configuration={
+        "nlp_engine_name": "spacy",
+        "models": [{"lang_code": "en", "model_name": model}],
+    })
+    return provider.create_engine()
 
 
 def _init_presidio_worker() -> None:
@@ -62,12 +89,20 @@ def _init_presidio_worker() -> None:
     for recognizer in get_gdpr_hipaa_recognizers():
         registry.add_recognizer(recognizer)
 
-    _analyzer_engine = AnalyzerEngine(registry=registry)
+    _analyzer_engine = AnalyzerEngine(
+        registry=registry,
+        nlp_engine=_presidio_nlp_engine(),
+        supported_languages=["en"],
+    )
 
     # Logging from worker processes is tricky (structlog may not be
     # configured).  We use print as a fallback — it goes to stderr and
     # shows up in container logs.
-    print("[presidio worker] spaCy model loaded + GDPR/HIPAA recognizers registered", flush=True)
+    print(
+        f"[presidio worker] spaCy model {_spacy_model_name()} loaded"
+        " + GDPR/HIPAA recognizers registered",
+        flush=True,
+    )
 
 
 def _sync_scan(content: str) -> list[dict[str, Any]]:
