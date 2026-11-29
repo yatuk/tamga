@@ -1,0 +1,115 @@
+{{- if .Values.postgresql.enabled }}
+{{- $pg := .Values.postgresql }}
+{{- $name := include "tamga.componentName" (dict "root" $ "component" "postgresql") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "postgresql") | nindent 4 }}
+spec:
+  # Headless: one pod, reached by name.
+  clusterIP: None
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+      protocol: TCP
+  selector: {{- include "tamga.selectorLabels" (dict "root" $ "component" "postgresql") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "postgresql") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "postgresql") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tamga.selectorLabels" (dict "root" $ "component" "postgresql") | nindent 8 }}
+      {{- with $pg.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "tamga.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "tamga.podSecurityContext" (dict "root" $ "cfg" $pg) | nindent 8 }}
+      {{- include "tamga.imagePullSecrets" $ | nindent 6 }}
+      containers:
+        - name: postgresql
+          image: {{ include "tamga.image" (dict "root" $ "image" $pg.image "defaultTag" "") | quote }}
+          imagePullPolicy: {{ $pg.image.pullPolicy }}
+          securityContext: {{- include "tamga.securityContext" (dict "root" $ "cfg" $pg) | nindent 12 }}
+          ports:
+            - name: postgresql
+              containerPort: 5432
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              value: {{ $pg.auth.username | quote }}
+            - name: POSTGRES_DB
+              value: {{ $pg.auth.database | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tamga.pgSecretName" $ }}
+                  key: {{ include "tamga.pgSecretKey" $ }}
+            # A subdirectory: a volume's root may hold lost+found.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          # Over TCP, so that the temporary server the image starts while it
+          # initialises the cluster (socket only) does not count as ready.
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources: {{- toYaml $pg.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        {{- if $pg.persistence.existingClaim }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $pg.persistence.existingClaim }}
+        {{- else if not $pg.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- include "tamga.scheduling" (dict "cfg" $pg) | nindent 6 }}
+  {{- if and $pg.persistence.enabled (not $pg.persistence.existingClaim) }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "postgresql") | nindent 10 }}
+      spec:
+        accessModes: {{- toYaml $pg.persistence.accessModes | nindent 10 }}
+        {{- include "tamga.storageClass" $pg.persistence | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ $pg.persistence.size | quote }}
+  {{- end }}
+{{- end }}

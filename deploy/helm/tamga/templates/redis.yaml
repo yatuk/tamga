@@ -1,0 +1,122 @@
+{{- if .Values.redis.enabled }}
+{{- $r := .Values.redis }}
+{{- $name := include "tamga.componentName" (dict "root" $ "component" "redis") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "redis") | nindent 4 }}
+spec:
+  # Headless: one pod, reached by name.
+  clusterIP: None
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+      protocol: TCP
+  selector: {{- include "tamga.selectorLabels" (dict "root" $ "component" "redis") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "redis") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tamga.selectorLabels" (dict "root" $ "component" "redis") | nindent 8 }}
+      annotations:
+        {{- if not .Values.secrets.existingSecret }}
+        checksum/secret: {{ list .Values.secrets .Values.postgresql.auth .Values.redis.auth | toJson | sha256sum }}
+        {{- end }}
+        {{- with $r.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "tamga.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "tamga.podSecurityContext" (dict "root" $ "cfg" $r) | nindent 8 }}
+      {{- include "tamga.imagePullSecrets" $ | nindent 6 }}
+      containers:
+        - name: redis
+          image: {{ include "tamga.image" (dict "root" $ "image" $r.image "defaultTag" "") | quote }}
+          imagePullPolicy: {{ $r.image.pullPolicy }}
+          securityContext: {{- include "tamga.securityContext" (dict "root" $ "cfg" $r) | nindent 12 }}
+          # The password reaches redis-server from the environment of the
+          # container, not from the pod spec.
+          command:
+            - sh
+            - -c
+            {{- if $r.persistence.enabled }}
+            - exec redis-server --requirepass "$REDIS_PASSWORD" --save 60 1 --loglevel warning --dir /data
+            {{- else }}
+            - exec redis-server --requirepass "$REDIS_PASSWORD" --save "" --loglevel warning --dir /data
+            {{- end }}
+          ports:
+            - name: redis
+              containerPort: 6379
+              protocol: TCP
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tamga.redisSecretName" $ }}
+                  key: {{ include "tamga.redisSecretKey" $ }}
+            # redis-cli reads the password from this variable.
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tamga.redisSecretName" $ }}
+                  key: {{ include "tamga.redisSecretKey" $ }}
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -h 127.0.0.1 ping | grep -q PONG"]
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -h 127.0.0.1 ping | grep -q PONG"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -h 127.0.0.1 ping | grep -q PONG"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources: {{- toYaml $r.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if $r.persistence.existingClaim }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $r.persistence.existingClaim }}
+        {{- else if not $r.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- include "tamga.scheduling" (dict "cfg" $r) | nindent 6 }}
+  {{- if and $r.persistence.enabled (not $r.persistence.existingClaim) }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "redis") | nindent 10 }}
+      spec:
+        accessModes: {{- toYaml $r.persistence.accessModes | nindent 10 }}
+        {{- include "tamga.storageClass" $r.persistence | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ $r.persistence.size | quote }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,351 @@
+{{/*
+Names and labels. Every helper that works on one component takes a dict:
+  root       the chart's root context ($)
+  component  proxy, console, analyzer, scanner, classifier, postgresql,
+             redis, nats or migrations
+and some take more (cfg, image, replicas, name, value).
+*/}}
+
+{{- define "tamga.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "tamga.fullname" -}}
+{{- if .Values.fullnameOverride -}}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default .Chart.Name .Values.nameOverride -}}
+{{- if contains $name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* <fullname>-<component>, kept under 63 characters: the fullname is cut to 48. */}}
+{{- define "tamga.componentName" -}}
+{{- printf "%s-%s" (include "tamga.fullname" .root | trunc 48 | trimSuffix "-") .component -}}
+{{- end -}}
+
+{{- define "tamga.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "tamga.name" .root }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{- define "tamga.labels" -}}
+{{ include "tamga.selectorLabels" . }}
+app.kubernetes.io/version: {{ .root.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end -}}
+
+{{- define "tamga.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}
+{{- default (include "tamga.fullname" .) .Values.serviceAccount.name -}}
+{{- else -}}
+{{- default "default" .Values.serviceAccount.name -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+An image reference. Takes root, image (the component's image block) and
+defaultTag. global.imageRegistry replaces the component's registry. With a
+digest the reference is repository[:tag]@digest.
+*/}}
+{{- define "tamga.image" -}}
+{{- $img := .image -}}
+{{- $registry := default $img.registry .root.Values.global.imageRegistry -}}
+{{- $repo := $img.repository -}}
+{{- if $registry -}}
+{{- $repo = printf "%s/%s" (trimSuffix "/" $registry) $repo -}}
+{{- end -}}
+{{- $tag := default .defaultTag $img.tag -}}
+{{- if $img.digest -}}
+{{- if $tag -}}
+{{- printf "%s:%s@%s" $repo $tag $img.digest -}}
+{{- else -}}
+{{- printf "%s@%s" $repo $img.digest -}}
+{{- end -}}
+{{- else -}}
+{{- printf "%s:%s" $repo $tag -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Release images are tagged with the version tag, v0.9.0. */}}
+{{- define "tamga.appTag" -}}
+{{- printf "v%s" .Chart.AppVersion -}}
+{{- end -}}
+
+{{- define "tamga.imagePullSecrets" -}}
+{{- with .Values.global.imagePullSecrets }}
+imagePullSecrets: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{/* The pod's security context: global.podSecurityContext, then the component's on top. Takes root and cfg. */}}
+{{- define "tamga.podSecurityContext" -}}
+{{- $base := deepCopy .root.Values.global.podSecurityContext -}}
+{{- toYaml (mergeOverwrite $base (deepCopy (default dict .cfg.podSecurityContext))) -}}
+{{- end -}}
+
+{{/* The container's security context, the same way. */}}
+{{- define "tamga.securityContext" -}}
+{{- $base := deepCopy .root.Values.global.securityContext -}}
+{{- toYaml (mergeOverwrite $base (deepCopy (default dict .cfg.securityContext))) -}}
+{{- end -}}
+
+{{/* nodeSelector, tolerations and affinity of a component. Takes cfg. */}}
+{{- define "tamga.scheduling" -}}
+{{- with .cfg.nodeSelector }}
+nodeSelector: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .cfg.tolerations }}
+tolerations: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .cfg.affinity }}
+affinity: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{/* Spread the pods of a component over nodes. Takes root, component and cfg. */}}
+{{- define "tamga.topologySpread" -}}
+{{- if .cfg.topologySpreadConstraints }}
+topologySpreadConstraints: {{- toYaml .cfg.topologySpreadConstraints | nindent 2 }}
+{{- else if .root.Values.topologySpread.enabled }}
+topologySpreadConstraints:
+  - maxSkew: {{ .root.Values.topologySpread.maxSkew }}
+    topologyKey: {{ .root.Values.topologySpread.topologyKey }}
+    whenUnsatisfiable: {{ .root.Values.topologySpread.whenUnsatisfiable }}
+    labelSelector:
+      matchLabels: {{- include "tamga.selectorLabels" (dict "root" .root "component" .component) | nindent 8 }}
+{{- end }}
+{{- end -}}
+
+{{/*
+A PodDisruptionBudget, rendered only when it cannot block a node drain: with
+an integer minAvailable the replica count must be above it. A percentage is
+rendered as given. Takes root, component, cfg and replicas.
+*/}}
+{{- define "tamga.pdb" -}}
+{{- $pdb := .cfg.podDisruptionBudget -}}
+{{- $min := $pdb.minAvailable -}}
+{{- $render := false -}}
+{{- if $pdb.enabled -}}
+{{- if and (kindIs "string" $min) (hasSuffix "%" $min) -}}
+{{- $render = true -}}
+{{- else if gt (int .replicas) (int $min) -}}
+{{- $render = true -}}
+{{- end -}}
+{{- end -}}
+{{- if $render }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "tamga.componentName" . }}
+  labels: {{- include "tamga.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ $min }}
+  selector:
+    matchLabels: {{- include "tamga.selectorLabels" . | nindent 6 }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Secrets. The "default" Secret is secrets.existingSecret, or the one the chart
+creates. Admin key, service tokens and (unless a component has its own
+Secret) the PostgreSQL and Redis passwords are read from it.
+*/}}
+{{- define "tamga.secretName" -}}
+{{- default (include "tamga.fullname" .) .Values.secrets.existingSecret -}}
+{{- end -}}
+
+{{- define "tamga.pgSecretName" -}}
+{{- default (include "tamga.secretName" .) .Values.postgresql.auth.existingSecret -}}
+{{- end -}}
+
+{{- define "tamga.pgSecretKey" -}}
+{{- if .Values.postgresql.auth.existingSecret -}}{{- .Values.postgresql.auth.secretKey -}}{{- else -}}POSTGRES_PASSWORD{{- end -}}
+{{- end -}}
+
+{{- define "tamga.redisSecretName" -}}
+{{- default (include "tamga.secretName" .) .Values.redis.auth.existingSecret -}}
+{{- end -}}
+
+{{- define "tamga.redisSecretKey" -}}
+{{- if .Values.redis.auth.existingSecret -}}{{- .Values.redis.auth.secretKey -}}{{- else -}}REDIS_PASSWORD{{- end -}}
+{{- end -}}
+
+{{/* A variable read from a key of the default Secret. Takes root, name, key and optionally optional. */}}
+{{- define "tamga.secretEnv" -}}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tamga.secretName" .root }}
+      key: {{ .key }}
+      {{- if get . "optional" }}
+      optional: true
+      {{- end }}
+{{- end -}}
+
+{{/*
+The database URL as the variable .name. The bundled database: the password
+comes from the Secret and Kubernetes places it in the URL ($(VAR) in an env
+value), so the URL, which holds the password, is never written into the pod
+spec. An external database: the whole URL is read from the Secret.
+*/}}
+{{- define "tamga.dbEnv" -}}
+{{- if .root.Values.postgresql.enabled }}
+- name: POSTGRES_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tamga.pgSecretName" .root }}
+      key: {{ include "tamga.pgSecretKey" .root }}
+- name: {{ .name }}
+  value: {{ printf "postgresql://%s:$(POSTGRES_PASSWORD)@%s:5432/%s" .root.Values.postgresql.auth.username (include "tamga.componentName" (dict "root" .root "component" "postgresql")) .root.Values.postgresql.auth.database | quote }}
+{{- else }}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .root.Values.externalDatabase.existingSecret }}
+      key: {{ .root.Values.externalDatabase.secretKey }}
+{{- end }}
+{{- end -}}
+
+{{/* REDIS_URL, the same way. Takes root. */}}
+{{- define "tamga.redisEnv" -}}
+{{- if .Values.redis.enabled }}
+- name: REDIS_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tamga.redisSecretName" . }}
+      key: {{ include "tamga.redisSecretKey" . }}
+- name: REDIS_URL
+  value: {{ printf "redis://:$(REDIS_PASSWORD)@%s:6379" (include "tamga.componentName" (dict "root" . "component" "redis")) | quote }}
+{{- else }}
+- name: REDIS_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.externalRedis.existingSecret }}
+      key: {{ .Values.externalRedis.secretKey }}
+{{- end }}
+{{- end -}}
+
+{{/*
+A value for the chart's own Secret. Takes name (for the message), key, value
+and data (the data of the Secret that is in the cluster now, or an empty
+dict). A value you gave wins; otherwise the one already in the cluster stays;
+otherwise a new one is generated. lookup returns nothing under helm template.
+*/}}
+{{- define "tamga.secretValue" -}}
+{{- if .value -}}
+{{- include "tamga.checkValue" (dict "name" .name "value" .value) -}}
+{{- .value -}}
+{{- else if hasKey .data .key -}}
+{{- index .data .key | b64dec -}}
+{{- else -}}
+{{- randAlphaNum 40 -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Fails on a known placeholder. Prints nothing. */}}
+{{- define "tamga.checkValue" -}}
+{{- $v := lower (trim (toString .value)) -}}
+{{- if or (has $v (list "change-me" "changeme" "change_me" "replace-me" "replaceme" "replace_me" "password" "passwd" "secret" "admin" "tamga" "test" "default" "example" "todo" "xxx" "xxxx" "none" "null" "lint-only-not-a-key")) (hasPrefix "change" $v) (hasPrefix "replace" $v) (hasPrefix "your-" $v) (hasPrefix "your_" $v) (hasPrefix "<" $v) (contains "placeholder" $v) (contains "changeme" $v) (contains "change-me" $v) -}}
+{{- fail (printf "%s is a placeholder value (%q). Leave it empty to have one generated, or give a real secret." .name .value) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Everything the chart refuses, in one place. Rendered by validate.yaml; prints
+nothing.
+*/}}
+{{- define "tamga.validate" -}}
+{{- $v := .Values -}}
+{{- if not $v.postgresql.enabled -}}
+{{- if not $v.externalDatabase.existingSecret -}}
+{{- fail "postgresql.enabled is false: set externalDatabase.existingSecret to a Secret that holds the connection URL under externalDatabase.secretKey" -}}
+{{- end -}}
+{{- end -}}
+{{- if not $v.redis.enabled -}}
+{{- if not $v.externalRedis.existingSecret -}}
+{{- fail "redis.enabled is false: set externalRedis.existingSecret to a Secret that holds the Redis URL under externalRedis.secretKey" -}}
+{{- end -}}
+{{- end -}}
+{{- if $v.secrets.existingSecret -}}
+{{- range $k := list "adminKey" "analyzerToken" "scannerServiceToken" "classifierToken" "jwtSecret" "vaultKey" "findingHashKey" -}}
+{{- if get $v.secrets $k -}}
+{{- fail (printf "secrets.%s and secrets.existingSecret are both set; keep one (with existingSecret, put the value in that Secret)" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $v.postgresql.enabled $v.postgresql.auth.password -}}
+{{- fail "postgresql.auth.password and secrets.existingSecret are both set; put POSTGRES_PASSWORD in that Secret" -}}
+{{- end -}}
+{{- if and $v.redis.enabled $v.redis.auth.password -}}
+{{- fail "redis.auth.password and secrets.existingSecret are both set; put REDIS_PASSWORD in that Secret" -}}
+{{- end -}}
+{{- end -}}
+{{- if and $v.postgresql.auth.existingSecret $v.postgresql.auth.password -}}
+{{- fail "postgresql.auth.password and postgresql.auth.existingSecret are both set; keep one" -}}
+{{- end -}}
+{{- if and $v.redis.auth.existingSecret $v.redis.auth.password -}}
+{{- fail "redis.auth.password and redis.auth.existingSecret are both set; keep one" -}}
+{{- end -}}
+{{- if $v.postgresql.auth.password -}}
+{{- include "tamga.checkValue" (dict "name" "postgresql.auth.password" "value" $v.postgresql.auth.password) -}}
+{{- end -}}
+{{- if $v.redis.auth.password -}}
+{{- include "tamga.checkValue" (dict "name" "redis.auth.password" "value" $v.redis.auth.password) -}}
+{{- end -}}
+{{- if $v.ingress.enabled -}}
+{{- if and (not $v.ingress.proxy.host) (not $v.ingress.console.host) -}}
+{{- fail "ingress.enabled is true: set ingress.proxy.host and/or ingress.console.host" -}}
+{{- end -}}
+{{- if and $v.ingress.console.host (not $v.console.enabled) -}}
+{{- fail "ingress.console.host is set but console.enabled is false" -}}
+{{- end -}}
+{{- end -}}
+{{- if and $v.serviceMonitor.enabled (not $v.serviceMonitor.authorization.secretName) -}}
+{{- fail "serviceMonitor.enabled is true: set serviceMonitor.authorization.secretName; /api/v1/metrics answers 401 without a management credential (see values.yaml)" -}}
+{{- end -}}
+{{- $chartSets := list "TAMGA_ADMIN_KEY" "TAMGA_DB_URL" "REDIS_URL" "TAMGA_PROXY_PORT" "TAMGA_POLICY_PATH" "TAMGA_ANALYZER_ADDR" "TAMGA_ANALYZER_HTTP_URL" "TAMGA_ANALYZER_SEND_CONTENT" "TAMGA_CLASSIFIER_ADDR" "TAMGA_SCANNER_SERVICE_ADDR" "TAMGA_REQUIRE_SERVICE_TOKENS" "TAMGA_TRUSTED_PROXIES" "TAMGA_MOCK_UPSTREAM" "TAMGA_CORS_ORIGINS" "TAMGA_SSO_DEFAULT_ROLE" "TAMGA_RETENTION_ENABLED" "TAMGA_OTEL_ENDPOINT" "TAMGA_OTEL_SAMPLE_RATE" "TAMGA_TLS_CERT" "TAMGA_TLS_KEY" -}}
+{{- if $v.nats.enabled -}}
+{{- $chartSets = append $chartSets "TAMGA_NATS_URL" -}}
+{{- end -}}
+{{- range $name, $val := ($v.proxy.env | default dict) -}}
+{{- if has $name $chartSets -}}
+{{- fail (printf "proxy.env.%s: the chart sets this variable itself; use the value it names in values.yaml (TAMGA_TLS_CERT and TAMGA_TLS_KEY: terminate TLS at the Ingress)" $name) -}}
+{{- end -}}
+{{- if and (regexMatch "(?i)(_KEY|_SECRET|_TOKEN|_PASSWORD|_WEBHOOK_URL)$" $name) (ne $name "TAMGA_REQUIRE_KEY") -}}
+{{- fail (printf "proxy.env.%s: a secret does not belong in the pod spec; use proxy.extraSecretEnv or secrets.*" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- range $name, $val := ($v.analyzer.env | default dict) -}}
+{{- if has $name (list "DATABASE_URL" "TAMGA_GRPC_PORT" "TAMGA_ANALYZER_WORKERS" "TAMGA_LLM_JUDGE" "TAMGA_ANALYZER_TOKEN" "TAMGA_REQUIRE_SERVICE_TOKENS" "HOME") -}}
+{{- fail (printf "analyzer.env.%s: the chart sets this variable itself" $name) -}}
+{{- end -}}
+{{- if regexMatch "(?i)(_KEY|_SECRET|_TOKEN|_PASSWORD)$" $name -}}
+{{- fail (printf "analyzer.env.%s: a secret does not belong in the pod spec; use analyzer.extraSecretEnv" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* storageClassName for a claim: empty leaves the line out, "-" writes "". Takes the persistence block. */}}
+{{- define "tamga.storageClass" -}}
+{{- if .storageClass -}}
+{{- if eq .storageClass "-" -}}
+storageClassName: ""
+{{- else -}}
+storageClassName: {{ .storageClass | quote }}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* A NetworkPolicy peer: the pods of one component of this release. Takes root and component. */}}
+{{- define "tamga.peer" -}}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .root.Release.Name }}
+      app.kubernetes.io/component: {{ .component }}
+{{- end -}}

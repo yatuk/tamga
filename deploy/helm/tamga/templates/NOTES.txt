@@ -1,0 +1,74 @@
+{{- $ns := .Release.Namespace -}}
+{{- $proxy := include "tamga.componentName" (dict "root" $ "component" "proxy") -}}
+{{- $console := include "tamga.componentName" (dict "root" $ "component" "console") -}}
+Tamga {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" in namespace "{{ $ns }}".
+
+Check the pods:
+
+  kubectl -n {{ $ns }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+{{ if .Values.migrations.enabled -}}
+The migration Job ran after this install and runs before each upgrade. It is
+deleted when it succeeds; if it failed, read its log:
+
+  kubectl -n {{ $ns }} logs job/{{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+{{ else -}}
+migrations.enabled is false: nothing applies deploy/migrations to the database.
+{{ end }}
+{{- if .Values.secrets.existingSecret }}
+The admin key is TAMGA_ADMIN_KEY in the Secret "{{ .Values.secrets.existingSecret }}".
+{{- else }}
+The admin key (X-Tamga-Admin-Key header) is in the Secret "{{ include "tamga.fullname" . }}":
+
+  kubectl -n {{ $ns }} get secret {{ include "tamga.fullname" . }} -o jsonpath='{.data.TAMGA_ADMIN_KEY}' | base64 -d; echo
+
+Values you did not set were generated once and stay the same on upgrade.
+{{- end }}
+
+{{ if .Values.ingress.enabled -}}
+Reach it at:
+{{- with .Values.ingress.proxy.host }}
+  proxy    {{ if $.Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ . }}
+{{- end }}
+{{- with .Values.ingress.console.host }}
+  console  {{ if $.Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ . }}
+{{- end }}
+{{ else -}}
+Without an Ingress, reach the proxy and the console from your machine with:
+
+  kubectl -n {{ $ns }} port-forward svc/{{ $proxy }} 8443:{{ .Values.proxy.service.port }}
+{{- if .Values.console.enabled }}
+  kubectl -n {{ $ns }} port-forward svc/{{ $console }} 3000:{{ .Values.console.service.port }}
+{{- end }}
+{{ end }}
+{{- if .Values.console.enabled }}
+The console calls the proxy from the browser, at the address compiled into its
+image (NEXT_PUBLIC_API_URL). {{ if .Values.ingress.proxy.host }}Build the console image with {{ if .Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ .Values.ingress.proxy.host }}{{ else }}The image at the default repository is built for https://localhost:8443{{ end }}
+(dashboard/Dockerfile, docs/kubernetes.md).
+{{- end }}
+{{- if and .Values.ingress.enabled (not .Values.proxy.trustedProxies) }}
+
+proxy.trustedProxies is empty: the proxy ignores X-Forwarded-For, so every
+caller behind the Ingress shares one rate-limit bucket. Set it to the addresses
+of your Ingress controller pods.
+{{- end }}
+{{- if .Values.proxy.mockUpstream }}
+
+proxy.mockUpstream is true: the proxy answers with a canned response and calls
+no provider.
+{{- end }}
+{{- if or .Values.postgresql.enabled .Values.redis.enabled }}
+
+The bundled PostgreSQL and Redis are single pods, for a trial or a small
+installation. For production use externalDatabase and externalRedis.
+{{- end }}
+{{- if and .Values.networkPolicy.enabled (or (not .Values.postgresql.enabled) (not .Values.redis.enabled)) }}
+
+NetworkPolicy is on and denies all egress that is not listed. An external
+database or Redis needs rules under networkPolicy.extraEgress.proxy (and
+.analyzer, .migrations for the database).
+{{- end }}
+{{- if not .Values.networkPolicy.enabled }}
+
+networkPolicy.enabled is false: nothing restricts traffic between the pods.
+{{- end }}

@@ -1,0 +1,81 @@
+# A cluster with no route to the internet. Every image comes from one private
+# registry that mirrors them (docs/kubernetes.md, "Private registry and
+# offline installs"), pinned by digest. The digests below are all zeros:
+# replace each with the digest of the image you pushed.
+#
+# Mirror layout: <global.imageRegistry>/<image.repository>, so the repository
+# of every component below is kept and only the registry host is replaced.
+global:
+  imageRegistry: registry.example.invalid:5000
+  imagePullSecrets:
+    - name: mirror-pull-secret
+
+secrets:
+  existingSecret: tamga-credentials
+
+proxy:
+  image:
+    tag: v0.9.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  # No provider is reachable. Policy routes send requests to an internal model
+  # server: allow it by address.
+  trustedProxies: ["10.0.0.0/8"]
+console:
+  image:
+    tag: v0.9.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+analyzer:
+  image:
+    tag: v0.9.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+scannerService:
+  enabled: true
+  image:
+    tag: v0.9.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+classifier:
+  enabled: true
+  image:
+    tag: v0.9.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  models:
+    injection:
+      existingClaim: tamga-models
+      subPath: prompt-injection-guard-small
+    topics:
+      existingClaim: tamga-models
+      subPath: mdeberta-nli
+postgresql:
+  image:
+    tag: 16-alpine
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+redis:
+  image:
+    tag: 7-alpine
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+nats:
+  enabled: true
+  image:
+    tag: 2.15-alpine
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+migrations:
+  image:
+    tag: 16-alpine
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+ingress:
+  enabled: true
+  proxy:
+    host: tamga.internal.invalid
+  console:
+    host: tamga-console.internal.invalid
+
+networkPolicy:
+  # Providers are not reachable from here: no egress to the internet.
+  providerEgress:
+    enabled: false
+  extraEgress:
+    proxy:
+      - to:
+          - ipBlock: {cidr: 10.20.0.0/16}
+        ports: [{port: 8000, protocol: TCP}]
