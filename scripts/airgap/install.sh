@@ -164,6 +164,8 @@ for line in "${rows[@]}"; do
   fi
 done
 
+# The images are in Docker now; the files stay in the archive.
+rm -rf "$WORK/images" "$WORK/images.tsv"
 "$PY" "$TARLIB" install-tree "$WORK" "$DEST"
 echo "loaded $loaded images into docker; files are in $DEST"
 echo "compose command (from the install directory):"

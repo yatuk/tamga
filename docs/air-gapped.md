@@ -116,7 +116,8 @@ Docker or write the directory.
 After the check it `docker load`s each image and compares its `docker image
 inspect` id with `ids` in `manifest.json`: the id on the machine that packed
 it, and the one it has under Docker's other image store. A mismatch stops before files are
-copied. `--registry registry.example:5000` then `docker tag`s each loaded
+copied. The image files themselves are not copied: keep the archive for a
+rollback. `--registry registry.example:5000` then `docker tag`s each loaded
 name to `registry.example:5000/<image>` and pushes it. The tags Compose
 uses stay the loaded names.
 
