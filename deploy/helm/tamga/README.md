@@ -34,7 +34,7 @@ renders the chart and installs it on kind.
 | PostgreSQL | StatefulSet (1 pod), headless Service | 5432 | optional, `postgresql.enabled` |
 | Redis | StatefulSet (1 pod), headless Service | 6379 | optional, `redis.enabled` |
 | NATS | StatefulSet (1 pod), headless Service, off by default | 4222, 8222 | JetStream |
-| migrations | ConfigMap and Job, both Helm hooks | | after install, before upgrade |
+| migrations | ConfigMap and Job | | runs again when the migrations or their settings change; the proxy waits for it |
 | | ServiceAccount, Secret, NetworkPolicies, Ingress, ServiceMonitor | | the last three optional or switchable |
 
 Every pod runs with `runAsNonRoot`, a read-only root filesystem, all capabilities
@@ -126,7 +126,7 @@ same keys: `resources`, `podSecurityContext`, `securityContext`, `podAnnotations
 | `nats.enabled` | `false` | JetStream, store in `/data` |
 | `nats.persistence.*` | `enabled: false`, `2Gi`, ... | The same keys |
 | `migrations.enabled` | `true` | The Job and its ConfigMap |
-| `migrations.waitSeconds` | `300` | How long the Job waits for the database |
+| `migrations.waitSeconds` | `300` | How long the Job, and the proxy before it starts, wait for the database |
 | `migrations.baseline` | empty | For a database that already has the schema: the number of its last migration, for example `021` |
 | `migrations.activeDeadlineSeconds` | `900` | |
 

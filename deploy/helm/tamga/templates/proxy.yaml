@@ -37,6 +37,8 @@ spec:
       enableServiceLinks: false
       securityContext: {{- include "tamga.podSecurityContext" (dict "root" $ "cfg" .Values.proxy) | nindent 8 }}
       {{- include "tamga.imagePullSecrets" $ | nindent 6 }}
+      initContainers:
+        {{- include "tamga.waitInit" $ | nindent 8 }}
       containers:
         - name: proxy
           image: {{ include "tamga.image" (dict "root" $ "image" .Values.proxy.image "defaultTag" (include "tamga.appTag" $)) | quote }}

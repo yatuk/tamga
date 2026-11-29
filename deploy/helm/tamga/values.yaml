@@ -477,8 +477,8 @@ nats:
   tolerations: []
   affinity: {}
 
-# Applies deploy/migrations to the database: a Job that runs before every
-# upgrade and after the first install. It records what it applied in the table
+# Applies deploy/migrations to the database: a Job that runs on
+# install and when the migrations or these settings change. It records what it applied in the table
 # tamga_schema_migrations and applies only what is missing. It uses the psql
 # of the PostgreSQL image below.
 migrations:
@@ -489,7 +489,8 @@ migrations:
     tag: 16-alpine
     digest: ""
     pullPolicy: IfNotPresent
-  # How long the Job waits for the database, in seconds.
+  # How long the Job, and the proxy before it starts, wait for the database,
+  # in seconds.
   waitSeconds: 300
   # For a database that already has the schema (made by Docker Compose or
   # by hand) and no tamga_schema_migrations table: the highest migration
