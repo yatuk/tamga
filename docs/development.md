@@ -88,7 +88,7 @@ Full docs: [tests/stress/README.md](../tests/stress/README.md).
 |---|---|
 | Core Proxy | Go 1.27+ — Aho-Corasick DFA, regex hybrid scanning |
 | Deep Analysis | Python 3.11+ — FastAPI, Presidio, spaCy |
-| Dashboard | Next.js 15, TypeScript 5, Carbon (`@carbon/react`) |
+| Dashboard | Next.js 16, TypeScript 6, Carbon (`@carbon/react`) |
 | Storage | PostgreSQL 16, Redis 7 |
 | Observability | OpenTelemetry, Jaeger 2.23 |
 | Deployment | Docker Compose, Helm, Terraform (AWS) |

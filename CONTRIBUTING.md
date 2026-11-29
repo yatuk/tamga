@@ -47,7 +47,7 @@ Questions go to GitHub Discussions, not to issues. Security problems go to
 |-----------|-------------|
 | **Go proxy** (`proxy/`) | Go 1.27 or later (`proxy/go.mod`) |
 | **Analyzer, classifier, Python SDK** | Python 3.11 or later |
-| **Console** (`dashboard/`), **TypeScript SDK**, **browser extension** | Node.js 22 |
+| **Console** (`dashboard/`), **TypeScript SDK**, **browser extension** | Node.js 24 |
 | **Full stack** | Docker with Compose |
 
 ### Run each part locally
