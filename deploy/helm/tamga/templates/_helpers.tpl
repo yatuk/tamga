@@ -292,6 +292,11 @@ nothing.
 {{- if and $v.redis.auth.existingSecret $v.redis.auth.password -}}
 {{- fail "redis.auth.password and redis.auth.existingSecret are both set; keep one" -}}
 {{- end -}}
+{{- range $k := list "jwtSecret" "vaultKey" "findingHashKey" -}}
+{{- with get $v.secrets $k -}}
+{{- include "tamga.checkValue" (dict "name" (printf "secrets.%s" $k) "value" .) -}}
+{{- end -}}
+{{- end -}}
 {{- if $v.postgresql.auth.password -}}
 {{- include "tamga.checkValue" (dict "name" "postgresql.auth.password" "value" $v.postgresql.auth.password) -}}
 {{- end -}}

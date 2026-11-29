@@ -209,6 +209,7 @@ refusals() {
   # templates
   expect_refused "placeholder" --set secrets.adminKey=change-me-change-me
   expect_refused "placeholder" --set secrets.analyzerToken=your-token-goes-here-123
+  expect_refused "placeholder" --set secrets.jwtSecret=change-me-change-me-change-me-change-me
   expect_refused "placeholder" --set postgresql.auth.password=changeme-changeme-changeme
   expect_refused "both set" --set secrets.existingSecret=creds --set secrets.adminKey=0123456789abcdef0123
   expect_refused "externalDatabase" --set postgresql.enabled=false
