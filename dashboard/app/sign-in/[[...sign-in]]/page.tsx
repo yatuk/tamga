@@ -1,12 +1,14 @@
-import { NoAccounts } from "@/components/console/auth";
+import { Suspense } from "react";
+import { SignIn } from "./sign-in";
 
-// The console has no sign-in of its own: it reads the proxy with the key
-// entered under Settings. The proxy issues no session for a Clerk account, so
-// Clerk's form is not shown here: signing in to it opened nothing.
+// Sign-in with the company account, when the proxy has it switched on. The
+// proxy issues no session for a Clerk account, so Clerk's form is not shown
+// here: signing in to it opened nothing.
 export default function SignInPage() {
   return (
-    <NoAccounts title="Sign in">
-      There is nothing to sign in to here. The console is open and reads the proxy with the admin key from Settings.
-    </NoAccounts>
+    // The reason of a refused sign-in is in the address, which suspends during prerender.
+    <Suspense>
+      <SignIn />
+    </Suspense>
   );
 }

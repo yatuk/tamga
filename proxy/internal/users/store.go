@@ -93,6 +93,9 @@ type Store interface {
 	// RevokeSessions revokes every session token a user holds now and
 	// returns the new SessionsValidFrom. The user need not have a role.
 	RevokeSessions(userID string) (int64, error)
+	// RoleRemoved reports that the account had a role and an admin took it
+	// away, however long ago.
+	RoleRemoved(userID string) bool
 }
 
 // MemoryStore keeps the roles in memory and, with Persist, in the database
@@ -174,6 +177,13 @@ func (s *MemoryStore) SessionsValidFrom(userID string) int64 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.data[userID].SessionsValidFrom
+}
+
+func (s *MemoryStore) RoleRemoved(userID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	m := s.data[userID]
+	return m.Role == "" && m.RoleRemoved
 }
 
 // revokedNow returns the revocation time that covers every token issued up

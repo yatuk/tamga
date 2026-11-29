@@ -1,7 +1,8 @@
 "use client";
 
 import { ActionableNotification, InlineNotification } from "@carbon/react";
-import { useAdminKeySource } from "@/hooks/useAdminKey";
+import { useAdminKey, useAdminKeySource } from "@/hooks/useAdminKey";
+import { isSessionCredential } from "@/lib/session";
 import type { AdminKeySource } from "@/lib/built-in-key";
 import { toast } from "@/lib/toast";
 
@@ -63,9 +64,22 @@ export function forgottenWords(builtIn: boolean): string {
  */
 export function RefusedKeyNotice({ lead }: { lead: string }) {
   const { source, builtIn, forget } = useAdminKeySource();
+  const [credential] = useAdminKey();
   const words = refusedKeyWords(source, builtIn);
   const style = { marginTop: "1.5rem", maxWidth: "none" };
   const subtitle = `${lead} ${words.detail}`;
+  if (isSessionCredential(credential)) {
+    return (
+      <InlineNotification
+        kind="error"
+        lowContrast
+        hideCloseButton
+        title="The proxy did not accept your session."
+        subtitle="It is up. Sign in again."
+        style={style}
+      />
+    );
+  }
   if (!words.forget) {
     return <InlineNotification kind="error" lowContrast hideCloseButton title={REFUSED_KEY_TITLE} subtitle={subtitle} style={style} />;
   }

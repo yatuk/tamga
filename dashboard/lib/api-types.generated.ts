@@ -273,6 +273,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether company sign-in is on
+         * @description What a sign-in page needs before anyone has signed in. It names no
+         *     issuer, client or group.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompanySignIn"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start a company sign-in
+         * @description For a browser to navigate to. Redirects to the identity provider
+         *     (OpenID Connect, Authorization Code flow with PKCE). The state, the
+         *     nonce and the PKCE verifier are kept in the `__Host-tamga_signin`
+         *     cookie of this browser, encrypted, for 10 minutes (HttpOnly, Secure,
+         *     SameSite=Lax). When the provider cannot be reached the redirect is
+         *     to the console's sign-in page with `error=idp_unavailable`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The console page to return to, a path under `/dashboard`. Anything else is read as `/dashboard`. */
+                    return_to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redirect to the identity provider, or to the console's sign-in page */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                503: components["responses"]["SessionsUnavailable"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company sign-in callback
+         * @description Where the identity provider sends the browser back to. Every outcome
+         *     is a redirect to the console. A sign-in that is let in sets the
+         *     `__Secure-tamga_session` cookie (HttpOnly, Secure, SameSite=Strict,
+         *     path `/api/v1`, 8 hours) and returns to the page asked for; no token
+         *     is in an address or a body. A refusal goes to `/sign-in?error=` with
+         *     one of `sign_in_expired` (no sign-in of this browser has that state,
+         *     or it is over 10 minutes old or already used), `sign_in_refused` (the
+         *     provider refused, or sent a token that does not check out),
+         *     `idp_unavailable`, `email_domain_not_allowed`,
+         *     `account_not_assigned` (with the account's id in the fragment, as
+         *     `#account=`) and `sign_in_unavailable`.
+         */
+        get: {
+            parameters: {
+                query: {
+                    code?: string;
+                    state: string;
+                    /** @description The issuer, from a provider that names itself in the response. It must be the configured one. */
+                    iss?: string;
+                    /** @description Set by the provider when it did not sign the person in. */
+                    error?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redirect to the console */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                503: components["responses"]["SessionsUnavailable"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/session": {
         parameters: {
             query?: never;
@@ -282,12 +423,12 @@ export interface paths {
         };
         /**
          * Get current session info
-         * @description Answers for the bearer token it is handed, with what the management
-         *     API would say to that token now: the role is the one the user has
-         *     today, not the one the token was signed with.
+         * @description Answers for the bearer token or session cookie it is handed, with
+         *     what the management API would say to that token now: the role is the
+         *     one the user has today, not the one the token was signed with.
          *
          *     A session token is an HS256 JWT signed by this proxy, good for 24
-         *     hours, with `iss: tamga` and `aud: tamga-management`. A token with
+         *     hours (8 for a company sign-in), with `iss: tamga` and `aud: tamga-management`. A token with
          *     another algorithm in its header, another issuer or audience, or
          *     none (every token signed before these were checked) is refused.
          */
@@ -305,10 +446,13 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Session"];
+                    };
                 };
                 /**
-                 * @description No token, an invalid or expired one, or `session_revoked`: the
+                 * @description No token, an invalid or expired one (`session_expired` when it
+                 *     was in the session cookie), or `session_revoked`: the
                  *     token was issued before its user's sessions were revoked (the
                  *     role changed or was removed, an admin revoked them, or the user
                  *     signed out). The user signs in again.
@@ -321,13 +465,19 @@ export interface paths {
                         "application/json": components["schemas"]["SessionRevoked"];
                     };
                 };
-                /** @description `account_not_assigned`: the account has no role now. Every management route answers a session token the same way. */
+                /**
+                 * @description `account_not_assigned`: the account has no role now. Every
+                 *     management route answers a session token the same way. Or
+                 *     `session_origin`: a session cookie came without the
+                 *     `X-Tamga-Session` header, or from an origin that is not the
+                 *     console's (see `SessionCookie`).
+                 */
                 403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AccountNotAssigned"];
+                        "application/json": components["schemas"]["AccountNotAssigned"] | components["schemas"]["SessionOrigin"];
                     };
                 };
                 503: components["responses"]["SessionsUnavailable"];
@@ -352,8 +502,8 @@ export interface paths {
         put?: never;
         /**
          * Sign out
-         * @description Ends every session of the user whose bearer token is sent, that
-         *     token included: nothing is kept per session, so signing out on one
+         * @description Ends every session of the user whose bearer token or session cookie
+         *     is sent, that one included: nothing is kept per session, so signing out on one
          *     device signs the user out on all of them. The role is not touched
          *     and the user can sign in again at once. The call is written to the
          *     audit log as `auth.logout`.
@@ -365,6 +515,10 @@ export interface paths {
          *     The route validates the token itself, like `GET /api/v1/auth/session`,
          *     so a token whose account has lost its role can still be signed out.
          *     An API key or the admin key is not a session and gets 401.
+         *
+         *     A session cookie is taken back whatever its token is worth, and the
+         *     answer then carries `end_session_url` when the identity provider
+         *     offers sign-out.
          */
         post: {
             parameters: {
@@ -383,15 +537,26 @@ export interface paths {
                     content: {
                         "application/json": {
                             ok?: boolean;
+                            /** @description Where the browser goes to sign out at the identity provider. Absent when it offers none, and for a bearer token. */
+                            end_session_url?: string;
                         };
                     };
                 };
-                /** @description No bearer token, or one that is invalid or expired */
+                /** @description No session, or one that is invalid or expired */
                 401: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description `session_origin`: a session cookie that did not come from the console. Nobody was signed out. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionOrigin"];
+                    };
                 };
                 /**
                  * @description `sessions_unavailable`: no signing secret is configured. This is
@@ -4625,9 +4790,9 @@ export interface paths {
         /**
          * The stored SSO settings
          * @description The SAML/OIDC settings stored for the deployment's organisation. They
-         *     hold no secret. They are a record: the proxy has no SAML or OIDC
-         *     sign-in that reads them (see the two Clerk callbacks, which answer
-         *     501).
+         *     hold no secret. They are a record: the proxy has no SAML sign-in,
+         *     and company sign-in (OpenID Connect) is set with the `TAMGA_OIDC_*`
+         *     variables and does not read them.
          */
         get: {
             parameters: {
@@ -5356,6 +5521,12 @@ export interface components {
              *       expiry (401)
              *     - `session_revoked`: a valid token whose sessions were ended
              *       (401)
+             *     - `session_origin`: a session cookie that did not come from the
+             *       console (403)
+             *     - `oidc_state`, `oidc_provider_error`,
+             *       `oidc_provider_unavailable`, `oidc_code_refused`,
+             *       `oidc_token_refused`: a company sign-in callback that proved
+             *       nothing (302 to the console's sign-in page)
              *     - `account_not_assigned`: a valid token of an account without a
              *       role (403)
              *     - `proxy_key`: a live key of scope `proxy`, which opens nothing
@@ -5363,8 +5534,9 @@ export interface components {
              *     - `permission_denied`: a role without the permission the route
              *       asks for (403)
              *
-             *     The actor is `anonymous` for the first three, and the key or
-             *     the user that was verified for the others.
+             *     The actor is `anonymous` for the first three, `session_origin`
+             *     and the company sign-in ones, and the key or the user that was
+             *     verified for the others.
              *
              *     For `auth.refused.repeated`: `repeats` (how many further
              *     refusals), `window_seconds`, and the `reason` and `source` they
@@ -5727,7 +5899,30 @@ export interface components {
         SessionsUnavailable: {
             error: string;
             /** @enum {string} */
-            code: "sessions_unavailable" | "github_oauth_not_configured";
+            code: "sessions_unavailable" | "github_oauth_not_configured" | "oidc_not_configured";
+        };
+        CompanySignIn: {
+            enabled: boolean;
+            /**
+             * @description Where the browser goes to sign in. Absent when company sign-in is off.
+             * @example /api/v1/auth/oidc/login
+             */
+            login_path?: string;
+        };
+        Session: {
+            user: {
+                id: string;
+                email?: string;
+                name?: string;
+                avatar?: string;
+                /** @enum {string} */
+                role: "viewer" | "analyst" | "admin";
+            };
+        };
+        SessionOrigin: {
+            error: string;
+            /** @enum {string} */
+            code: "session_origin";
         };
         ReportError: {
             /** @description A sentence for the console to show. */
@@ -5778,10 +5973,10 @@ export interface components {
         SessionRevoked: {
             error: string;
             /**
-             * @description Absent when the token is missing, invalid or expired.
+             * @description Absent when there is no token, an invalid one or an expired bearer token.
              * @enum {string}
              */
-            code?: "session_revoked";
+            code?: "session_revoked" | "session_expired";
         };
         PolicyPrivilegeError: {
             error: string;
@@ -6048,7 +6243,8 @@ export interface components {
          *     (`TAMGA_JWT_SECRET`), so it issues, reads and ends no session. Every
          *     session route answers this, whatever it was sent. On the two GitHub
          *     routes also `github_oauth_not_configured`: there is a secret and no
-         *     GitHub OAuth app.
+         *     GitHub OAuth app. On the two company sign-in routes also
+         *     `oidc_not_configured`.
          */
         SessionsUnavailable: {
             headers: {

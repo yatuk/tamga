@@ -21,6 +21,9 @@ const AUDIT_KIND_MAP: Record<string, string> = {
   "team.role": "Role changed",
   "privacy.subject_erase": "Personal data erased",
   "privacy.subject_access": "Personal data read",
+  "auth.login": "Signed in",
+  "auth.login.refused": "Sign-in refused",
+  "auth.logout": "Signed out",
   "auth.refused": "Request refused",
   "auth.refused.repeated": "Further requests refused",
   genesis: "Log started",
@@ -40,6 +43,12 @@ const REFUSAL_REASONS: Record<string, string> = {
   account_not_assigned: "An account without a role",
   proxy_key: "An application key, which opens nothing here",
   permission_denied: "A role without the permission",
+  session_origin: "A session cookie that did not come from the console",
+  oidc_state: "A sign-in that was not started here, ran out or was used before",
+  oidc_provider_error: "The identity provider did not sign the person in",
+  oidc_provider_unavailable: "The identity provider did not answer",
+  oidc_code_refused: "The identity provider refused the sign-in code",
+  oidc_token_refused: "An identity token that did not check out",
 };
 
 const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");

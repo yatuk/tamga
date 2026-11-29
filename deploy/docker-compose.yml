@@ -172,6 +172,20 @@ services:
       - TAMGA_GITHUB_CLIENT_ID=${TAMGA_GITHUB_CLIENT_ID:-}
       - TAMGA_GITHUB_CLIENT_SECRET=${TAMGA_GITHUB_CLIENT_SECRET:-}
       - TAMGA_GITHUB_OAUTH_CALLBACK_URL=${TAMGA_GITHUB_OAUTH_CALLBACK_URL:-}
+      # Company sign-in with OpenID Connect: see docs/sso.md. Off while all of
+      # these are empty; the first four and TAMGA_JWT_SECRET go together, and
+      # the proxy does not start with a part of them. The CA file is a path
+      # inside the container, so it needs a mount of its own.
+      - TAMGA_OIDC_ISSUER=${TAMGA_OIDC_ISSUER:-}
+      - TAMGA_OIDC_CLIENT_ID=${TAMGA_OIDC_CLIENT_ID:-}
+      - TAMGA_OIDC_CLIENT_SECRET=${TAMGA_OIDC_CLIENT_SECRET:-}
+      - TAMGA_OIDC_REDIRECT_URL=${TAMGA_OIDC_REDIRECT_URL:-}
+      - TAMGA_OIDC_CONSOLE_URL=${TAMGA_OIDC_CONSOLE_URL:-}
+      - TAMGA_OIDC_ROLE_MAP=${TAMGA_OIDC_ROLE_MAP:-}
+      - TAMGA_OIDC_GROUPS_CLAIM=${TAMGA_OIDC_GROUPS_CLAIM:-}
+      - TAMGA_OIDC_SCOPES=${TAMGA_OIDC_SCOPES:-}
+      - TAMGA_OIDC_EMAIL_DOMAINS=${TAMGA_OIDC_EMAIL_DOMAINS:-}
+      - TAMGA_OIDC_CA_FILE=${TAMGA_OIDC_CA_FILE:-}
       # Key for the hashes of finding matches in the request log, used when
       # the policy has data.hash_findings on (openssl rand -base64 32).
       # Empty, and without TAMGA_VAULT_KEY, those matches are not stored.
