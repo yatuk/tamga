@@ -1,0 +1,279 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $all := dict "app.kubernetes.io/name" (include "tamga.name" .) "app.kubernetes.io/instance" .Release.Name }}
+{{- /*
+Default deny for every pod of the release, then one policy per component with
+the paths it needs. The policies add up: a pod may do what any policy that
+selects it allows.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.fullname" . }}-default-deny
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- toYaml $all | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.fullname" . }}-dns
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- toYaml $all | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {{- toYaml $np.dns.namespaceSelector | nindent 12 }}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+---
+{{- /* The proxy */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "proxy") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "proxy") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- with $np.proxyFrom }}
+  ingress:
+    - from: {{- toYaml . | nindent 8 }}
+      ports:
+        - {port: 8443, protocol: TCP}
+  {{- end }}
+  egress:
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "analyzer") | nindent 8 }}
+      ports:
+        - {port: 50051, protocol: TCP}
+        - {port: 8444, protocol: TCP}
+    {{- if .Values.postgresql.enabled }}
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "postgresql") | nindent 8 }}
+      ports:
+        - {port: 5432, protocol: TCP}
+    {{- end }}
+    {{- if .Values.redis.enabled }}
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "redis") | nindent 8 }}
+      ports:
+        - {port: 6379, protocol: TCP}
+    {{- end }}
+    {{- if .Values.nats.enabled }}
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "nats") | nindent 8 }}
+      ports:
+        - {port: 4222, protocol: TCP}
+    {{- end }}
+    {{- if .Values.scannerService.enabled }}
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "scanner") | nindent 8 }}
+      ports:
+        - {port: 50052, protocol: TCP}
+    {{- end }}
+    {{- if .Values.classifier.enabled }}
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "classifier") | nindent 8 }}
+      ports:
+        - {port: 50052, protocol: TCP}
+    {{- end }}
+    {{- if $np.providerEgress.enabled }}
+    - to:
+        - ipBlock:
+            cidr: {{ $np.providerEgress.cidr }}
+            {{- with $np.providerEgress.except }}
+            except: {{- toYaml . | nindent 14 }}
+            {{- end }}
+      ports:
+        {{- range $np.providerEgress.ports }}
+        - {port: {{ . }}, protocol: TCP}
+        {{- end }}
+    {{- end }}
+    {{- with $np.extraEgress.proxy }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- if .Values.console.enabled }}
+---
+{{- /* The console */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "console") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "console") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- with $np.consoleFrom }}
+  ingress:
+    - from: {{- toYaml . | nindent 8 }}
+      ports:
+        - {port: 3000, protocol: TCP}
+  {{- end }}
+{{- end }}
+---
+{{- /* The analyzer: called by the proxy; reads and writes the database; calls a provider only for the LLM judge. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "analyzer") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "analyzer") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- include "tamga.peer" (dict "root" $ "component" "proxy") | nindent 8 }}
+      ports:
+        - {port: 50051, protocol: TCP}
+        - {port: 8444, protocol: TCP}
+  {{- if or .Values.postgresql.enabled .Values.analyzer.llmJudge $np.extraEgress.analyzer }}
+  egress:
+    {{- if .Values.postgresql.enabled }}
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "postgresql") | nindent 8 }}
+      ports:
+        - {port: 5432, protocol: TCP}
+    {{- end }}
+    {{- if and .Values.analyzer.llmJudge $np.providerEgress.enabled }}
+    - to:
+        - ipBlock:
+            cidr: {{ $np.providerEgress.cidr }}
+            {{- with $np.providerEgress.except }}
+            except: {{- toYaml . | nindent 14 }}
+            {{- end }}
+      ports:
+        {{- range $np.providerEgress.ports }}
+        - {port: {{ . }}, protocol: TCP}
+        {{- end }}
+    {{- end }}
+    {{- with $np.extraEgress.analyzer }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- if .Values.scannerService.enabled }}
+---
+{{- /* The scanner service: called by the proxy, calls nothing. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "scanner") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "scanner") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- include "tamga.peer" (dict "root" $ "component" "proxy") | nindent 8 }}
+      ports:
+        - {port: 50052, protocol: TCP}
+{{- end }}
+{{- if .Values.classifier.enabled }}
+---
+{{- /* The classifier: called by the proxy, calls nothing. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "classifier") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "classifier") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- include "tamga.peer" (dict "root" $ "component" "proxy") | nindent 8 }}
+      ports:
+        - {port: 50052, protocol: TCP}
+{{- end }}
+{{- if .Values.postgresql.enabled }}
+---
+{{- /* PostgreSQL: the proxy, the analyzer and the migration Job. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "postgresql") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "postgresql") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- include "tamga.peer" (dict "root" $ "component" "proxy") | nindent 8 }}
+        {{- include "tamga.peer" (dict "root" $ "component" "analyzer") | nindent 8 }}
+        {{- include "tamga.peer" (dict "root" $ "component" "migrations") | nindent 8 }}
+      ports:
+        - {port: 5432, protocol: TCP}
+{{- end }}
+{{- if .Values.redis.enabled }}
+---
+{{- /* Redis: the proxy. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "redis") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "redis") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- include "tamga.peer" (dict "root" $ "component" "proxy") | nindent 8 }}
+      ports:
+        - {port: 6379, protocol: TCP}
+{{- end }}
+{{- if .Values.nats.enabled }}
+---
+{{- /* NATS: the proxy. The monitoring port 8222 is reachable through the kubelet only. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "nats") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "nats") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- include "tamga.peer" (dict "root" $ "component" "proxy") | nindent 8 }}
+      ports:
+        - {port: 4222, protocol: TCP}
+{{- end }}
+{{- if .Values.migrations.enabled }}
+---
+{{- /* The migration Job: the database only. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "networkpolicy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "tamga.selectorLabels" (dict "root" $ "component" "migrations") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- if or .Values.postgresql.enabled $np.extraEgress.migrations }}
+  egress:
+    {{- if .Values.postgresql.enabled }}
+    - to:
+        {{- include "tamga.peer" (dict "root" $ "component" "postgresql") | nindent 8 }}
+      ports:
+        - {port: 5432, protocol: TCP}
+    {{- end }}
+    {{- with $np.extraEgress.migrations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}

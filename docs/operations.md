@@ -305,6 +305,11 @@ build time without checking its checksum.
 
 ## Production deployment (Kubernetes)
 
+The whole stack (proxy, console, analyzer, PostgreSQL, Redis, the migrations
+and optionally the scanner service, classifier and NATS), with NetworkPolicy,
+Ingress and generated credentials, is the chart `deploy/helm/tamga`, described in
+[Kubernetes](kubernetes.md). The proxy alone is the chart `deploy/helm/tamga-proxy`:
+
 ```bash
 helm install tamga ./deploy/helm/tamga-proxy -n security --create-namespace \
   --set image.repository=registry.example.com/tamga \
@@ -312,14 +317,15 @@ helm install tamga ./deploy/helm/tamga-proxy -n security --create-namespace \
   --set secrets.adminKey="$(openssl rand -hex 32)"
 ```
 
-The chart installs the proxy only: a Deployment, a Service on port 8443, a
+The `tamga-proxy` chart installs the proxy only: a Deployment, a Service on port 8443, a
 Secret for the admin key and the database and Redis URLs, a ServiceAccount, a
 PodDisruptionBudget, an optional HorizontalPodAutoscaler, and a ConfigMap for
 the policy when `policy.inline` is set. It creates no NetworkPolicy and no
 Ingress, and it does not install PostgreSQL, Redis, the analyzer or the
 console. No image is published: build one from `proxy/Dockerfile`. The render
-fails without an admin key. Nothing in this repository's CI lints, renders or
-installs the chart. The values are described in
+fails without an admin key. `.github/workflows/helm.yml` lints and renders both
+charts and installs the `tamga` chart on a kind cluster
+(`scripts/helm-check.sh`). The values are described in
 [deploy/README.md](../deploy/README.md#helm).
 
 ## Configuration

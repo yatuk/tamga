@@ -1,0 +1,2 @@
+{{- /* Renders nothing: it only fails the render on a value the chart refuses. */ -}}
+{{- include "tamga.validate" . -}}

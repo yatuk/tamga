@@ -1,0 +1,78 @@
+{{- if .Values.migrations.enabled }}
+{{- $m := .Values.migrations }}
+{{- /*
+The migration Job runs as a Helm hook: after the first install, before each
+upgrade. The ConfigMap with the SQL files is a hook too, so that the Job of an
+upgrade sees the files of the new chart, not those of the release that is
+being replaced.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "migrations") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+data:
+{{ (.Files.Glob "files/migrate.sh").AsConfig | indent 2 }}
+{{ (.Files.Glob "files/migrations/*.up.sql").AsConfig | indent 2 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+  labels: {{- include "tamga.labels" (dict "root" $ "component" "migrations") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "tamga.selectorLabels" (dict "root" $ "component" "migrations") | nindent 8 }}
+      {{- with $m.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "tamga.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "tamga.podSecurityContext" (dict "root" $ "cfg" $m) | nindent 8 }}
+      {{- include "tamga.imagePullSecrets" $ | nindent 6 }}
+      containers:
+        - name: migrate
+          image: {{ include "tamga.image" (dict "root" $ "image" $m.image "defaultTag" "") | quote }}
+          imagePullPolicy: {{ $m.image.pullPolicy }}
+          securityContext: {{- include "tamga.securityContext" (dict "root" $ "cfg" $m) | nindent 12 }}
+          command: ["sh", "/migrations/migrate.sh"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: MIGRATIONS_DIR
+              value: /migrations
+            - name: WAIT_SECONDS
+              value: {{ $m.waitSeconds | quote }}
+            - name: BASELINE
+              value: {{ $m.baseline | quote }}
+            {{- include "tamga.dbEnv" (dict "root" $ "name" "TAMGA_DB_URL") | nindent 12 }}
+          resources: {{- toYaml $m.resources | nindent 12 }}
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: migrations
+          configMap:
+            name: {{ include "tamga.componentName" (dict "root" $ "component" "migrations") }}
+        - name: tmp
+          emptyDir: {}
+      {{- include "tamga.scheduling" (dict "cfg" $m) | nindent 6 }}
+{{- end }}
