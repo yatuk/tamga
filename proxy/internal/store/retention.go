@@ -182,24 +182,50 @@ func (pm *PartitionManager) Start(ctx context.Context, interval time.Duration) {
 }
 
 func (pm *PartitionManager) createUpcomingPartitions(ctx context.Context, monthsAhead int) error {
-	now := time.Now().UTC()
-	for i := 0; i < monthsAhead; i++ {
-		m := now.AddDate(0, i, 0)
-		y, mo := m.Year(), m.Month()
-		partName := fmt.Sprintf("request_logs_%04d_%02d", y, mo)
-		start := time.Date(y, mo, 1, 0, 0, 0, 0, time.UTC)
-		end := start.AddDate(0, 1, 0)
-		moved, err := pm.ensurePartition(ctx, partName, start.Format("2006-01-02"), end.Format("2006-01-02"))
+	for _, b := range upcomingPartitionBounds(time.Now().UTC(), monthsAhead) {
+		moved, err := pm.ensurePartition(ctx, b.name, b.from, b.to)
 		if err != nil {
-			return fmt.Errorf("create partition %s: %w", partName, err)
+			return fmt.Errorf("create partition %s: %w", b.name, err)
 		}
-		ev := pm.log.Info().Str("component", "store").Str("partition", partName)
+		ev := pm.log.Info().Str("component", "store").Str("partition", b.name)
 		if moved > 0 {
 			ev = ev.Int64("rows_moved_from_default", moved)
 		}
 		ev.Msg("partition ensured")
 	}
 	return nil
+}
+
+// partitionBound is one monthly request_logs partition.
+type partitionBound struct {
+	name string
+	from string // inclusive, YYYY-MM-DD
+	to   string // exclusive, YYYY-MM-DD
+}
+
+// upcomingPartitionBounds lists monthsAhead partitions starting with the UTC
+// month that contains now.
+//
+// Months are counted from the first of that month. AddDate on a later day
+// overflows a short month: 29 Nov 2026 plus three months is 1 Mar 2027, which
+// skips February and creates March twice.
+func upcomingPartitionBounds(now time.Time, monthsAhead int) []partitionBound {
+	if monthsAhead <= 0 {
+		return nil
+	}
+	y, m, _ := now.UTC().Date()
+	first := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
+	out := make([]partitionBound, 0, monthsAhead)
+	for i := 0; i < monthsAhead; i++ {
+		start := first.AddDate(0, i, 0)
+		end := start.AddDate(0, 1, 0)
+		out = append(out, partitionBound{
+			name: fmt.Sprintf("request_logs_%04d_%02d", start.Year(), start.Month()),
+			from: start.Format("2006-01-02"),
+			to:   end.Format("2006-01-02"),
+		})
+	}
+	return out
 }
 
 // ensurePartition creates the partition for [from, to) unless it exists, and
