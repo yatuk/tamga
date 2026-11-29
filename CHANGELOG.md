@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- The Helm chart `deploy/helm/tamga` installs the whole stack: proxy,
+  console, analyzer, optional classifier, migrations, and PostgreSQL and
+  Redis either bundled for a trial or external. The proxy-only chart
+  `tamga-proxy` is unchanged. CI renders it, checks its refusals and
+  installs it on kind (`docs/kubernetes.md`).
+
 ### Security
 - The proxy is built with Go 1.26.10 (`proxy/go.mod`; was 1.26.9), which
   fixes GO-2026-6809: crypto/x509 now distrusts the compromised
