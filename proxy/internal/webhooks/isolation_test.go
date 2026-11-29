@@ -67,6 +67,16 @@ func destKnown(d *Dispatcher, key string) bool {
 	return ok
 }
 
+// destIdle reports that no delivery to the destination is still being settled.
+// The counters move before the breaker does, so a test that changes the clock
+// waits for this and not for a counter.
+func destIdle(d *Dispatcher, key string) bool {
+	d.destMu.Lock()
+	defer d.destMu.Unlock()
+	st, ok := d.dests[key]
+	return !ok || (st.inflight == 0 && len(st.pending) == 0)
+}
+
 // One destination hangs and one answers. Alerts to the one that answers all
 // arrive before the hanging one has finished a single delivery; the hanging
 // one's breaker opens and its alerts are skipped; after the cooldown exactly
@@ -137,6 +147,7 @@ func TestDispatcher_HangingDestinationDoesNotStarveOthers(t *testing.T) {
 	waitFor(t, "the healthy destination's next alert", func() bool { return statsOf(d, KindGeneric).Sent == n+1 })
 
 	// After the cooldown one attempt goes through, once, and fails.
+	waitFor(t, "the last delivery to be settled", func() bool { return destIdle(d, key) })
 	clk.advance(cooldown + time.Second)
 	d.HandleEvent(blockEvent("req-trial"))
 	d.HandleEvent(blockEvent("req-behind-the-trial"))
@@ -153,6 +164,7 @@ func TestDispatcher_HangingDestinationDoesNotStarveOthers(t *testing.T) {
 
 	// It recovers: the next trial closes the breaker and the state goes.
 	bad.mood.Store(answers)
+	waitFor(t, "the last delivery to be settled", func() bool { return destIdle(d, key) })
 	clk.advance(cooldown + time.Second)
 	d.HandleEvent(blockEvent("req-recovered"))
 	waitFor(t, "the recovery", func() bool { return statsOf(d, KindSlack).Sent == 1 })
