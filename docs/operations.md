@@ -111,7 +111,7 @@ in the same override.
 
 ### TLS
 
-The full profile puts Caddy (service `edge`, `caddy:2.11.7-alpine`) in front
+The full profile puts Caddy (service `edge`, `caddy:2.11.9-alpine`) in front
 of the proxy and the console. It is the only service with ports on the host:
 
 | Host port | Default address | Behind it |
@@ -284,7 +284,7 @@ own traffic and change them in `.env`, for example `TAMGA_PROXY_CPUS=4` and
 ### Image pins
 
 The third-party images (in Compose: `caddy`, `postgres`, `redis`, `nats`,
-`jaegertracing/all-in-one`; in the Dockerfiles: `golang`, `alpine`,
+`jaegertracing/jaeger`; in the Dockerfiles: `golang`, `alpine`,
 `python`, `node`; in `deploy/e2e/litellm`: `python`, `ghcr.io/berriai/litellm`)
 are pinned by tag. The digest that should follow each tag
 (`name:tag@sha256:...`) is still to be added: none was recorded in the

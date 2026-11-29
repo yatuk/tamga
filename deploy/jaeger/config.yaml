@@ -1,0 +1,46 @@
+# Jaeger v2, all in one process, traces in memory. Only what Tamga uses: OTLP
+# over HTTP in, the query UI out. The AI/MCP endpoints of the stock
+# configuration are left out on purpose.
+service:
+  extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]
+  telemetry:
+    resource:
+      service.name: jaeger
+    logs:
+      level: info
+
+extensions:
+  jaeger_query:
+    storage:
+      traces: memory
+    http:
+      endpoint: 0.0.0.0:16686
+  jaeger_storage:
+    backends:
+      memory:
+        memory:
+          # Without a bound, traces grow until the memory limit stops the
+          # container.
+          max_traces: ${env:TAMGA_JAEGER_MAX_TRACES}
+  healthcheckv2:
+    use_v2: true
+    http:
+      endpoint: 127.0.0.1:13133
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: memory

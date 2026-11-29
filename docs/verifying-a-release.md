@@ -56,7 +56,7 @@ Things to know:
 ## What you need
 
 - [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
-  v3 or later. The workflow signs with cosign v3.0.6.
+  v3 or later. The workflow signs with cosign v3.1.5.
 - The [GitHub CLI](https://cli.github.com/) (`gh`), for the provenance
   attestations.
 - `sha256sum` and `jq`.
