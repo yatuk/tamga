@@ -222,11 +222,17 @@ compose() {
 
 raw=$(cd "$ROOT" && compose config --images) || die "docker compose config --images failed"
 
-declare -A seen=()
+declare -A seen=() pinned=()
 images=()
 while IFS= read -r line; do
   line=${line//$'\r'/}
   [[ -z "$line" ]] && continue
+  # Compose pins third-party images by digest. docker load brings back a tag
+  # and no digest, so the archive names them by tag and its ids are the pin.
+  if [[ "$line" == *@sha256:* ]]; then
+    pinned[${line%@*}]=$line
+    line=${line%@*}
+  fi
   [[ -n "${seen[$line]:-}" ]] && continue
   seen[$line]=1
   images+=("$line")
@@ -242,6 +248,9 @@ TSV="$STAGE/images.tsv"
 declare -A used_names=()
 for image in "${images[@]}"; do
   [[ "$image" != *$'\t'* ]] || die "image name contains a tab: $image"
+  if [[ -n "${pinned[$image]:-}" ]]; then
+    docker tag "${pinned[$image]}" "$image" || die "docker tag failed for $image"
+  fi
   tag=$(image_tag "$image")
   id=$(docker image inspect --format '{{.Id}}' "$image") || die "docker image inspect failed for $image"
   size=$(docker image inspect --format '{{.Size}}' "$image") || die "docker image inspect failed for $image"
@@ -278,6 +287,10 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 else
   "$PY" "$TARLIB" copy-tree "$ROOT/deploy" "$STAGE/deploy"
 fi
+[[ -f "$STAGE/deploy/docker-compose.yml" ]] || die "the archive has no deploy/docker-compose.yml"
+sed -E 's/^([[:space:]]*image:[[:space:]]*[^[:space:]@]+)@sha256:[0-9a-f]{64}/\1/' \
+  "$STAGE/deploy/docker-compose.yml" > "$STAGE/compose.tmp"
+mv "$STAGE/compose.tmp" "$STAGE/deploy/docker-compose.yml"
 for path in install.sh tarlib.py; do
   "$PY" "$TARLIB" copy-file "$SCRIPT_DIR/$path" "$STAGE/scripts/airgap/$path"
 done

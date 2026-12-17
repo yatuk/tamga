@@ -1,7 +1,6 @@
 # Dependabot: pull requests that move pinned versions forward, once a week.
-# Base images and Compose images are pinned by tag and, once the digests are
-# filled in (docs/operations.md, "Image pins"), by digest too; Dependabot
-# updates both. Minor and patch updates of one ecosystem come as one pull
+# Base images and Compose images are pinned by tag and digest
+# (docs/operations.md, "Image pins"); Dependabot updates both. Minor and patch updates of one ecosystem come as one pull
 # request; a major update comes alone. Pull requests go to the development
 # branch, at most three open per entry.
 version: 2
@@ -21,6 +20,14 @@ updates:
     groups:
       base-images:
         update-types: [minor, patch]
+    ignore:
+      # The services run on Python 3.11 and the console on Node 24, with the
+      # test and licence workflows on the same versions. Moving either is a
+      # change of its own; an odd Node release is never a long-term one.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker-compose
     directories:

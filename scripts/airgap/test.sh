@@ -25,7 +25,7 @@ case "${1:-}" in
     for arg in "$@"; do
       if [[ "$arg" == "--images" ]]; then
         printf '%s\n' \
-          "caddy:2.11.7-alpine" \
+          "caddy:2.11.7-alpine@sha256:$(printf '%064d' 1)" \
           "postgres:16-alpine" \
           "redis:7-alpine" \
           "tamga-proxy:airgap" \
@@ -140,6 +140,9 @@ fi
 EXTRACT="$TMP/extract"
 mkdir -p "$EXTRACT"
 tar -xzf "$ARCHIVE" -C "$EXTRACT"
+grep -q '@sha256:' "$ROOT/deploy/docker-compose.yml" || fail "the compose file pins nothing"
+grep -E '^ *image:.*@sha256:' "$EXTRACT/deploy/docker-compose.yml" && fail "the packed compose file names a digest docker load does not bring back"
+grep -q "^tag caddy:2.11.7-alpine@sha256:" "$HAPPY_LOG" || fail "the pinned image was not tagged"
 (cd "$EXTRACT" && sha256sum -c --strict SHA256SUMS) > "$TMP/sumcheck.txt"
 PY=$(command -v python3 || command -v python)
 "$PY" - "$EXTRACT/manifest.json" <<'PY'
