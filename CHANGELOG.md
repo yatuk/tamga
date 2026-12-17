@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Fixed
+- Browser extension: Enter pressed right after a paste, while the paste was
+  still being checked, was held and then lost. It now sends the message once
+  the check passes; a blocked text is still not sent, and without a verdict
+  the fail mode decides (`extension/src/content/controller.js`).
+
+### Tests
+- Browser extension: an end-to-end test loads the unpacked extension in
+  Chromium against local copies of the chat pages and a local scan stand-in:
+  paste, a long paste, paste then Enter, drag and drop, Tamga down, hanging,
+  401, 500, 503 and coming back, under both fail modes (`npm run test:browser`,
+  CI job `browser`). No real site was used.
+
 ### Added
 - The Helm chart `deploy/helm/tamga` installs the whole stack: proxy,
   console, analyzer, optional classifier, migrations, and PostgreSQL and

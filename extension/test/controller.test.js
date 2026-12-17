@@ -329,6 +329,83 @@ test('a page that ignores the scripted send is told apart: the person is asked t
   assert.equal(h.scans().length, 1);
 });
 
+test('Enter during an in-flight paste check sends a pass once, and does not scan again', async () => {
+  let release;
+  const pending = new Promise((done) => {
+    release = () => done(verdict('PASS'));
+  });
+  const h = setup('claude', { answers: [pending] });
+  type(h.doc, h.box, 'pasted text');
+  firePaste(h.win, h.box);
+  h.timers.advance(0);
+  await settle();
+  assert.equal(h.scans().length, 1);
+  assert.equal(h.scans()[0].intent, 'paste');
+  pressEnter(h.win, h.box);
+  assert.deepEqual(h.sent, [], 'Enter is held while the paste check has not returned');
+  release();
+  await settle();
+  assert.deepEqual(h.sent, ['pasted text']);
+  assert.equal(h.scans().length, 1);
+  assert.equal(h.ui.shown, null);
+});
+
+test('Enter during an in-flight paste check does not send a blocked text', async () => {
+  let release;
+  const pending = new Promise((done) => {
+    release = () => done(verdict('BLOCK', { findings: [finding('tc_kimlik', 'BLOCK')] }));
+  });
+  const h = setup('claude', { answers: [pending] });
+  type(h.doc, h.box, 'pasted text');
+  firePaste(h.win, h.box);
+  h.timers.advance(0);
+  await settle();
+  pressEnter(h.win, h.box);
+  release();
+  await settle();
+  assert.deepEqual(h.sent, []);
+  assert.equal(h.ui.shown.title, 'Tamga stopped this message');
+  assert.equal(h.scans().length, 1);
+});
+
+test('Enter during an in-flight paste check is held when Tamga gives no verdict and fail mode is closed', async () => {
+  let release;
+  const pending = new Promise((done) => {
+    release = () => done(noVerdict('network'));
+  });
+  const h = setup('claude', { answers: [pending] });
+  type(h.doc, h.box, 'pasted text');
+  firePaste(h.win, h.box);
+  h.timers.advance(0);
+  await settle();
+  pressEnter(h.win, h.box);
+  assert.deepEqual(h.sent, []);
+  release();
+  await settle();
+  assert.deepEqual(h.sent, []);
+  assert.equal(h.ui.shown.title, 'Tamga is holding this message');
+  assert.match(h.ui.shown.body, /could not be reached/);
+});
+
+test('Enter during an in-flight paste check is sent when Tamga gives no verdict and fail mode is open', async () => {
+  let release;
+  const pending = new Promise((done) => {
+    release = () => done(noVerdict('network', OPEN));
+  });
+  const h = setup('claude', { answers: [pending] });
+  type(h.doc, h.box, 'pasted text');
+  firePaste(h.win, h.box);
+  h.timers.advance(0);
+  await settle();
+  pressEnter(h.win, h.box);
+  assert.deepEqual(h.sent, []);
+  release();
+  await settle();
+  assert.deepEqual(h.sent, ['pasted text']);
+  assert.equal(h.ui.shown.title, 'Tamga did not check this message');
+  assert.equal(h.scans().length, 1);
+});
+
 test('paste lands and is checked at once; a PASS lets the send through without a second scan', async () => {
   const h = setup('claude', { answers: [verdict('PASS')] });
   type(h.doc, h.box, 'pasted text');

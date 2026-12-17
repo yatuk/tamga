@@ -93,5 +93,31 @@ export function attachFakeSite(doc, { composer, send, deaf = false }) {
       true,
     );
   }
+  // A drop of plain text, as a contenteditable box would take it. A drop of
+  // files is handled above. The extension does not insert the text itself.
+  doc.addEventListener(
+    'drop',
+    (event) => {
+      const data = event.dataTransfer;
+      if (!data || data.files.length > 0) return;
+      let text = '';
+      try {
+        text = data.getData('text/plain');
+      } catch {
+        text = '';
+      }
+      const el = box();
+      if (!text || !el || (event.target !== el && !el.contains(event.target))) return;
+      event.preventDefault();
+      if (hasValue(el)) el.value = text;
+      else {
+        el.textContent = '';
+        const p = doc.createElement('p');
+        p.textContent = text;
+        el.appendChild(p);
+      }
+    },
+    true,
+  );
   return { sent, attached, inputEvents };
 }
