@@ -2,7 +2,8 @@
 
 What Tamga is in a deployment, what it holds, who might attack it, which
 controls exist and where each is implemented, and what is left over. Written
-on 2026-10-11 against `main` (v0.9.0, unreleased). Paths are relative to the
+on 2026-10-11 and revised on 2026-12-17 against `main`, which is past v0.9.0
+(tagged 2026-10-18; [CHANGELOG.md](../CHANGELOG.md)). Paths are relative to the
 repository root; a test name is the test that fails if the control stops
 working. A control listed here is in the code. It is not a claim that the
 control cannot be defeated.
@@ -37,6 +38,8 @@ The review behind this page is the maintainer's own.
 | Proxy → PostgreSQL, Redis, NATS, analyzer, classifier, scanner service | The operator's own network. Plain connections in the Compose stack; the analyzer, classifier and scanner service take calls only with a token of their own, and TLS to them is optional | Request metadata, masked findings, vault tokens, events; request text to the analyzer, classifier or scanner service only when enabled |
 | Proxy → model provider | A third party | Every request that is not blocked, masked where the policy masks |
 | Proxy → alert destinations | Third-party services or internal receivers | The kind of finding and the request id, not the text |
+| Company web proxy → ICAP server (off by default) | A web proxy that terminates TLS for staff browsers and apps | Whole requests, with the users' prompts and the provider credentials in them, over ICAP, which has no authentication and no encryption ([icap.md](icap.md)) |
+| Agent → MCP gateway (off unless servers are listed) | An agent and the MCP servers it calls | Every message between the two, read by the same scanners ([mcp.md](mcp.md)) |
 | Browser extension → proxy | A browser on a staff machine, holding a `proxy`-scope key | The text of a message box, for a verdict |
 | LiteLLM → proxy | A LiteLLM proxy holding a Tamga key | Texts, tool definitions and tool calls, for a verdict |
 | Source → release artefact | GitHub Actions, GHCR, Sigstore, PyPI, npm, base images | The code that runs |
@@ -65,17 +68,28 @@ The review behind this page is the maintainer's own.
 | A body two JSON parsers read differently is refused (`scan.on_malformed: block`) | `proxy/internal/extract/strict.go`, `strict_test.go` |
 | Responses scanned when `output_rules` is on; canary token for system-prompt leaks | `proxy/internal/proxy/output_scan_test.go`; `canary` in the policy |
 
-**Remains.** Detection is pattern-based. Recall is measured only on corpora
-the maintainer wrote (0.910 on the tuning corpus, 1.000 on a held-out set by
-the same author; [benchmarks](benchmarks/README.md)); expect less on real
+**Remains.** Detection is pattern-based. Recall on the corpora the maintainer
+wrote is 0.910 (tuning) and 1.000 (held out, same author;
+[benchmarks](benchmarks/README.md)). On sets written by others it is far
+lower: the rules caught 27 of 203 and 2 of 59 attacks in two Turkish sets
+([benchmarks](benchmarks/README.md#two-turkish-sets-written-by-someone-else-2026-10-17)),
+and recall 0.100 on `deepset-test` and 0.457 on `jackhhao-test`
+([comparison.md](benchmarks/comparison.md#results)). Expect less on real
 traffic. 6 of the 84 vectors of the adversarial suite were published as
 bypasses ([tests/stress/baseline.json](../tests/stress/baseline.json)); the
 scanners now read three of them and the suite has not been run again.
 What the rules miss is semantic: fictional
 framings, exfiltration requests, health data, addresses, people's names. The
-optional classifier has not been measured on a set its author did not write.
-Images, audio and PDFs are forwarded unread. `output_rules` is off in the
-shipped policy, and streamed tool-call arguments are never scanned. Traffic
+optional classifier is off by default; at its default threshold it caught
+0.217 of `deepset-test`, 0.307 of `jackhhao-test` and 0.136 of the Turkish
+`trd_locked` attacks on its own, which other people wrote
+([comparison.md](benchmarks/comparison.md#results)), and no measurement of it
+exists on traffic like yours. Without an `attachments` section in the policy,
+which the shipped policy does not have, images, audio and PDFs are forwarded
+unread; with one, PDF, DOCX, XLSX and PPTX files are read by the analyzer and
+images only when OCR is on, and audio is never read
+([operations: files a request carries](operations.md#files-a-request-carries)).
+`output_rules` is off in the shipped policy, and streamed tool-call arguments are never scanned. Traffic
 that does not pass through the proxy is not seen at all.
 
 ### 2. A poisoned document or tool result (indirect injection)
@@ -88,8 +102,10 @@ that does not pass through the proxy is not seen at all.
 **Remains.** The same detection limits as above. The role of a piece of text
 is read from the request body, which the caller writes: a rule narrowed with
 `applies_to` trusts the caller to label text correctly. Traffic between an
-agent and its MCP servers does not pass through Tamga; a tool result is seen
-only when it comes back in the next model request.
+agent and its MCP servers does not pass through Tamga unless the servers are
+listed behind the MCP gateway ([mcp.md](mcp.md)), which has been tested
+against a fake MCP server and no real client or server; without it, a tool
+result is seen only when it comes back in the next model request.
 
 ### 3. A caller with a valid Tamga key
 
@@ -116,7 +132,8 @@ Redis, limits are per replica.
 | TLS 1.2+ on the listener when `TAMGA_TLS_CERT` and `TAMGA_TLS_KEY` are set; optional client certificates | `proxy/cmd/tamga/main.go`, `proxy/internal/config/config.go` |
 | In the Compose full profile the published ports are HTTPS, through a TLS edge (Caddy); plain HTTP only with `http://` site addresses | `deploy/docker-compose.yml`, `deploy/edge/Caddyfile` |
 | A token per internal service (analyzer, classifier, scanner service), compared as hashes in constant time; required at start under `TAMGA_REQUIRE_SERVICE_TOKENS`, which Compose turns on; optional mTLS on those gRPC links | `proxy/internal/grpcauth/grpcauth_test.go`, `proxy/internal/config/service_tokens_test.go`, `analyzer/tests/test_service_auth.py`, `classifier/tests/test_service_auth.py` |
-| Credentials are read from headers only, never from the URL | `proxy/internal/api/authz_test.go` (`TestKeyInQueryIsNotACredential`) |
+| No credential is read from the query string. A Tamga key goes in a header; it is read from the first path segment only when `TAMGA_KEY_IN_PATH=true` (off by default), and the console session from a cookie | `proxy/internal/api/authz_test.go` (`TestKeyInQueryIsNotACredential`); [operations: keys in the path](operations.md#keys-in-the-path); [company sign-in](sso.md#in-the-browser) |
+| The Helm chart `tamga` denies all ingress and egress to its pods and opens the paths the stack needs; it refuses placeholder credentials | `deploy/helm/tamga/templates/networkpolicy.yaml`; [kubernetes.md](kubernetes.md#networkpolicy) |
 | `X-Forwarded-For` is ignored unless the peer is in `TAMGA_TRUSTED_PROXIES`; CORS is an exact-match list | `proxy/internal/config/trusted_proxies.go`, `proxy/internal/api/router.go` |
 | Alerts and provider pools cannot be pointed at internal addresses (SSRF): resolved addresses are judged at connect time, redirects are checked, rebinding is covered | `proxy/internal/egress/guard.go`, `guard_test.go` (`TestGuard_Rebinding`, `TestGuard_RedirectToBlockedIsRefused`); `proxy/internal/api/webhooks_guard_test.go`, `policy_pool_guard_test.go` |
 | Without a credential every management path answers 401, existing or not | `authz_test.go` (`TestUnauthenticatedCallerCannotMapRoutes`) |
@@ -130,21 +147,27 @@ Connections from the proxy to PostgreSQL, Redis and NATS are not encrypted
 in that stack, and NATS has no authentication. The service tokens cross the
 Compose network in clear unless gRPC TLS is configured, and the analyzer's
 HTTP API has no TLS option; anyone who can read that network's traffic can
-take a token. Outside Compose the services accept every call unless they are
-given a token. The Jaeger UI (16686) and the NATS monitor (8222) are bound to
+take a token. Outside Compose and the `tamga` chart, which sets the three tokens
+([kubernetes.md](kubernetes.md#credentials)), the services accept every call
+unless they are given a token. The ICAP port has no authentication or
+encryption of its own, and the web proxy's requests cross it in clear
+([icap.md](icap.md)). The Jaeger UI (16686) and the NATS monitor (8222) are bound to
 `127.0.0.1` and unauthenticated. mTLS on the proxy's own listener has no
-test. The Helm chart has no NetworkPolicy and no secret key for the
-analyzer token.
+test. The proxy-only chart `deploy/helm/tamga-proxy` has no NetworkPolicy and no
+secret key for the analyzer token
+([operations: production deployment](operations.md#production-deployment-kubernetes));
+the chart `deploy/helm/tamga` has both, and a NetworkPolicy does nothing on a
+cluster whose network plugin does not enforce it ([kubernetes.md](kubernetes.md#networkpolicy)).
 
 ### 5. A compromised dependency, image or build
 
 | Control | Where |
 |---|---|
-| Release artefacts signed with Sigstore keyless, with SLSA provenance and an SBOM per binary archive and image; the build jobs hold no signing identity; actions pinned by commit | `.github/workflows/release.yml`; [verifying-a-release.md](verifying-a-release.md). **The workflow has not run: no release exists and nothing is signed yet** |
+| Release artefacts signed with Sigstore keyless, with SLSA provenance and an SBOM per binary archive and image; the build jobs hold no signing identity; actions pinned by commit | `.github/workflows/release.yml`; [verifying-a-release.md](verifying-a-release.md). Release v0.9.0 (2026-10-18) was made by this workflow, with signed assets and images; the repository holds no record of the verification commands run against it |
 | Known-vulnerability checks: `govulncheck` and `gosec` (failing), npm audit and pip-audit (report only) | `.github/workflows/proxy-ci.yml`, `vulnerability-report.yml` |
 | Dependency licences judged against a policy, enforced in the release and the weekly licence workflow; the release's CycloneDX dependency SBOMs are written from the same check | `scripts/licence-gate.py`, `.github/licence-policy.yml` |
 | The bundled BIN dataset is checked against a recorded SHA-256 | `scripts/verify-bin-data.sh` |
-| Containers run as a non-root user; the chart runs with a read-only root filesystem and no capabilities | the Dockerfiles; `deploy/helm/tamga-proxy/templates/deployment.yaml` |
+| Containers run as a non-root user; both charts run with a read-only root filesystem and no capabilities, and the `tamga` chart passes the "restricted" Pod Security Standard | the Dockerfiles; `deploy/helm/tamga-proxy/templates/deployment.yaml`; [kubernetes.md](kubernetes.md#pod-security) |
 
 **Remains.** Base images and the Compose images are referenced by tag, not
 digest: the digests are still to be filled in (each place is marked `TODO`),
@@ -153,7 +176,10 @@ dependencies below the direct ones are not pinned by hash, and the Go
 toolchain and modules are trusted as fetched. The scanner-service image
 downloads `grpc_health_probe` at build time without checking a checksum. The
 classifier's model is a file the operator downloads; Tamga does not verify
-it. The workflows other than the three named above reference actions by
+it. The `SHA256SUMS` in an air-gapped archive shows that the packed bytes are
+unchanged, not who packed them; anyone who can rewrite the archive can rewrite
+it ([air-gapped.md](air-gapped.md)). Images exist only at the tag `v0.9.0`; anything built from later
+`main` is the deployment's own build ([deploy/README.md](../deploy/README.md)). The workflows other than the three named above reference actions by
 tag. Signing rests on GitHub Actions and Sigstore's public instance.
 
 ### 6. A malicious or mistaken administrator
@@ -234,8 +260,12 @@ an extension can remove it.
 
 The LiteLLM bridge is an adapter over the same scan path
 (`proxy/internal/proxy/litellm.go`). **Remains:** the end-to-end test with a
-real LiteLLM container is written and has not been run; whether LiteLLM
-calls the guardrail at all is LiteLLM's configuration, outside Tamga.
+real LiteLLM container (`deploy/e2e/litellm/`, the `litellm-e2e` job in
+`.github/workflows/proxy-ci.yml`) has run and passed on LiteLLM v1.104.2,
+v1.104.7 and v1.104.8 ([litellm.md](litellm.md#what-this-was-written-and-tested-against));
+it does not cover tools and tool calls, streamed answers, what LiteLLM does
+when Tamga answers 503, or any other LiteLLM version. Whether LiteLLM calls
+the guardrail at all is LiteLLM's configuration, outside Tamga.
 
 ## The project
 
@@ -247,6 +277,11 @@ Bedrock, Mistral and local routes are driven by the providers' own client
 libraries against a fake upstream, not a real account). Several parts have
 no end-to-end test (SCIM, mTLS, Redis and NATS against real servers; see the
 README's project status).
+The `tamga` Helm chart is installed on a kind cluster in CI, with NATS, the
+scanner service and the classifier off, on one node and without an Ingress
+([kubernetes.md](kubernetes.md#checks-and-what-they-do-not-show)); Terraform is
+not. Company sign-in was tried against one provider, Keycloak 26.3; Entra ID,
+Okta and ADFS were not ([sso.md](sso.md)).
 
 To report a way past a control on this page, follow
 [SECURITY.md](../SECURITY.md).

@@ -64,6 +64,20 @@
   40-character `aws_secret_key_raw` needs a digit and both letter cases. The
   red-team corpus and the adversarial suite give the same results as before.
   Scanner version 1.13.0, so each cached answer misses once.
+- The `tamga-proxy` chart pulled `ghcr.io/yatuk/tamga:0.9.0`, which does not
+  exist; a release image is tagged with a `v`. With `image.tag` empty it now
+  pulls `v` and its `appVersion` (`v0.9.0`), as the `tamga` chart does.
+
+### Documentation
+- New pages: closing the bypass (making applications go through Tamga),
+  hardening Tamga itself, the support policy, AGPL-3.0 for companies (not legal
+  advice), and an evaluation checklist.
+- The Turkish guide covers HTTPS through the edge, the service tokens, company
+  sign-in, the Helm chart and the air-gapped install. The threat model is
+  brought up to date (LiteLLM end-to-end test, attachments, MCP gateway, ICAP,
+  charts, measurements on sets written by others).
+- Statements that no release or image exists are corrected: v0.9.0 images pull
+  without a login at the tag `v0.9.0`.
 
 ### Added
 - The Helm chart `deploy/helm/tamga` installs the whole stack: proxy,
