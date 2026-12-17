@@ -339,7 +339,7 @@ kind_install() {
   }
   trap 'rc=$?; cleanup_pf; if [ "$rc" -ne 0 ]; then diagnostics; fi; rm -rf "$WORK"' EXIT
 
-  if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+  if ! grep -qx "$CLUSTER" <<<"$(kind get clusters 2>/dev/null)"; then
     echo "--- creating the kind cluster $CLUSTER"
     kind create cluster --name "$CLUSTER" --wait 180s
   fi
@@ -884,7 +884,10 @@ YAML
   kubectl -n "$NS" get networkpolicy "$REL-proxy" -o json |
     jq -e '[.spec.egress[] | select(.to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "sso") | .ports[].port] == [8443]' >/dev/null ||
     { echo "the proxy's egress rule for Keycloak (port 8443) is not there" >&2; exit 1; }
-  kubectl -n "$NS" logs -l "app.kubernetes.io/instance=$REL,app.kubernetes.io/component=proxy" --tail=500 | grep -q 'company sign-in (OpenID Connect) is on' ||
+  # Read the whole log first: grep -q leaving a pipe early is a failed
+  # pipeline under pipefail. Every proxy pod is read, a terminating one too.
+  proxy_logs="$(kubectl -n "$NS" logs -l "app.kubernetes.io/instance=$REL,app.kubernetes.io/component=proxy" --tail=500 --max-log-requests=10 2>/dev/null || true)"
+  grep -q 'company sign-in (OpenID Connect) is on' <<<"$proxy_logs" ||
     { echo "the proxy's log does not say company sign-in is on" >&2; exit 1; }
 
   echo "--- signing in through the browser flow"
