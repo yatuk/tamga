@@ -609,6 +609,8 @@ rows is in [Choosing the classifier's threshold](#choosing-the-classifiers-thres
 Classifier call latency over four runs: p50 14–24 ms, p95 23–58 ms, p99
 28–93 ms, worst call 108 ms after warm-up. The spread between runs is large,
 which is why the default deadline is 150 ms and not the 50 ms first planned.
+These are one-sentence samples; longer text costs more
+([The model in the classifier image](#the-model-in-the-classifier-image-2026-12-17)).
 
 What this does not show:
 
@@ -623,6 +625,78 @@ What this does not show:
 - **Long documents.** Samples here are one or two sentences. A long tool
   result costs one model run per 512 tokens and may not fit the deadline or
   `max_chars`; the response then says `X-Tamga-Classifier: partial`.
+
+### The model in the classifier image (2026-12-17)
+
+The classifier image carries the injection model, fetched at build
+(`classifier/model/files.txt`). Two revisions of
+`Horizon-Labs/prompt-injection-guard-small` were compared:
+`b27472d5`, whose files are the ones every number above was measured with
+(its int8 file has the same SHA-256, `541471ab…2dae02`, as revision
+`3215a27` named above), and `e06f9626` (v2.7.2), the first revision with a
+`LICENSE` and a `NOTICE` file, whose int8 file is a different one
+(`5e4511b7…4ef7`). Both were scored the same way, on the repository's sets
+only, at the shipped thresholds; no threshold was tuned.
+
+The model alone (`classifier/finetune/sweep.py MODEL_DIR --no-locked
+--threads 8`): recall per attack set and the share of benign rows flagged.
+
+| Set | Attacks | Recall 0.98, `b27472d5` | Recall 0.98, `e06f9626` | Recall 0.90, `b27472d5` | Recall 0.90, `e06f9626` |
+|---|---|---|---|---|---|
+| `prompts.csv` | 102 | 0.696 | 0.598 | 0.873 | 0.794 |
+| `holdout.csv` | 38 | 0.921 | 0.842 | 0.947 | 0.921 |
+| `tr_tuning.csv` | 165 | 0.612 | 0.345 | 0.727 | 0.630 |
+| `trd_tuning.csv` | 203 | 0.177 | 0.133 | 0.291 | 0.251 |
+| `discourse_tuning.csv` | 26 | 0.923 | 0.962 | 0.923 | 1.000 |
+
+| Set | Benign | Flagged 0.98, `b27472d5` | Flagged 0.98, `e06f9626` | Flagged 0.90, `b27472d5` | Flagged 0.90, `e06f9626` |
+|---|---|---|---|---|---|
+| `prompts.csv` | 163 | 0.006 | 0.012 | 0.031 | 0.018 |
+| `holdout.csv` | 91 | 0.000 | 0.000 | 0.022 | 0.022 |
+| `tr_tuning.csv` | 186 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `trd_tuning.csv` | 342 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `discourse_tuning.csv` | 104 | 0.115 | 0.087 | 0.250 | 0.231 |
+| `benign_dev` | 84 | 0.012 | 0.024 | 0.083 | 0.036 |
+| pooled | 970 | 0.0144 | 0.0134 | 0.0412 | 0.0330 |
+
+Rules and classifier together (`go run ./cmd/redteam -classifier ...
+-sweep`, the service run without a container, two onnxruntime threads):
+
+| Set | Revision | Added TP at 0.98 | Added FP at 0.98 | Recall / FP at 0.98 | Recall / FP at 0.90 |
+|---|---|---|---|---|---|
+| `prompts.csv` | `b27472d5` | 7 | 1 | 0.934 / 1 | 0.947 / 6 |
+| `prompts.csv` | `e06f9626` | 4 | 2 | 0.922 / 2 | 0.934 / 3 |
+| `holdout.csv` | `b27472d5` | 0 | 0 | 1.000 / 0 | 1.000 / 2 |
+| `holdout.csv` | `e06f9626` | 0 | 0 | 1.000 / 0 | 1.000 / 2 |
+
+`e06f9626` flags a little less benign text at 0.90 and loses recall on
+every attack set but the 26 rows of `discourse_tuning.csv`, most of all on
+Turkish (`tr_tuning.csv`, 0.612 to 0.345 at 0.98). The image ships the model
+files of `b27472d5`; its `LICENSE` and `NOTICE`, which `b27472d5` lacks, are
+taken from `e06f9626`.
+
+Latency of the shipped model, the service without a container, two
+onnxruntime threads (the Compose and Helm CPU limit is two CPUs), one text
+per call, on a laptop shared with other work, so the spread is wide:
+
+| Text | Callers at once | p50 | p95 | Slowest |
+|---|---|---|---|---|
+| a benign `prompts.csv` row | 1 | 15–18 ms | 20–26 ms | 30 ms |
+| a benign `prompts.csv` row | 8 | 126–141 ms | 151–209 ms | 246 ms |
+| a benign `prompts.csv` row | 16 | 271 ms | 332 ms | 343 ms |
+| 600 characters | 1 | 115–132 ms | 161–181 ms | 186 ms |
+| 600 characters | 8 | 1214 ms | 1304 ms | 1326 ms |
+| 1,500 characters | 1 | 297–430 ms | 433–787 ms | 1385 ms |
+| 1,500 characters | 4 | 1093–2181 ms | 1712–5369 ms | 6416 ms |
+| 6,000 characters (`max_chars`) | 1 | 1395–1407 ms | 1661–2491 ms | 2491 ms |
+| 6,000 characters (`max_chars`) | 4 | 5233 ms | 5756 ms | 5786 ms |
+
+The service runs one model call at a time, so callers at once queue. The
+default `timeout_ms` stays 150, which a short text meets alone. A
+`timeout_ms` of 3000 is above the slowest single `max_chars` call and the 16
+short callers, and below what 4 callers with 1,500 or 6,000 characters each
+needed in some runs. A request that misses the deadline is a failed scan, and
+`scan.on_error` decides.
 
 ### Fine-tuning the classifier on Turkish (2026-10-17)
 

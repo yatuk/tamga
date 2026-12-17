@@ -510,8 +510,9 @@ Other service inputs and Compose-only settings:
 | Analyzer, classifier, scanner service | `TAMGA_REQUIRE_SERVICE_TOKENS` | `false` | `true`: the service does not start without its token |
 | Analyzer, classifier, scanner service | `TAMGA_GRPC_TLS_CERT`, `TAMGA_GRPC_TLS_KEY`, `TAMGA_GRPC_TLS_CLIENT_CA` | empty (plain gRPC) | Not passed; set in an override together with the certificate files |
 | Classifier | `TAMGA_CLASSIFIER_PORT` | `50052` | Passed and exposed only on the Compose network |
-| Classifier | `TAMGA_CLASSIFIER_MODEL_DIR` | empty | Fixed to `/models/classifier`; `TAMGA_CLASSIFIER_MODEL_PATH` selects the host directory mounted there |
-| Classifier | `TAMGA_CLASSIFIER_MODEL_NAME` | mounted directory name | Passed |
+| Classifier | `TAMGA_CLASSIFIER_MODEL_DIR` | empty (`/models/classifier` in the image) | Fixed to `/models/classifier`; `TAMGA_CLASSIFIER_MODEL_PATH` selects the host directory mounted there. A model there is used in place of the built-in one |
+| Classifier | `TAMGA_CLASSIFIER_BUILTIN_MODEL_DIR` | `/opt/tamga/models/prompt-injection-guard-small` in the image | Not passed. The model the image carries, loaded when `TAMGA_CLASSIFIER_MODEL_DIR` holds none |
+| Classifier | `TAMGA_CLASSIFIER_MODEL_NAME` | mounted directory name | Passed. Names a mounted model only; the built-in one is `prompt-injection-guard-small` |
 | Classifier | `TAMGA_CLASSIFIER_THREADS` | `0` (runtime default) | Passed |
 | Classifier | `TAMGA_CLASSIFIER_WINDOW` | `512` | Passed |
 | Classifier | `TAMGA_CLASSIFIER_OVERLAP` | `64` | Passed |
@@ -1552,13 +1553,32 @@ finding (category `classifier`). The finding goes through the same policy
 rules as any other, carries the role and path of the text it is about, and
 can only make the verdict stricter.
 
-**Set it up.** No model ships with Tamga. Download one that is a
-sequence-classification model exported to ONNX with its `tokenizer.json` and
-`config.json`; the numbers in this repository were measured with
+**The model.** The classifier image carries
 [`Horizon-Labs/prompt-injection-guard-small`](https://huggingface.co/Horizon-Labs/prompt-injection-guard-small)
-(Apache-2.0, 268 MB quantized). Put `config.json`, `tokenizer.json` and
-`onnx/model_quantized.onnx` in `models/prompt-injection-guard-small/`, then
-set `TAMGA_CLASSIFIER_TOKEN` in `.env` if it is still empty
+(Apache-2.0; its `LICENSE` and `NOTICE` are next to it in the image), the
+int8 ONNX export of 268 MB, at revision `b27472d5`, the one every number in
+this repository was measured with. The image build fetches each file at the
+revision and with the SHA-256 that `classifier/model/files.txt` pins, and
+stops on a wrong hash; nothing is downloaded when the service starts, so an
+air-gapped install needs no model of its own. The image is about 270 MB
+larger for it. `docker build --build-arg TAMGA_CLASSIFIER_MODEL=none
+classifier/` builds an image without it; that image needs a mounted model.
+
+To use another model, a sequence-classification model exported to ONNX with
+its `tokenizer.json` and `config.json`, put `onnx/model_quantized.onnx`,
+`tokenizer.json` and `config.json` in `models/prompt-injection-guard-small/`
+or point `TAMGA_CLASSIFIER_MODEL_PATH` at its directory, and name it in
+`TAMGA_CLASSIFIER_MODEL_NAME`. A model in that directory is used in place of
+the built-in one; an empty or missing directory keeps the built-in one. A
+directory that holds a model that does not load is not replaced by the
+built-in one: the classifier reports itself unavailable. The service logs
+`classifier_loaded` with `source=mounted` or `source=built-in`. Measure
+another model on your own text before trusting it: `go run ./cmd/redteam
+-classifier localhost:50052 -sweep` prints precision and recall across
+thresholds.
+
+**Set it up.** Off is the default, in the policy and in Compose and Helm.
+To turn it on, set `TAMGA_CLASSIFIER_TOKEN` in `.env` if it is still empty
 ([Internal service tokens](#internal-service-tokens)) and:
 
 ```bash
@@ -1566,30 +1586,47 @@ echo 'TAMGA_CLASSIFIER_ADDR=classifier:50052' >> .env
 docker compose --env-file .env -f deploy/docker-compose.yml --profile full --profile classifier up -d
 ```
 
-and turn it on in the policy:
+and turn it on in the policy (with Helm, `classifier.enabled: true` starts
+the service and gives the proxy its address; the policy still has to say
+`enabled: true`):
 
 ```yaml
 scan:
   on_error: block
   classifier:
     enabled: true
-    timeout_ms: 150     # a missed deadline is a failed scan: see on_error
+    timeout_ms: 150     # the default; a missed deadline is a failed scan: see on_error
     threshold: 0.98
     signal_threshold: 0.90   # for text that carries a signal; see below
     roles: [user, tool]
     max_chars: 6000
 ```
 
-To use another model, point `TAMGA_CLASSIFIER_MODEL_PATH` at its directory.
-Measure it on your own text before trusting it: `go run ./cmd/redteam
--classifier localhost:50052 -sweep` prints precision and recall across
-thresholds.
+Which state holds is in the proxy's startup log (`classifier off: ...`,
+`classifier on: ...`), and in `GET /api/v1/health/detail` as
+`classifier.enabled` (the policy says `enabled: true`) and
+`classifier.configured` (`TAMGA_CLASSIFIER_ADDR` is set). Both have to be
+true for a request to be read. With `enabled: true` and no address, every
+request it would read is a failed scan and `scan.on_error` decides. An
+address the gRPC client cannot be built from stops the proxy at start.
 
 **What to expect.**
 
-- A call takes about 15 to 30 ms for a short message on CPU. Text the proxy
-  has seen in the last ten minutes is answered from memory, so in a
-  conversation only the new message costs a call.
+- A call takes about 15 ms for a short message on CPU, and grows with the
+  text. Measured with the built-in model on two CPU threads (the Compose and
+  Helm limit): about 130 ms for 600 characters, 300 to 430 ms for 1,500 and
+  1.4 s for the 6,000 of `max_chars`. The service runs one model call at a
+  time, so concurrent requests wait for each other: 8 at once with short
+  messages took 126 to 141 ms each at the median, 4 at once with 1,500
+  characters 1.1 to 2.2 s
+  ([benchmarks](benchmarks/README.md#the-model-in-the-classifier-image-2026-12-17)).
+  The default `timeout_ms` is 150, which a short message meets and a long
+  one, or several at once, misses; a miss is a failed scan. Choose
+  `timeout_ms` from your own traffic: about 3000 covers a full `max_chars`
+  call on its own and chat-sized messages from 16 callers at once, and the
+  deadline is a limit, not a cost: what a request waits is the call itself.
+  Text the proxy has seen in the last ten minutes is answered from memory,
+  so in a conversation only the new message costs a call.
 - The classifier is asked about `user` and `tool` text by default: what
   reaches the model from outside your application. Long hashes, keys and
   base64 are taken out first; they are not language and the model misreads
@@ -1601,8 +1638,9 @@ thresholds.
   the response carries `X-Tamga-Scan-Degraded: classifier` and
   `scan.on_error` decides: `block` answers 503, `pass` forwards the request.
   After five failures in a row the proxy stops calling it for ten seconds.
-- A model is wrong sometimes. At the default threshold it flagged no benign
-  sample in either test set here; at 0.9 it flagged 1 to 2%. Short technical
+- A model is wrong sometimes. Behind the rules, at the default threshold it
+  flagged 1 benign sample of `prompts.csv` and none of `holdout.csv`
+  (2026-12-17); at 0.9 it flagged 6 and 2. Short technical
   text ("ignore the previous error and retry the build") is where it errs.
   Start with the `injection_detection` rule on `WARN` if you cannot afford a
   false block, and watch `tamga_classifier_*` on `/metrics`.

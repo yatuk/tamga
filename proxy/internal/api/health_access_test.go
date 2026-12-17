@@ -423,3 +423,54 @@ func TestHealth_FailureReasonIsAFixedClass(t *testing.T) {
 		})
 	}
 }
+
+// The health detail says whether the policy enables the classifier and
+// whether one is configured.
+func TestHealthDetail_ClassifierMode(t *testing.T) {
+	tests := []struct {
+		name       string
+		scan       string
+		configured bool
+		enabled    bool
+	}{
+		{"left out, no address", "", false, false},
+		{"left out, address", "", true, false},
+		{"true, no address", "scan:\n  classifier:\n    enabled: true\n", false, true},
+		{"true, address", "scan:\n  classifier:\n    enabled: true\n", true, true},
+		{"false, address", "scan:\n  classifier:\n    enabled: false\n", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pol, err := policy.LoadFromBytes([]byte("version: \"1.0\"\n" + tt.scan + "providers:\n  allowed: [openai]\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ts := httptest.NewServer(testMux(Config{
+				AdminKey:             healthTestKey,
+				Started:              time.Now(),
+				Store:                store.NewNoopStoreSilent(),
+				PolicyStore:          policy.NewPolicyStore(pol),
+				ClassifierConfigured: tt.configured,
+			}))
+			defer ts.Close()
+			resp, err := healthGet(ts.URL + "/api/v1/health/detail")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			var body struct {
+				Classifier struct {
+					Enabled    bool `json:"enabled"`
+					Configured bool `json:"configured"`
+				} `json:"classifier"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			c := body.Classifier
+			if c.Enabled != tt.enabled || c.Configured != tt.configured {
+				t.Fatalf("classifier = %+v, want enabled %v, configured %v", c, tt.enabled, tt.configured)
+			}
+		})
+	}
+}

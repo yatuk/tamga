@@ -1,11 +1,14 @@
 """Prompt-injection classifier served from a local ONNX model directory.
 
-The model is not part of the image and not named in the code. The directory
-in ``TAMGA_CLASSIFIER_MODEL_DIR`` holds a sequence-classification model
-exported to ONNX together with its ``tokenizer.json`` and ``config.json``;
-any model of that shape can be dropped in. With no directory, or one that
-cannot be loaded, the classifier reports itself unavailable and the rest of
-the analyzer runs as before.
+The directory in ``TAMGA_CLASSIFIER_MODEL_DIR`` holds a sequence-classification
+model exported to ONNX together with its ``tokenizer.json`` and
+``config.json``; any model of that shape can be dropped in. The image carries
+one more directory, ``TAMGA_CLASSIFIER_BUILTIN_MODEL_DIR``, filled at build
+(classifier/model/files.txt). A model in the first directory wins; when that
+directory is unset, missing or holds no model file, the built-in one is
+loaded. A first directory that holds a model which cannot be loaded does not
+fall back: the operator chose that model. With neither, the classifier
+reports itself unavailable and the rest of the service runs as before.
 
 A text longer than one window is cut into overlapping windows and scored by
 its worst one: an injection hidden in the middle of a long document must not
@@ -33,6 +36,10 @@ _MODEL_FILES = (
     "onnx/model.onnx",
     "model.onnx",
 )
+
+# The variable naming the directory of the model the image carries
+# (classifier/Dockerfile). Read for the service's primary model only.
+BUILTIN_ENV = "TAMGA_CLASSIFIER_BUILTIN_MODEL_DIR"
 
 # Labels that mean "nothing wrong". Whatever is left is the attack class.
 _BENIGN_LABELS = {"safe", "benign", "legit", "legitimate", "label_0", "negative", "no_injection"}
@@ -73,11 +80,19 @@ class Classifier:
         dir_env: str = "TAMGA_CLASSIFIER_MODEL_DIR",
         name_env: str = "TAMGA_CLASSIFIER_MODEL_NAME",
         label: str = "classifier",
+        builtin_dir: str | None = None,
+        builtin_env: str = "",
     ) -> None:
         # dir_env and name_env name the variables this instance reads its
         # directory and its name from, and label starts its log events: the
         # shadow model (app.shadow) is a second instance with its own.
+        # builtin_dir (or the variable builtin_env names, BUILTIN_ENV for
+        # the service's primary model) is the model the image carries,
+        # loaded when model_dir holds none. Neither: no such model.
         self.model_dir = model_dir if model_dir is not None else os.environ.get(dir_env, "")
+        self.builtin_dir = builtin_dir if builtin_dir is not None else (os.environ.get(builtin_env, "") if builtin_env else "")
+        # Where the loaded model came from: "mounted", "built-in" or "".
+        self.source = ""
         self.window = window or _env_int("TAMGA_CLASSIFIER_WINDOW", 512)
         self.overlap = overlap if overlap is not None else _env_int("TAMGA_CLASSIFIER_OVERLAP", 64)
         self.max_windows = max_windows or _env_int("TAMGA_CLASSIFIER_MAX_WINDOWS", 16)
@@ -92,7 +107,7 @@ class Classifier:
         self._attack_index = 1
         self._pad_id = 0
         self._lock = threading.Lock()
-        if self.model_dir:
+        if self.model_dir or self.builtin_dir:
             self._load()
 
     @classmethod
@@ -112,13 +127,26 @@ class Classifier:
     def available(self) -> bool:
         return self._session is not None
 
+    def _pick(self) -> tuple[Path, Path, str] | None:
+        """The directory to load, its model file and its source: the
+        mounted directory when it holds a model, else the built-in one."""
+        for directory, source in ((self.model_dir, "mounted"), (self.builtin_dir, "built-in")):
+            if not directory:
+                continue
+            root = Path(directory)
+            model_file = _model_file(root)
+            if model_file is not None and (root / "tokenizer.json").is_file():
+                return root, model_file, source
+        return None
+
     def _load(self) -> None:
-        root = Path(self.model_dir)
-        model_file = next((root / f for f in _MODEL_FILES if (root / f).is_file()), None)
-        if model_file is None or not (root / "tokenizer.json").is_file():
-            self.reason = f"no ONNX model and tokenizer.json found in {self.model_dir}"
+        picked = self._pick()
+        if picked is None:
+            looked = " or ".join(d for d in (self.model_dir, self.builtin_dir) if d)
+            self.reason = f"no ONNX model and tokenizer.json found in {looked}"
             logger.warning(f"{self._label}_unavailable", reason=self.reason)
             return
+        root, model_file, source = picked
         try:
             import onnxruntime as ort
             from tokenizers import Tokenizer
@@ -145,10 +173,14 @@ class Classifier:
             self._inputs = [i.name for i in session.get_inputs()]
             self._tokenizer = tokenizer
             self._session = session
-            self.model_name = os.environ.get(self._name_env, "") or root.name
+            # The built-in model is named by its directory: a name set for
+            # a mounted model does not describe it.
+            name = os.environ.get(self._name_env, "") if source == "mounted" else ""
+            self.model_name = name or root.name
+            self.source = source
             self.reason = ""
         except Exception as exc:  # a broken model must not take the analyzer down
-            self.reason = f"model could not be loaded: {exc}"
+            self.reason = f"{source} model could not be loaded: {exc}"
             logger.warning(f"{self._label}_unavailable", reason=self.reason)
             return
 
@@ -161,6 +193,7 @@ class Classifier:
         logger.info(
             f"{self._label}_loaded",
             model=self.model_name,
+            source=source,
             file=model_file.name,
             window=self.window,
             warmup_ms=round((time.perf_counter() - started) * 1000, 1),
@@ -205,6 +238,11 @@ class Classifier:
                     logits = self._session.run(None, feed)[0][0]
                 best[i] = max(best[i], _attack_probability(logits, self._attack_index))
         return [Score(score=float(s), truncated=t) for s, t in zip(best, truncated)]
+
+
+def _model_file(root: Path) -> Path | None:
+    """The first of _MODEL_FILES in root, or None."""
+    return next((root / f for f in _MODEL_FILES if (root / f).is_file()), None)
 
 
 def _windows(ids: list[int], special: list[int], window: int, overlap: int) -> list[list[int]]:

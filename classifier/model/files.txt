@@ -1,0 +1,15 @@
+# The model the classifier image carries (classifier/Dockerfile, fetch.py).
+# One line per file: its path in the model repository, the revision it is
+# fetched at, and its SHA-256. A file whose hash differs stops the build.
+#
+# Repository: huggingface.co/Horizon-Labs/prompt-injection-guard-small
+# The model files are at b27472d5, the revision every published number in
+# docs/benchmarks was measured with. That revision has no LICENSE or NOTICE;
+# they are taken from e06f9626 (v2.7.2), the first that has them. The model
+# files of e06f9626 were measured too and are not used: their recall is lower
+# (docs/benchmarks/README.md, "The model in the classifier image").
+config.json                b27472d551844d8c22ed5ad7acd72fe558831bc6  0a0beb515863050b6b146130025bee80e9a062adb0c10911999367bcc308eef3
+tokenizer.json             b27472d551844d8c22ed5ad7acd72fe558831bc6  47834a7dbbb0c4324fe9569fe47955241594a9ee539c9e478755d6fbc51e5f46
+onnx/model_quantized.onnx  b27472d551844d8c22ed5ad7acd72fe558831bc6  541471ab9de1af3e0db63b8208ec7fdc3ef74202b76c5470115e153c052dae02
+LICENSE                    e06f9626dc214338093993e1ac7a6bc687b1a555  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+NOTICE                     e06f9626dc214338093993e1ac7a6bc687b1a555  5ffe2383027c7510933df2e7055440edde8c96b67b7a58fb477f9632c72b9c14

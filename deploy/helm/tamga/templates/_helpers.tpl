@@ -374,6 +374,10 @@ accepts connections. An external Redis is not waited for.
     - name: REDIS_HOST
       value: {{ include "tamga.componentName" (dict "root" . "component" "redis") | quote }}
     {{- end }}
+    {{- if .Values.classifier.enabled }}
+    - name: CLASSIFIER_HOST
+      value: {{ include "tamga.componentName" (dict "root" . "component" "classifier") | quote }}
+    {{- end }}
     {{- include "tamga.dbEnv" (dict "root" . "name" "TAMGA_DB_URL") | nindent 4 }}
   resources: {{- toYaml $m.resources | nindent 4 }}
 {{- end -}}

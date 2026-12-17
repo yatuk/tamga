@@ -31,7 +31,7 @@ company sign-in on.
 | console | Deployment, Service | 3000 | the browser calls the proxy; the address is compiled into the image |
 | analyzer | Deployment, Service | 8444 HTTP, 50051 gRPC | spaCy and Presidio; allow three minutes to start |
 | scanner service | Deployment, Service, off by default | 50052 gRPC | |
-| classifier | Deployment, Service, off by default | 50052 gRPC | no model is shipped; models come from PersistentVolumeClaims |
+| classifier | Deployment, Service, off by default | 50052 gRPC | the image carries the injection model; a PersistentVolumeClaim replaces it. Enabled, the proxy waits for it at start |
 | PostgreSQL | StatefulSet (1 pod), headless Service | 5432 | optional, `postgresql.enabled` |
 | Redis | StatefulSet (1 pod), headless Service | 6379 | optional, `redis.enabled` |
 | NATS | StatefulSet (1 pod), headless Service, off by default | 4222, 8222 | JetStream |
@@ -140,8 +140,8 @@ empty to have one generated, or put it in `secrets.existingSecret`.
 | `analyzer.env`, `extraSecretEnv` | `{}`, `[]` | As for the proxy |
 | `scannerService.enabled`, `replicaCount` | `false`, `1` | |
 | `scannerService.pipelineMode`, `workerPoolSize`, `workerQueueSize` | `adaptive`, `4`, `0` | `SCANNER_PIPELINE_MODE`, `SCANNER_WORKER_POOL_SIZE`, `SCANNER_WORKER_QUEUE_SIZE` |
-| `classifier.enabled`, `replicaCount` | `false`, `1` | |
-| `classifier.models.injection`, `topics`, `shadow` | `existingClaim: ""`, `subPath: ""`, a model `name` | A PersistentVolumeClaim you filled with the model; empty mounts an empty directory and the model reports itself unavailable |
+| `classifier.enabled`, `replicaCount` | `false`, `1` | `true` deploys the classifier and gives the proxy its address. The proxy asks it only where the policy says `scan.classifier.enabled: true` |
+| `classifier.models.injection`, `topics`, `shadow` | `existingClaim: ""`, `subPath: ""`, a model `name` | A PersistentVolumeClaim you filled with the model. Empty mounts an empty directory: for `injection` the model in the image is used, `topics` and `shadow` report themselves unavailable |
 | `classifier.threads`, `topicsThreads`, `shadowThreads`, `shadowWaitMs`, `window`, `overlap`, `maxWindows` | `0`, `0`, `0`, `20`, `512`, `64`, `16` | The `TAMGA_CLASSIFIER_*` and `TAMGA_TOPICS_*` settings of Compose |
 
 ### PostgreSQL, Redis, NATS, migrations

@@ -175,8 +175,9 @@ after which Dependabot keeps them current. Python and npm
 dependencies below the direct ones are not pinned by hash, and the Go
 toolchain and modules are trusted as fetched. The scanner-service image
 downloads `grpc_health_probe` at build time without checking a checksum. The
-classifier's model is a file the operator downloads; Tamga does not verify
-it. The `SHA256SUMS` in an air-gapped archive shows that the packed bytes are
+classifier image fetches its model at build and checks each file against a
+SHA-256 pinned in `classifier/model/files.txt`; a model the operator mounts
+in its place is not verified. The `SHA256SUMS` in an air-gapped archive shows that the packed bytes are
 unchanged, not who packed them; anyone who can rewrite the archive can rewrite
 it ([air-gapped.md](air-gapped.md)). Images exist only at the tag `v0.9.0`; anything built from later
 `main` is the deployment's own build ([deploy/README.md](../deploy/README.md)). The workflows other than the three named above reference actions by

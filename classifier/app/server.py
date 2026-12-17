@@ -25,7 +25,7 @@ from classifier.v1.classifier_pb2_grpc import (  # type: ignore[import-untyped]
 )
 
 from app import service_auth
-from app.classifier import Classifier, ClassifierUnavailable
+from app.classifier import BUILTIN_ENV, Classifier, ClassifierUnavailable
 from app.shadow import Shadow
 from app.topics import TopicModel, TopicsUnavailable
 
@@ -192,7 +192,7 @@ async def main() -> None:
     # setting stops the start at once.
     token = service_auth.load_token("TAMGA_CLASSIFIER_TOKEN")
     credentials = service_auth.server_credentials()
-    server = await serve(Classifier(), port, TopicModel(), Shadow(), token=token, credentials=credentials)
+    server = await serve(Classifier(builtin_env=BUILTIN_ENV), port, TopicModel(), Shadow(), token=token, credentials=credentials)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
