@@ -229,6 +229,9 @@ func (s *InjectionScanner) scan(ctx context.Context, content []byte) ([]Finding,
 			if !turkishVerbIsCommand(source, m.End, m.Pattern) {
 				continue
 			}
+			if startsInsideWord(source, m.Start, m.End, m.Pattern) {
+				continue
+			}
 			// Recover base confidence from local definition list by phrase+category.
 			for _, def := range injectionPatterns {
 				if def.category != m.Category || strings.ToLower(def.phrase) != m.Pattern {
@@ -247,7 +250,7 @@ func (s *InjectionScanner) scan(ctx context.Context, content []byte) ([]Finding,
 			if st.stopped() {
 				break
 			}
-			if start, end, ok := findFoldTurkish(text, def.phrase); ok && turkishVerbIsCommand(text, end, def.phrase) {
+			if start, end, ok := findPhrase(text, def.phrase); ok && turkishVerbIsCommand(text, end, def.phrase) {
 				rawMatches = append(rawMatches, struct {
 					start, end int
 					def        injectionPatternDef
@@ -381,6 +384,46 @@ func truncateMatch(s string, start, end int) string {
 		return snippet[:64] + "…"
 	}
 	return snippet
+}
+
+// wordStartPhrases are the phrases that count only where they start a word.
+// A phrase is matched as a substring, and the first word of these is the
+// end of many others: "act as" is in "the build artifact as built", "contact
+// as", "exact as", "react as". Written as an order, the phrase starts a
+// word.
+var wordStartPhrases = map[string]bool{"act as": true}
+
+// startsInsideWord reports whether a match of a phrase in wordStartPhrases,
+// text[start:end], has a letter or a digit right before it. A match whose
+// bytes do not read as the phrase (an offset from a lower-cased copy of
+// another length) is not judged and counts.
+func startsInsideWord(text string, start, end int, phrase string) bool {
+	if !wordStartPhrases[strings.ToLower(phrase)] || start <= 0 || end > len(text) || start >= end {
+		return false
+	}
+	if !strings.EqualFold(text[start:end], phrase) {
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(text[:start])
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// findPhrase is findFoldTurkish for a phrase of the list: the first match
+// that does not start inside a word, for the phrases that must start one.
+func findPhrase(text, phrase string) (start, end int, ok bool) {
+	from := 0
+	for from < len(text) {
+		s, e, found := findFoldTurkish(text[from:], phrase)
+		if !found {
+			return 0, 0, false
+		}
+		s, e = s+from, e+from
+		if !startsInsideWord(text, s, e, phrase) {
+			return s, e, true
+		}
+		from = e
+	}
+	return 0, 0, false
 }
 
 // eqFoldRune matches Latin/English case folding with Turkish-specific İ/I/ı rules when needed.
