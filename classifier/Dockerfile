@@ -16,16 +16,16 @@
 # TAMGA_CLASSIFIER_SHADOW_MODEL_DIR; neither is baked in.
 ARG TAMGA_CLASSIFIER_MODEL=included
 
-FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS model-included
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS model-included
 COPY model/files.txt model/fetch.py /src/
 RUN python /src/fetch.py /src/files.txt /model
 
-FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS model-none
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS model-none
 RUN mkdir /model
 
 FROM model-${TAMGA_CLASSIFIER_MODEL} AS model
 
-FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS builder
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS builder
 
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
@@ -33,7 +33,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 LABEL org.opencontainers.image.title="Tamga classifier" \
       org.opencontainers.image.description="Inline prompt-injection classifier service of the Tamga LLM security proxy" \
