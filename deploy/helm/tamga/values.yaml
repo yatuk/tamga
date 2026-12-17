@@ -522,6 +522,64 @@ tracing:
   # TAMGA_OTEL_SAMPLE_RATE, 0 to 1.
   sampleRate: "0.05"
 
+# Company sign-in (OpenID Connect): people sign in to the console with the
+# account they have at your identity provider and get a role from their
+# groups. Off until enabled. docs/sso.md says what the provider needs and how
+# roles are decided. The render refuses a half configuration, an issuer that
+# is not https (plain http only for localhost, 127.0.0.1 and [::1]), and any
+# of these values set while enabled is false.
+#
+# Needs TAMGA_JWT_SECRET, 32 characters or more. With the chart's own Secret
+# and secrets.jwtSecret empty, one is generated and kept across upgrades.
+# With secrets.existingSecret put TAMGA_JWT_SECRET in that Secret.
+oidc:
+  enabled: false
+  # The provider's issuer, exactly as its discovery document names it
+  # (TAMGA_OIDC_ISSUER), trailing slash included.
+  issuer: ""
+  # The client registered for Tamga (TAMGA_OIDC_CLIENT_ID).
+  clientId: ""
+  # A Secret you made. The key secretKey holds the client secret
+  # (TAMGA_OIDC_CLIENT_SECRET). The proxy reads it when it starts: restart
+  # the proxy after you change it.
+  existingSecret: ""
+  secretKey: TAMGA_OIDC_CLIENT_SECRET
+  # The proxy's address as the browser reaches it, followed by
+  # /api/v1/auth/oidc/callback (TAMGA_OIDC_REDIRECT_URL). Empty: built from
+  # ingress.proxy.host. Register it with the provider letter for letter.
+  redirectUrl: ""
+  # The console's origin as the browser sees it, without a path
+  # (TAMGA_OIDC_CONSOLE_URL). Empty: built from ingress.console.host, or the
+  # one entry of proxy.corsOrigins.
+  consoleUrl: ""
+  # Group name to role, a role being admin, analyst or viewer
+  # (TAMGA_OIDC_ROLE_MAP):
+  #   tamga-admins: admin
+  # A group name with a comma cannot be written here; use the group's id.
+  roleMap: {}
+  # The ID token claim that lists the groups (TAMGA_OIDC_GROUPS_CLAIM).
+  # Empty: groups. With dots it reaches into an object: realm_access.roles.
+  groupsClaim: ""
+  # Empty: openid profile email (TAMGA_OIDC_SCOPES). Must contain openid.
+  scopes: []
+  # When set, an account with an address elsewhere, without one, or with one
+  # the provider marks as not verified is refused (TAMGA_OIDC_EMAIL_DOMAINS).
+  emailDomains: []
+  # A Secret that holds a PEM file, the private CA that signed the provider's
+  # certificate. Mounted read-only into the proxy and named in
+  # TAMGA_OIDC_CA_FILE; the system's roots stay trusted.
+  caSecret: ""
+  caSecretKey: ca.crt
+  # The network policy lets the proxy reach public addresses on port 443 only.
+  # A provider in the cluster or at a private address needs a rule here. `to`
+  # is a list of NetworkPolicy peers (namespaceSelector with podSelector, or
+  # ipBlock). The port is the issuer's (443 without one) unless ports is set;
+  # for a provider in the cluster it is the port of its pod, not of its
+  # Service. Default deny stays in force.
+  egress:
+    to: []
+    ports: []
+
 ingress:
   enabled: false
   # Empty: the cluster's default class.

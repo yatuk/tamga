@@ -314,6 +314,9 @@ nothing.
 {{- if and $v.serviceMonitor.enabled (not $v.serviceMonitor.authorization.secretName) -}}
 {{- fail "serviceMonitor.enabled is true: set serviceMonitor.authorization.secretName; /api/v1/metrics answers 401 without a management credential (see values.yaml)" -}}
 {{- end -}}
+{{- if $v.oidc -}}
+{{- include "tamga.oidcValidate" . -}}
+{{- end -}}
 {{- $chartSets := list "TAMGA_ADMIN_KEY" "TAMGA_DB_URL" "REDIS_URL" "TAMGA_PROXY_PORT" "TAMGA_POLICY_PATH" "TAMGA_ANALYZER_ADDR" "TAMGA_ANALYZER_HTTP_URL" "TAMGA_ANALYZER_SEND_CONTENT" "TAMGA_CLASSIFIER_ADDR" "TAMGA_SCANNER_SERVICE_ADDR" "TAMGA_REQUIRE_SERVICE_TOKENS" "TAMGA_TRUSTED_PROXIES" "TAMGA_MOCK_UPSTREAM" "TAMGA_CORS_ORIGINS" "TAMGA_SSO_DEFAULT_ROLE" "TAMGA_RETENTION_ENABLED" "TAMGA_OTEL_ENDPOINT" "TAMGA_OTEL_SAMPLE_RATE" "TAMGA_TLS_CERT" "TAMGA_TLS_KEY" -}}
 {{- if $v.nats.enabled -}}
 {{- $chartSets = append $chartSets "TAMGA_NATS_URL" -}}
@@ -400,4 +403,160 @@ storageClassName: {{ .storageClass | quote }}
     matchLabels:
       app.kubernetes.io/instance: {{ .root.Release.Name }}
       app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{/*
+Company sign-in (oidc.*). The URLs the browser uses, taken from the values or
+from the Ingress hosts. Each takes the root context and is empty when it cannot
+build one; tamga.oidcValidate refuses that.
+*/}}
+{{- define "tamga.oidcRedirectUrl" -}}
+{{- if .Values.oidc.redirectUrl -}}
+{{- .Values.oidc.redirectUrl -}}
+{{- else if and .Values.ingress.enabled .Values.ingress.proxy.host -}}
+{{- printf "%s://%s/api/v1/auth/oidc/callback" (ternary "https" "http" .Values.ingress.tls.enabled) .Values.ingress.proxy.host -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "tamga.oidcConsoleUrl" -}}
+{{- if .Values.oidc.consoleUrl -}}
+{{- .Values.oidc.consoleUrl -}}
+{{- else if and .Values.ingress.enabled .Values.ingress.console.host -}}
+{{- printf "%s://%s" (ternary "https" "http" .Values.ingress.tls.enabled) .Values.ingress.console.host -}}
+{{- else if eq (len .Values.proxy.corsOrigins) 1 -}}
+{{- index .Values.proxy.corsOrigins 0 -}}
+{{- end -}}
+{{- end -}}
+
+{{/* TAMGA_OIDC_ROLE_MAP, group=role pairs in the order of the group names. */}}
+{{- define "tamga.oidcRoleMap" -}}
+{{- $pairs := list -}}
+{{- range $group, $role := .Values.oidc.roleMap -}}
+{{- $pairs = append $pairs (printf "%s=%s" $group $role) -}}
+{{- end -}}
+{{- join "," $pairs -}}
+{{- end -}}
+
+{{/* The port the proxy reaches the provider on: the issuer's, 443 without one. */}}
+{{- define "tamga.oidcIssuerPort" -}}
+{{- $port := regexFind ":[0-9]+$" (regexFind "^https?://[^/]+" .Values.oidc.issuer) | trimPrefix ":" -}}
+{{- default "443" $port -}}
+{{- end -}}
+
+{{/*
+Fails unless the value is an https address, or an http one for this machine
+(the proxy's rule). Takes name and value. Prints nothing.
+*/}}
+{{- define "tamga.oidcCheckUrl" -}}
+{{- if not (regexMatch "^https?://[^/?#@\\s]+" .value) -}}
+{{- fail (printf "%s is not a URL such as https://login.example.com (got %q); it must not contain credentials, a query or a fragment" .name .value) -}}
+{{- end -}}
+{{- if regexMatch "[?#@]" .value -}}
+{{- fail (printf "%s must not contain credentials, a query or a fragment (got %q)" .name .value) -}}
+{{- end -}}
+{{- if not (or (hasPrefix "https://" .value) (regexMatch "^http://(localhost|127(\\.[0-9]{1,3}){3}|\\[::1\\])([:/]|$)" .value)) -}}
+{{- fail (printf "%s must use https (got %q); plain http is accepted only for this machine: localhost, 127.0.0.1, [::1]" .name .value) -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Everything company sign-in refuses. Called by tamga.validate; prints nothing. */}}
+{{- define "tamga.oidcValidate" -}}
+{{- $v := .Values -}}
+{{- $o := $v.oidc -}}
+{{- if not $o.enabled -}}
+{{- range $name, $val := dict "issuer" $o.issuer "clientId" $o.clientId "existingSecret" $o.existingSecret "redirectUrl" $o.redirectUrl "consoleUrl" $o.consoleUrl "roleMap" $o.roleMap "groupsClaim" $o.groupsClaim "scopes" $o.scopes "emailDomains" $o.emailDomains "caSecret" $o.caSecret "egress.to" $o.egress.to "egress.ports" $o.egress.ports -}}
+{{- if $val -}}
+{{- fail (printf "oidc.%s is set but oidc.enabled is false: set oidc.enabled to turn company sign-in on, or remove the value" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- $missing := list -}}
+{{- range $name, $val := dict "issuer" $o.issuer "clientId" $o.clientId "existingSecret" $o.existingSecret -}}
+{{- if not $val -}}
+{{- $missing = append $missing (printf "oidc.%s" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- if $missing -}}
+{{- fail (printf "company sign-in is half configured: oidc.enabled is true but these are not set: %s; it needs oidc.issuer, oidc.clientId and oidc.existingSecret (a Secret with the client secret under oidc.secretKey)" (join ", " (sortAlpha $missing))) -}}
+{{- end -}}
+{{- include "tamga.oidcCheckUrl" (dict "name" "oidc.issuer" "value" $o.issuer) -}}
+{{- $redirect := include "tamga.oidcRedirectUrl" . -}}
+{{- $console := include "tamga.oidcConsoleUrl" . -}}
+{{- if not $redirect -}}
+{{- fail "oidc.redirectUrl is empty and there is no ingress.proxy.host (with ingress.enabled) to build it from: set oidc.redirectUrl to the proxy's address as the browser reaches it, followed by /api/v1/auth/oidc/callback" -}}
+{{- end -}}
+{{- if not $console -}}
+{{- fail "oidc.consoleUrl is empty and there is no ingress.console.host (with ingress.enabled) or single proxy.corsOrigins entry to build it from: set oidc.consoleUrl to the console's origin as the browser sees it" -}}
+{{- end -}}
+{{- include "tamga.oidcCheckUrl" (dict "name" "oidc.redirectUrl" "value" $redirect) -}}
+{{- include "tamga.oidcCheckUrl" (dict "name" "oidc.consoleUrl" "value" $console) -}}
+{{- if not (regexMatch "^https?://[^/]+/api/v1/auth/oidc/callback$" $redirect) -}}
+{{- fail (printf "oidc.redirectUrl must be the proxy's own address as the browser reaches it, followed by /api/v1/auth/oidc/callback (got %q)" $redirect) -}}
+{{- end -}}
+{{- if not (regexMatch "^https?://[^/]+$" $console) -}}
+{{- fail (printf "oidc.consoleUrl must be an origin (scheme, host and port) without a path (got %q)" $console) -}}
+{{- end -}}
+{{- if ne (hasPrefix "https://" $redirect) (hasPrefix "https://" $console) -}}
+{{- fail "the redirect URL and the console's address must both use https, or both http: a browser does not send the session cookie from one to the other" -}}
+{{- end -}}
+{{- range $group, $role := $o.roleMap -}}
+{{- if or (not $group) (contains "," $group) -}}
+{{- fail (printf "oidc.roleMap: the group name %q is empty or has a comma, and cannot be written in TAMGA_OIDC_ROLE_MAP; map the group by its id" $group) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $o.scopes (not (has "openid" $o.scopes)) -}}
+{{- fail "oidc.scopes must contain openid: without it the provider sends no ID token" -}}
+{{- end -}}
+{{- if and (not $v.secrets.existingSecret) $v.secrets.jwtSecret (lt (len $v.secrets.jwtSecret) 32) -}}
+{{- fail "secrets.jwtSecret must be 32 characters or more for company sign-in; leave it empty to have one generated" -}}
+{{- end -}}
+{{- range $name, $_ := ($v.proxy.env | default dict) -}}
+{{- if hasPrefix "TAMGA_OIDC_" $name -}}
+{{- fail (printf "proxy.env.%s and oidc.enabled are both set: the chart sets the TAMGA_OIDC_ variables from oidc.*; use those values" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- range $v.proxy.extraSecretEnv -}}
+{{- if hasPrefix "TAMGA_OIDC_" .name -}}
+{{- fail (printf "proxy.extraSecretEnv %s and oidc.enabled are both set: the chart sets the TAMGA_OIDC_ variables from oidc.*; use those values" .name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The TAMGA_OIDC_ variables of the proxy. Takes the root context. */}}
+{{- define "tamga.oidcEnv" -}}
+{{- $o := .Values.oidc -}}
+- name: TAMGA_OIDC_ISSUER
+  value: {{ $o.issuer | quote }}
+- name: TAMGA_OIDC_CLIENT_ID
+  value: {{ $o.clientId | quote }}
+- name: TAMGA_OIDC_CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ $o.existingSecret }}
+      key: {{ $o.secretKey }}
+- name: TAMGA_OIDC_REDIRECT_URL
+  value: {{ include "tamga.oidcRedirectUrl" . | quote }}
+- name: TAMGA_OIDC_CONSOLE_URL
+  value: {{ include "tamga.oidcConsoleUrl" . | quote }}
+{{- if $o.roleMap }}
+- name: TAMGA_OIDC_ROLE_MAP
+  value: {{ include "tamga.oidcRoleMap" . | quote }}
+{{- end }}
+{{- if $o.groupsClaim }}
+- name: TAMGA_OIDC_GROUPS_CLAIM
+  value: {{ $o.groupsClaim | quote }}
+{{- end }}
+{{- if $o.scopes }}
+- name: TAMGA_OIDC_SCOPES
+  value: {{ join " " $o.scopes | quote }}
+{{- end }}
+{{- if $o.emailDomains }}
+- name: TAMGA_OIDC_EMAIL_DOMAINS
+  value: {{ join "," $o.emailDomains | quote }}
+{{- end }}
+{{- if $o.caSecret }}
+- name: TAMGA_OIDC_CA_FILE
+  value: /etc/tamga-oidc-ca/ca.crt
+{{- end }}
 {{- end -}}
