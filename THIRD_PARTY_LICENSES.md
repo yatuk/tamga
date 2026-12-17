@@ -36,18 +36,18 @@ the others are in the module graph for tests or tools only.
 | github.com/pemistahl/lingua-go | v1.4.0 | Apache-2.0 | yes | LICENSE |
 | github.com/prometheus/client_golang | v1.25.0 | Apache-2.0 | yes | LICENSE |
 | github.com/prometheus/client_model | v0.6.3 | Apache-2.0 | yes | LICENSE |
-| github.com/redis/go-redis/v9 | v9.24.0 | BSD-2-Clause | yes | LICENSE |
+| github.com/redis/go-redis/v9 | v9.24.1 | BSD-2-Clause | yes | LICENSE |
 | github.com/rs/zerolog | v1.35.1 | MIT | yes | LICENSE |
 | github.com/sony/gobreaker/v2 | v2.4.0 | MIT | yes | LICENSE |
 | github.com/testcontainers/testcontainers-go | v0.45.0 | MIT | no | LICENSE |
 | github.com/testcontainers/testcontainers-go/modules/postgres | v0.45.0 | MIT | no | LICENSE |
-| go.opentelemetry.io/otel | v1.47.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
-| go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp | v1.47.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
-| go.opentelemetry.io/otel/sdk | v1.47.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
-| go.opentelemetry.io/otel/trace | v1.47.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
-| golang.org/x/text | v0.44.0 | BSD-3-Clause | yes | LICENSE |
+| go.opentelemetry.io/otel | v1.48.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
+| go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp | v1.48.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
+| go.opentelemetry.io/otel/sdk | v1.48.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
+| go.opentelemetry.io/otel/trace | v1.48.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause | yes | LICENSE |
 | golang.org/x/time | v0.16.0 | BSD-3-Clause | yes | LICENSE |
-| google.golang.org/grpc | v1.85.0 | Apache-2.0 | yes | LICENSE |
+| google.golang.org/grpc | v1.85.1 | Apache-2.0 | yes | LICENSE |
 | google.golang.org/protobuf | v1.36.12 | BSD-3-Clause | yes | LICENSE |
 | gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 AND MIT | yes | LICENSE |
 | pgregory.net/rapid | v1.3.0 | MPL-2.0 | no | LICENSE |
@@ -69,11 +69,11 @@ None outside the permissive set.
 | Module | Version | Licence (detected) |
 |---|---|---|
 | github.com/beorn7/perks | v1.0.1 | MIT |
-| github.com/cenkalti/backoff/v5 | v5.0.3 | MIT |
+| github.com/cenkalti/backoff/v7 | v7.0.3 | MIT |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
 | github.com/go-logr/logr | v1.4.4 | Apache-2.0 |
 | github.com/go-logr/stdr | v1.2.2 | Apache-2.0 |
-| github.com/grpc-ecosystem/grpc-gateway/v2 | v2.30.0 | BSD-3-Clause |
+| github.com/grpc-ecosystem/grpc-gateway/v2 | v2.34.0 | BSD-3-Clause |
 | github.com/jackc/pgpassfile | v1.0.0 | MIT |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT |
 | github.com/jackc/puddle/v2 | v2.2.3 | MIT |
@@ -86,34 +86,35 @@ None outside the permissive set.
 | github.com/prometheus/common | v0.72.0 | Apache-2.0 |
 | github.com/prometheus/procfs | v0.22.0 | Apache-2.0 |
 | github.com/shopspring/decimal | v1.4.0 | MIT |
-| go.opentelemetry.io/auto/sdk | v1.2.1 | Apache-2.0 |
-| go.opentelemetry.io/otel/exporters/otlp/otlptrace | v1.47.0 | Apache-2.0 AND BSD-3-Clause |
-| go.opentelemetry.io/otel/log | v1.47.0 | Apache-2.0 AND BSD-3-Clause |
-| go.opentelemetry.io/otel/metric | v1.47.0 | Apache-2.0 AND BSD-3-Clause |
+| go.opentelemetry.io/auto/sdk | v1.2.2 | Apache-2.0 |
+| go.opentelemetry.io/otel/exporters/otlp/otlptrace | v1.48.0 | Apache-2.0 AND BSD-3-Clause |
+| go.opentelemetry.io/otel/log | v1.48.0 | Apache-2.0 AND BSD-3-Clause |
+| go.opentelemetry.io/otel/metric | v1.48.0 | Apache-2.0 AND BSD-3-Clause |
 | go.opentelemetry.io/proto/otlp | v1.11.0 | Apache-2.0 |
 | go.uber.org/atomic | v1.12.0 | MIT |
-| golang.org/x/crypto | v0.58.0 | BSD-3-Clause |
-| golang.org/x/exp | v0.0.0-20250218142911-aa4b98e5adaa | BSD-3-Clause |
-| golang.org/x/net | v0.60.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.61.0 | BSD-3-Clause |
+| golang.org/x/exp | v0.0.0-20261113113407-e3970619a1a4 | BSD-3-Clause |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
-| golang.org/x/sys | v0.50.0 | BSD-3-Clause |
-| google.golang.org/genproto/googleapis/api | v0.0.0-20260928230214-8a89bd6388cc | Apache-2.0 |
-| google.golang.org/genproto/googleapis/rpc | v0.0.0-20260928230214-8a89bd6388cc | Apache-2.0 |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause |
+| google.golang.org/genproto/googleapis/api | v0.0.0-20261202194610-22e8acf14972 | Apache-2.0 |
+| google.golang.org/genproto/googleapis/rpc | v0.0.0-20261202194610-22e8acf14972 | Apache-2.0 |
 
 ### Transitive, in the module graph only (tests, tools; not in the binaries)
 
-Modules: 125.
+Modules: 103.
 
 | Licence | Count |
 |---|---|
-| NOT-INSPECTED | 50 |
 | Apache-2.0 | 30 |
+| NOT-INSPECTED | 26 |
 | MIT | 22 |
-| BSD-3-Clause | 14 |
+| BSD-3-Clause | 15 |
 | BSD-2-Clause | 4 |
 | Apache-2.0 AND BSD-3-Clause | 2 |
 | Apache-2.0 AND MIT | 2 |
 | ISC | 1 |
+| MIT AND BSD-3-Clause | 1 |
 
 Not plainly permissive, unrecognised, not inspected or missing:
 
@@ -122,75 +123,51 @@ Not plainly permissive, unrecognised, not inspected or missing:
 | cel.dev/expr | v0.25.3 | NOT-INSPECTED | module not in the local module cache |
 | github.com/alecthomas/kingpin/v2 | v2.4.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/alecthomas/units | v0.0.0-20240927000941-0f3dac36c52b | NOT-INSPECTED | module not in the local module cache |
-| github.com/apapsch/go-jsonmerge/v2 | v2.0.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/cncf/xds/go | v0.0.0-20260202195803-dba9d589def2 | NOT-INSPECTED | module not in the local module cache |
 | github.com/coreos/go-systemd/v22 | v22.7.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/envoyproxy/go-control-plane | v0.14.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/envoyproxy/go-control-plane/envoy | v1.39.1-0.20260819172001-e6e3fd93e4be | NOT-INSPECTED | module not in the local module cache |
 | github.com/envoyproxy/go-control-plane/ratelimit | v0.1.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/envoyproxy/protoc-gen-validate | v1.3.3 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/analysis | v0.25.5 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/errors | v0.22.8 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/jsonpointer | v1.0.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/jsonreference | v1.0.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/loads | v0.25.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/runtime | v0.33.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/runtime/server-middleware | v0.30.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/spec | v0.22.9 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/strfmt | v0.27.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/cmdutils | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/conv | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/fileutils | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/jsonutils | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/loading | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/mangling | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/netutils | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/pools | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/stringutils | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/typeutils | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/swag/yamlutils | v0.28.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/go-openapi/validate | v0.26.1 | NOT-INSPECTED | module not in the local module cache |
 | github.com/golang/glog | v1.2.5 | NOT-INSPECTED | module not in the local module cache |
 | github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp | v1.35.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/jpillora/backoff | v1.0.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/julienschmidt/httprouter | v1.3.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/moby/sys/reexec | v0.1.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/modern-go/reflect2 | v1.0.2 | NOT-INSPECTED | module not in the local module cache |
 | github.com/mwitkow/go-conntrack | v0.0.0-20190716064945-2f068394615f | NOT-INSPECTED | module not in the local module cache |
-| github.com/oapi-codegen/runtime | v1.6.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/planetscale/vtprotobuf | v0.6.1-0.20240319094008-0393e58bdf10 | NOT-INSPECTED | module not in the local module cache |
-| github.com/rogpeppe/fastuuid | v1.2.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/rs/xid | v1.6.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/russross/blackfriday | v1.6.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/santhosh-tekuri/jsonschema/v5 | v5.3.1 | NOT-INSPECTED | module not in the local module cache |
 | github.com/spiffe/go-spiffe/v2 | v2.8.1 | NOT-INSPECTED | module not in the local module cache |
 | github.com/xhit/go-str2duration/v2 | v2.1.0 | NOT-INSPECTED | module not in the local module cache |
 | go.opentelemetry.io/contrib/detectors/gcp | v1.45.0 | NOT-INSPECTED | module not in the local module cache |
-| go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc | v0.70.0 | NOT-INSPECTED | module not in the local module cache |
-| go.opentelemetry.io/otel/exporters/stdout/stdouttrace | v1.45.0 | NOT-INSPECTED | module not in the local module cache |
+| go.opentelemetry.io/otel/log/global | v1.48.0 | NOT-INSPECTED | module not in the local module cache |
+| go.yaml.in/yaml/v4 | v4.0.0 | NOT-INSPECTED | module not in the local module cache |
+| golang.org/x/tools/go/expect | v0.1.1-deprecated | NOT-INSPECTED | module not in the local module cache |
+| golang.org/x/tools/go/packages/packagestest | v0.1.1-deprecated | NOT-INSPECTED | module not in the local module cache |
 
 ## npm: console (`dashboard/`)
 
 Source: `dashboard/package-lock.json` (lockfileVersion 3) for the set,
 each package's own `package.json` `license` field for the licence.
-Development dependencies are left out (543 lockfile entries marked `dev` or `devOptional`).
+Development dependencies are left out (540 lockfile entries marked `dev` or `devOptional`).
 
 ### Direct (production)
 
 | Package | Declared range | Installed | Licence (declared) | Read from |
 |---|---|---|---|---|
-| @carbon/icons-react | ^11.92.0 | 11.92.0 | Apache-2.0 | node_modules package.json |
-| @carbon/react | ^1.121.0 | 1.121.0 | Apache-2.0 | node_modules package.json |
-| @carbon/styles | ^1.120.0 | 1.120.0 | Apache-2.0 | node_modules package.json |
+| @carbon/icons-react | ^11.94.0 | 11.94.0 | Apache-2.0 | node_modules package.json |
+| @carbon/react | ^1.123.0 | 1.123.0 | Apache-2.0 | node_modules package.json |
+| @carbon/styles | ^1.120.0 | 1.122.0 | Apache-2.0 | node_modules package.json |
 | @codemirror/lang-json | ^6.0.2 | 6.0.2 | MIT | node_modules package.json |
 | @codemirror/language | ^6.13.1 | 6.13.1 | MIT | node_modules package.json |
-| @codemirror/view | ^6.44.0 | 6.44.0 | MIT | node_modules package.json |
+| @codemirror/view | ^6.44.3 | 6.44.3 | MIT | node_modules package.json |
 | @lezer/highlight | ^1.2.5 | 1.2.5 | MIT | node_modules package.json |
-| @tanstack/react-query | ^5.108.4 | 5.108.4 | MIT | node_modules package.json |
-| @uiw/react-codemirror | ^4.25.13 | 4.25.13 | MIT | node_modules package.json |
+| @tanstack/react-query | ^5.108.8 | 5.108.8 | MIT | node_modules package.json |
+| @uiw/react-codemirror | ^4.25.14 | 4.25.14 | MIT | node_modules package.json |
 | motion | ^14.14.0 | 14.14.0 | MIT | node_modules package.json |
-| next | ^16.4.6 | 16.4.6 | MIT | node_modules package.json |
+| next | ^16.5.3 | 16.5.3 | MIT | node_modules package.json |
 | nuqs | ^2.10.3 | 2.10.3 | MIT | node_modules package.json |
 | react | ^19.3.1 | 19.3.1 | MIT | node_modules package.json |
 | react-dom | ^19.3.1 | 19.3.1 | MIT | node_modules package.json |
@@ -198,12 +175,12 @@ Development dependencies are left out (543 lockfile entries marked `dev` or `dev
 
 ### Transitive (production)
 
-Packages (lockfile entries, a package may appear at more than one version): 126.
+Packages (lockfile entries, a package may appear at more than one version): 137.
 
 | Licence | Count |
 |---|---|
-| MIT | 71 |
-| Apache-2.0 | 28 |
+| MIT | 83 |
+| Apache-2.0 | 27 |
 | LGPL-3.0-or-later | 10 |
 | OFL-1.1 | 9 |
 | Apache-2.0 AND LGPL-3.0-or-later | 3 |
@@ -219,7 +196,7 @@ Not plainly permissive, unrecognised, not inspected or missing:
 |---|---|---|---|
 | @ibm/plex | 6.4.1 | OFL-1.1 | node_modules package.json |
 | @ibm/plex-mono | 2.5.0 | OFL-1.1 | node_modules package.json |
-| @ibm/plex-sans | 1.1.0 | OFL-1.1 | node_modules package.json |
+| @ibm/plex-sans | 2.0.0 | OFL-1.1 | node_modules package.json |
 | @ibm/plex-sans-arabic | 1.1.0 | OFL-1.1 | node_modules package.json |
 | @ibm/plex-sans-devanagari | 1.1.0 | OFL-1.1 | node_modules package.json |
 | @ibm/plex-sans-hebrew | 1.1.0 | OFL-1.1 | node_modules package.json |
@@ -264,21 +241,21 @@ Licences read from the pip metadata of an environment the requirements were inst
 
 | Package | Declared | Inspected version | Licence (declared) | Read from |
 |---|---|---|---|---|
-| grpcio | ==1.85.3 | 1.85.3 | Apache-2.0 | License-Expression |
-| grpcio-tools | ==1.85.3 | 1.85.3 | Apache-2.0 | License-Expression |
-| fastapi | ==0.165.0 | 0.165.0 | MIT | License-Expression |
-| uvicorn | ==0.54.0 | 0.54.0 | BSD-3-Clause | License-Expression |
-| pydantic | ==2.14.3 | 2.14.3 | MIT | License-Expression |
-| pydantic-settings | ==2.16.3 | 2.16.3 | MIT | License-Expression |
-| anthropic | ==2.10.0 | 2.10.0 | Apache-2.0 | License field |
+| grpcio | ==1.86.0 | 1.86.0 | Apache-2.0 | License-Expression |
+| grpcio-tools | ==1.86.0 | 1.86.0 | Apache-2.0 | License-Expression |
+| fastapi | ==0.166.0 | 0.166.0 | MIT | License-Expression |
+| uvicorn | ==0.56.0 | 0.56.0 | BSD-3-Clause | License-Expression |
+| pydantic | ==2.14.4 | 2.14.4 | MIT | License-Expression |
+| pydantic-settings | ==2.16.4 | 2.16.4 | MIT | License-Expression |
+| anthropic | ==2.19.0 | 2.19.0 | Apache-2.0 | License field |
 | presidio-analyzer | ==2.2.364 | 2.2.364 | MIT | License-Expression |
-| spacy | >=3.8.18,<4.0 | 3.8.18 | MIT | License field |
+| spacy | >=3.8.18,<4.0 | 3.8.21 | MIT | License field |
 | asyncpg | ==0.32.0 | 0.32.0 | Apache-2.0 | License-Expression |
-| reportlab | >=5.1.0 | 5.1.2 | BSD-3-Clause | licence file in dist-info (detected; metadata says only "BSD (unspecified)") |
-| httpx | ==0.28.1 | 0.28.1 | BSD-3-Clause | License field |
+| reportlab | >=5.1.3 | 5.1.3 | BSD-3-Clause | licence file in dist-info (detected; metadata says only "BSD (unspecified)") |
+| httpx | ==0.29.0 | 0.29.0 | BSD-3-Clause | License-Expression |
 | structlog | ==26.1.0 | 26.1.0 | MIT OR Apache-2.0 | License-Expression |
 | jinja2 | ==3.1.6 | 3.1.6 | BSD-3-Clause | licence file in dist-info (detected; metadata says only "BSD (unspecified)") |
-| pypdf | ==6.21.4 | 6.21.4 | BSD-3-Clause | License-Expression |
+| pypdf | ==7.2.0 | 7.2.0 | BSD-3-Clause | License-Expression |
 | pdfminer.six | ==20260107 | 20260107 | MIT | License-Expression |
 | python-docx | ==1.2.0 | 1.2.0 | MIT | License field |
 | openpyxl | ==3.1.5 | 3.1.5 | MIT | License field |
@@ -311,7 +288,7 @@ Not plainly permissive, unrecognised, not inspected or missing:
 
 | Package | Version | Licence | Read from |
 |---|---|---|---|
-| regex | 2026.11.25 | Apache-2.0 AND CNRI-Python | License-Expression |
+| regex | 2026.12.10 | Apache-2.0 AND CNRI-Python | License-Expression |
 | setuptools | 79.0.1 | MIT AND LGPL AND Apache-2.0 AND BSD-2-Clause AND ISC | licence file in dist-info (detected) |
 
 Required by the above but not installed in the inspected environment (not inspected; some are
@@ -325,8 +302,8 @@ Licences read from the pip metadata of an environment the requirements were inst
 
 | Package | Declared | Inspected version | Licence (declared) | Read from |
 |---|---|---|---|---|
-| grpcio | ==1.85.3 | 1.85.3 | Apache-2.0 | License-Expression |
-| protobuf | >=7.36.2,<8 | 7.36.2 | BSD-3-Clause | License field |
+| grpcio | ==1.86.0 | 1.86.0 | Apache-2.0 | License-Expression |
+| protobuf | >=7.36.2,<8 | 7.37.0 | BSD-3-Clause | License field |
 | onnxruntime | >=1.31.0,<2 | 1.32.0 | MIT | License field |
 | tokenizers | >=0.21,<1 | 0.23.3 | Apache-2.0 | Trove classifier |
 | numpy | >=1.26 | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | License-Expression |

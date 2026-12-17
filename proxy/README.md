@@ -44,7 +44,7 @@ TAMGA_MOCK_UPSTREAM=true go run ./cmd/tamga
 
 ## Gereksinimler
 
-- Go 1.27.4+ (`go.mod`: 1.27.4)
+- Go 1.27.5+ (`go.mod`: 1.27.4)
 
 ## Hızlı başlangıç
 

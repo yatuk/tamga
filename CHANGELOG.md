@@ -14,6 +14,24 @@
   paste, a long paste, paste then Enter, drag and drop, Tamga down, hanging,
   401, 500, 503 and coming back, under both fail modes (`npm run test:browser`,
   CI job `browser`). No real site was used.
+### Security
+- The proxy is built with Go 1.27.5 (`proxy/go.mod`; was 1.27.4), which fixes
+  six standard-library advisories the code calls (GO-2026-7037, -7038, -7039,
+  -7049, -7051, -7052): excessive memory or CPU from crafted media types, JSON
+  errors, multipart headers, IDNA names and trailers in `net/http`,
+  `encoding/json` and `mime/multipart`, and an HTTP/2 connection pooled under
+  the wrong authority behind an HTTPS proxy. `golang.org/x/net` moves to
+  0.65.0. govulncheck on 2026-12-17 finds no vulnerability that the code calls.
+- The console's development tools no longer pull in versions of `cross-spawn`,
+  `ws`, `semver` and `minimatch` with published advisories; `npm audit` finds
+  nothing in the console.
+
+### Dependencies
+- Go modules: go-redis 9.24.1, OpenTelemetry 1.48.0, gRPC 1.85.1,
+  `golang.org/x/text` 0.45.0. Console: Next.js 16.5, Carbon, React Query,
+  Vite 8.4, MSW and `@testing-library/jest-dom` 8. Analyzer: pypdf 7.2.0,
+  FastAPI 0.166, Uvicorn 0.56, Pydantic 2.14.4, gRPC 1.86 (the classifier
+  too), httpx 0.29, reportlab 5.1.3 or later.
 
 ### Added
 - The Helm chart `deploy/helm/tamga` installs the whole stack: proxy,
