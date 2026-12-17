@@ -2,7 +2,7 @@ name: Security (govulncheck + SBOM)
 
 on:
   push:
-    branches: [main]
+    branches: [main, development]
     paths:
       - "proxy/**"
       - "deploy/migrations/**"
@@ -10,7 +10,14 @@ on:
       - "scripts/verify-bin-data.sh"
       - ".github/workflows/proxy-ci.yml"
   pull_request:
-    branches: [main]
+    branches: [main, development]
+    paths:
+      - "proxy/**"
+      - "deploy/migrations/**"
+      - "deploy/e2e/**"
+      - "scripts/verify-bin-data.sh"
+      - "scripts/govulncheck.sh"
+      - ".github/workflows/proxy-ci.yml"
   schedule:
     - cron: "0 8 * * 1" # Every Monday at 08:00 UTC
   workflow_dispatch:
@@ -19,13 +26,16 @@ defaults:
   run:
     working-directory: proxy
 
+permissions:
+  contents: read
+
 jobs:
   govulncheck:
     name: Go Vulnerability Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: proxy/go.mod
           cache: true
@@ -41,7 +51,7 @@ jobs:
     name: Go Security Analysis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: gosec
         # Pinned: gosec v2.30.0 (2026-10-23) adds rules whose findings have
         # not been triaged yet; master moves with it.
@@ -59,8 +69,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: proxy/go.mod
           cache: true
@@ -74,7 +84,7 @@ jobs:
           TAMGA_INTEGRATION_DB: "1"
         run: go test -race -count=1 -coverprofile=coverage.out -covermode=atomic ./...
       - name: Upload coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: proxy/coverage.out
@@ -83,7 +93,7 @@ jobs:
     name: Verify BIN Dataset Integrity
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check BIN SHA256
         # The script and its default CSV path are relative to the repo root,
         # not to proxy/ (this workflow's default working directory).
@@ -96,8 +106,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: proxy/go.mod
           cache: true
@@ -112,8 +122,8 @@ jobs:
     name: Benchmark Regression Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: proxy/go.mod
           cache: true
@@ -122,7 +132,7 @@ jobs:
         run: |
           go test -bench=. -benchmem -count=3 ./internal/scanner/ | tee bench_output.txt
       - name: Upload benchmark results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-results
           path: proxy/bench_output.txt
@@ -135,7 +145,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: LiteLLM calls Tamga as a guardrail
         # The script and its compose file are relative to the repo root, not
         # to proxy/ (this workflow's default working directory).

@@ -1,5 +1,4 @@
-# TODO: pin by digest (image:tag@sha256:...): docs/operations.md, "Image pins".
-FROM node:24-alpine AS builder
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS builder
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
@@ -23,8 +22,7 @@ RUN npm run build
 # layer of the image holds them.
 RUN rm -rf .next/standalone/node_modules/sharp .next/standalone/node_modules/@img
 
-# TODO: pin by digest (image:tag@sha256:...): docs/operations.md, "Image pins".
-FROM node:24-alpine
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 
 LABEL org.opencontainers.image.title="Tamga console" \
       org.opencontainers.image.description="Web console of the Tamga LLM security proxy" \

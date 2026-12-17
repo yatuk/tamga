@@ -290,22 +290,21 @@ own traffic and change them in `.env`, for example `TAMGA_PROXY_CPUS=4` and
 The third-party images (in Compose: `caddy`, `postgres`, `redis`, `nats`,
 `jaegertracing/jaeger`; in the Dockerfiles: `golang`, `alpine`,
 `python`, `node`; in `deploy/e2e/litellm`: `python`, `ghcr.io/berriai/litellm`)
-are pinned by tag. The digest that should follow each tag
-(`name:tag@sha256:...`) is still to be added: none was recorded in the
-repository, and each is marked `TODO` where it is used. To fill one in:
+are pinned by tag and digest (`name:tag@sha256:...`). The digest decides what is
+pulled; the tag says what it was. A pinned image does not pick up a rebuilt
+tag by itself, so `.github/dependabot.yml` opens pull requests for new tags
+and digests of the images, the GitHub Actions, the Go module, the npm
+packages and the pip requirements every week; it does not propose a new major
+version of PostgreSQL or Redis, a new minor or major LiteLLM release, or
+another Python or Node line for our own images. To see the digest a tag has
+now:
 
 ```bash
 docker buildx imagetools inspect postgres:16-alpine --format '{{json .Manifest.Digest}}'
 ```
 
-and write the result after the tag. `.github/dependabot.yml` opens pull
-requests for new tags and digests of the images, the GitHub Actions, the Go
-module, the npm packages and the pip requirements every week; it does not
-propose a new major version of PostgreSQL or Redis, or a new minor or major
-LiteLLM release.
-
-The scanner service's image downloads `grpc_health_probe` from GitHub at
-build time without checking its checksum.
+The GitHub Actions are pinned by commit. The scanner service's image downloads
+`grpc_health_probe` from GitHub at build time and checks its SHA-256.
 
 ## Production deployment (Kubernetes)
 

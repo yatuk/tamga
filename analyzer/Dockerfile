@@ -1,6 +1,5 @@
 # ── Build stage: compilers and wheels stay here ─────────────────────────────
-# TODO: pin by digest (image:tag@sha256:...): docs/operations.md, "Image pins".
-FROM python:3.11-slim AS builder
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -34,8 +33,7 @@ RUN mkdir -p /opt/ocr-models && \
     fi
 
 # ── Runtime stage ───────────────────────────────────────────────────────────
-# TODO: pin by digest (image:tag@sha256:...): docs/operations.md, "Image pins".
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 LABEL org.opencontainers.image.title="Tamga analyzer" \
       org.opencontainers.image.description="Asynchronous deep analysis and PDF reports for the Tamga LLM security proxy" \

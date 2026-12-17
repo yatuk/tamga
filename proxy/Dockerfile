@@ -1,5 +1,4 @@
-# TODO: pin by digest (image:tag@sha256:...): docs/operations.md, "Image pins".
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS builder
 
 WORKDIR /build
 COPY go.mod go.sum ./
@@ -18,8 +17,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags="-s -w -X github.com/yatuk/tamga/internal/buildinfo.Version=${VERSION} -X github.com/yatuk/tamga/internal/buildinfo.Revision=${REVISION}" \
     -o tamga ./cmd/tamga
 
-# TODO: pin by digest (image:tag@sha256:...): docs/operations.md, "Image pins".
-FROM alpine:3.24
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 ARG VERSION=""
 ARG REVISION=""
