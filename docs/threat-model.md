@@ -242,9 +242,11 @@ calls the guardrail at all is LiteLLM's configuration, outside Tamga.
 Tamga is maintained by one person. Reports are answered on a best-effort
 target, fixes land on `main` only, and nothing is backported
 ([SECURITY.md](../SECURITY.md)). No tests run against a real provider or a
-real third-party service; the other side is always a stand-in. Several parts
-have no end-to-end test (the Azure, Bedrock, Mistral and local routes, SCIM,
-mTLS, Redis and NATS against real servers; see the README's project status).
+real third-party service; the other side is always a stand-in (the Azure,
+Bedrock, Mistral and local routes are driven by the providers' own client
+libraries against a fake upstream, not a real account). Several parts have
+no end-to-end test (SCIM, mTLS, Redis and NATS against real servers; see the
+README's project status).
 
 To report a way past a control on this page, follow
 [SECURITY.md](../SECURITY.md).

@@ -98,10 +98,10 @@ func signBedrockRequest(req *http.Request, body []byte, creds SigV4Credentials, 
 		req.Header.Set("X-Amz-Security-Token", creds.SessionToken)
 	}
 
-	canonicalURI := req.URL.EscapedPath()
-	if canonicalURI == "" {
-		canonicalURI = "/"
-	}
+	// The path as sent, encoded once more: every AWS service but S3 signs
+	// the doubly encoded path. A model id such as "anthropic.claude-3-haiku-v1:0"
+	// holds a colon, which has to be signed as %3A.
+	canonicalURI := canonicalPath(req.URL.EscapedPath())
 	canonicalQuery := canonicalQueryString(req.URL.RawQuery)
 
 	signedHeaderNames, canonicalHeaders := canonicalHeaderBlock(req)
@@ -158,6 +158,27 @@ func canonicalHeaderBlock(req *http.Request) (string, string) {
 		b.WriteByte('\n')
 	}
 	return strings.Join(names, ";"), b.String()
+}
+
+// canonicalPath encodes every byte of an already encoded request path except
+// the unreserved characters and "/", as SigV4 does for services other than
+// S3. An empty path is "/".
+func canonicalPath(escaped string) string {
+	if escaped == "" {
+		return "/"
+	}
+	var b strings.Builder
+	for i := 0; i < len(escaped); i++ {
+		c := escaped[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9',
+			c == '-', c == '_', c == '.', c == '~', c == '/':
+			b.WriteByte(c)
+		default:
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
 }
 
 func canonicalQueryString(raw string) string {

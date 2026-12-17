@@ -213,8 +213,8 @@ echo 'TAMGA_LOCAL_URL=http://host.docker.internal:11434' >> .env   # Ollama on t
 Clients, Open WebUI among them (as an OpenAI API connection), then use
 `http://localhost:8443/local/v1` as their base URL. On Linux,
 `host.docker.internal` needs an `extra_hosts` entry, or use the host's
-address. This was tried against a stand-in for Ollama only; no test runs
-the `/local` route end to end
+address. The route is tested with the OpenAI client library against a fake
+OpenAI-compatible server, not against Ollama itself
 ([`TAMGA_<PROVIDER>_URL`](docs/operations.md#configuration)).
 
 **Browser extension.** For text typed into chat sites, which never passes
@@ -369,19 +369,24 @@ expect rough edges.
   and policy, the OpenAI, Anthropic and Gemini routes, tool-result scanning
   and `STRIP`, the inline classifier, rate limits and budgets, the response
   cache, the Postgres request log, `POST /api/v1/scan`, the LiteLLM
-  endpoint (CI also runs a real LiteLLM container against it) and the MCP
-  gateway. No test calls a real provider.
-- **In the repository, not tested end to end:** the `/azure`, `/bedrock`,
-  `/mistral` and `/local` routes, delivery to real alert services, streamed
-  scanning outside OpenAI chat completions, the Helm chart and Terraform
-  module, the Python and TypeScript SDKs, mTLS, the remote scanner service
-  and SCIM.
+  endpoint (CI also runs a real LiteLLM container against it), the MCP
+  gateway, and the `/azure`, `/bedrock`, `/mistral` and `/local` routes (CI
+  drives each with the provider's own client library, `openai`, `boto3` or
+  `mistralai`, against a fake upstream; see
+  [`deploy/e2e/providers`](deploy/e2e/providers)). No test calls a real
+  provider, and none uses a real Azure, AWS or Mistral account.
+- **In the repository, not tested end to end:** delivery to real alert
+  services, streamed scanning outside OpenAI chat completions, the Helm
+  chart and Terraform module, the Python and TypeScript SDKs, mTLS, the
+  remote scanner service and SCIM.
 - **Known limits:** the rules match wording (see
   [What it catches](#what-it-catches)); callers are authenticated only when
   you issue keys, and a request without one is refused only with
   `TAMGA_REQUIRE_KEY=true` ([SECURITY.md](SECURITY.md));
-  streamed answers are scanned only with `output_rules.streaming` on; the
-  audit log's hash chain covers administrative actions, not request
+  streamed answers are scanned only with `output_rules.streaming` on, and
+  Bedrock's streamed answers (AWS event streams) cannot be read at all: with
+  `output_rules.streaming` on they are refused unless
+  `output_rules.fail_open` is set; the audit log's hash chain covers administrative actions, not request
   decisions; the only sign-in besides keys is GitHub OAuth.
 
 Changes per release: [CHANGELOG.md](CHANGELOG.md).

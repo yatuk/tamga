@@ -33,6 +33,7 @@ updates:
     directories:
       - /deploy
       - /deploy/e2e/litellm
+      - /deploy/e2e/providers
     target-branch: development
     open-pull-requests-limit: 3
     schedule:

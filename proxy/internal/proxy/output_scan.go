@@ -270,6 +270,12 @@ func wrapResponseForOutputScan(resp *http.Response, pol *policy.Policy, forceBuf
 	return body, true, nil
 }
 
+// isAWSEventStream reports whether ct is the content type of an AWS event
+// stream, which Bedrock's streaming operations answer with.
+func isAWSEventStream(ct string) bool {
+	return containsCI(ct, "application/vnd.amazon.eventstream")
+}
+
 func isStreamContentType(ct string) bool {
 	if ct == "" {
 		return false

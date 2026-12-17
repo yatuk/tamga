@@ -1,0 +1,5 @@
+# The providers' own client libraries, exactly as the test was written
+# against them. Change a pin only together with a run of this test.
+openai==3.72.0
+boto3==1.45.2
+mistralai==3.12.0

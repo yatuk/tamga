@@ -1,0 +1,86 @@
+# End-to-end test of the /azure, /bedrock, /mistral and /local routes with the
+# providers' own client libraries (openai, boto3, mistralai), in front of a
+# fake provider. Started by run.sh; see docs/operations.md.
+#
+# The network is internal: no container here can reach anything outside it,
+# so no request of this test can go to a real provider. The checks are run
+# from inside the network (run.sh), which is why no port is published.
+#
+# The keys below open nothing but this test's own containers.
+
+name: tamga-providers-e2e
+
+x-tamga: &tamga
+  build:
+    context: ../../../proxy
+  environment: &tamga-env
+    TAMGA_PROXY_PORT: "8443"
+    TAMGA_ADMIN_KEY: e2e-providers-admin-key-opens-only-this-test
+    # No analyzer, database or Redis: the routes need none of them.
+    TAMGA_ANALYZER_ADDR: ""
+    # Each route's upstream is the fake provider, one port per route.
+    TAMGA_AZURE_URL: http://upstream:9101
+    TAMGA_BEDROCK_URL: http://upstream:9102
+    TAMGA_MISTRAL_URL: http://upstream:9103
+    TAMGA_LOCAL_URL: http://upstream:9104
+    # The key the Bedrock route signs with. The fake provider accepts only
+    # this one, so a signature made with the caller's key fails.
+    AWS_ACCESS_KEY_ID: AKIAE2EPROXYONLYTEST
+    AWS_SECRET_ACCESS_KEY: e2e-aws-secret-opens-only-this-test
+    AWS_REGION: us-east-1
+    # The error checks send several failing calls in a row; with the default
+    # of 3 the circuit would open and answer the next ones itself.
+    TAMGA_BREAKER_FAILURE_THRESHOLD: "100"
+  networks: [e2e]
+
+services:
+  # The fake provider: the four routes' upstreams, one port each, and a
+  # control port (9100) the checks read what it received from.
+  upstream:
+    image: python:3.13-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    command: ["python", "/e2e/fake_upstream.py"]
+    volumes:
+      - ./fake_upstream.py:/e2e/fake_upstream.py:ro
+    networks: [e2e]
+
+  # Tamga with the policy in policy.yaml.
+  tamga:
+    <<: *tamga
+    environment:
+      <<: *tamga-env
+      TAMGA_POLICY_PATH: /e2e/policy.yaml
+    volumes:
+      - ./policy.yaml:/e2e/policy.yaml:ro
+
+  # Tamga with the same rules and output_rules.fail_open, for the streamed
+  # Bedrock operations.
+  tamga-open:
+    <<: *tamga
+    environment:
+      <<: *tamga-env
+      TAMGA_POLICY_PATH: /e2e/policy.yaml
+    volumes:
+      - ./policy-fail-open.yaml:/e2e/policy.yaml:ro
+
+  # Where the checks run: the client libraries, pinned in requirements.txt,
+  # are installed when the image is built (the network here is internal).
+  checker:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+        COPY requirements.txt /tmp/requirements.txt
+        RUN pip install --no-cache-dir -r /tmp/requirements.txt
+    command: ["sleep", "infinity"]
+    environment:
+      E2E_TAMGA_URL: http://tamga:8443
+      E2E_TAMGA_OPEN_URL: http://tamga-open:8443
+      E2E_UPSTREAM_URL: http://upstream:9100
+    volumes:
+      - ./check.py:/e2e/check.py:ro
+    depends_on: [tamga, tamga-open, upstream]
+    networks: [e2e]
+
+networks:
+  e2e:
+    internal: true
