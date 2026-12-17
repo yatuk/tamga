@@ -1,10 +1,13 @@
 # Tamga: kurulum ve işletim kılavuzu
 
 Bu kılavuz, Tamga'yı kendi sunucusuna kuracak ve çalışır halde tutacak sistem
-yöneticisi için yazıldı. Tek sunucuda Docker Compose ile kurulumu anlatır;
-Kubernetes için sondaki kısa bölüme bakın. Komutlar deponun kök dizininden
-çalıştırılır. Kılavuz 2026-10-11 tarihinde `main` dalına (v0.9.0,
-yayımlanmamış) göre yazıldı. Ayrıntının tamamı İngilizce
+yöneticisi için yazıldı. Tek sunucuda Docker Compose ile kurulumu,
+Kubernetes ve Helm ile kurulumu, internete çıkışı olmayan bir ağa kurulumu ve
+şirket hesabıyla oturum açmayı anlatır. Komutlar deponun kök dizininden
+çalıştırılır. Kılavuz 2026-12-17 tarihinde `main` dalına göre güncellendi;
+`v0.9.0` etiketinden sonraki değişiklikler
+[CHANGELOG.md](../../CHANGELOG.md) içinde "Unreleased" başlığı altındadır.
+Ayrıntının tamamı İngilizce
 [işletim belgesinde](../operations.md); burada kurulum ve günlük işletim
 için gerekenler var.
 
@@ -31,10 +34,17 @@ Tamga bir güvenlik duvarı, ağ DLP'si ya da genel amaçlı bir LLM ağ geçidi
 değildir. Yalnızca kendisine gönderilen istekleri görür: birinin web
 tarayıcısında bir sohbet sitesine yazdığı metni, sağlayıcıyı doğrudan
 çağırmaya devam eden bir uygulamayı ya da bir ajan ile MCP sunucusu
-arasındaki trafiği görmez. Görselleri, ses dosyalarını ve PDF'leri okumadan
-iletir. Tespit kural tabanlıdır: kuralların öngörmediği bir ifade
-yakalanmayabilir, ölçülen başarı oranları da projenin kendi yazdığı örnek
-kümelerine aittir ([benchmarks](../benchmarks/README.md)). Proje tek kişi
+arasındaki trafiği görmez. Policy'de `attachments` bölümü yoksa (depodaki
+dosyada yoktur) PDF'leri, görselleri ve ses dosyalarını okumadan iletir;
+bölüm eklenince PDF, DOCX, XLSX ve PPTX dosyaları (OCR açıksa görseller de)
+analyzer'a gönderilip taranır, ses dosyaları yine okunmaz
+([Files a request carries](../operations.md#files-a-request-carries)).
+Tespit kural tabanlıdır: kuralların öngörmediği bir ifade yakalanmayabilir.
+Ölçülen başarı oranlarının çoğu projenin kendi yazdığı örnek kümelerine
+aittir; başkalarının yazdığı iki Türkçe kümede kurallar saldırıların küçük bir
+bölümünü yakalar ([benchmarks](../benchmarks/README.md),
+[başkasının yazdığı kümeler](../benchmarks/README.md#two-turkish-sets-written-by-someone-else-2026-10-17)).
+Proje tek kişi
 tarafından sürdürülen açık kaynak bir yazılımdır (AGPL-3.0); ticari sürümü,
 destek sözleşmesi ya da yönetilen bir hizmeti yoktur. Sınırların tamamı
 [README](../../README.md#project-status) ve
@@ -46,17 +56,19 @@ destek sözleşmesi ya da yönetilen bir hizmeti yoktur. Sınırların tamamı
   sunucu.
 - `git`, `openssl` ve `curl`.
 - Kurulum sırasında internet erişimi: imajlar sunucuda derlenir; derleme
-  Docker Hub, PyPI, npm ve GitHub'dan paket indirir. Yayımlanmış hazır imaj
-  yoktur.
+  Docker Hub, PyPI, npm ve GitHub'dan paket indirir. Hazır imajlar
+  yalnızca `v0.9.0` etiketinde vardır; sonraki değişiklikler için imajı derlersiniz.
 - Sunucudan model sağlayıcılarına (ör. `api.openai.com`) çıkış izni.
 - Açılan portlar: `8443` (proxy ve yönetim API'si) ve `3000` (console).
-  Jaeger arayüzü (`16686`) ve NATS izleme portu (`8222`) yalnızca
-  `127.0.0.1` adresine bağlanır. PostgreSQL, Redis, NATS istemci portu,
-  analyzer, classifier ve scanner-service sunucuya port açmaz.
+  İkisini de TLS'i sonlandıran `edge` servisi (Caddy) açar ve HTTPS sunar;
+  proxy ve console'un kendileri sunucuya port açmaz. Jaeger arayüzü
+  (`16686`) ve NATS izleme portu (`8222`) yalnızca `127.0.0.1` adresine
+  bağlanır. PostgreSQL, Redis, NATS istemci portu, analyzer, classifier ve
+  scanner-service sunucuya port açmaz.
 
 Compose dosyasındaki her servis bir profile bağlıdır. `full` profili şu
-servisleri başlatır: `proxy`, `dashboard` (console), `analyzer` (PDF
-raporları ve isteğe bağlı derin analiz), `scanner-service` (isteğe bağlı;
+servisleri başlatır: `edge` (TLS), `proxy`, `dashboard` (console),
+`analyzer` (PDF raporları ve isteğe bağlı derin analiz), `scanner-service` (isteğe bağlı;
 varsayılan olarak boşta bekler), `postgres`, `redis`, `nats` ve `jaeger`.
 İsteğe bağlı `classifier` servisi ayrı bir profille başlar ve bir model
 dosyası ister ([Inline classifier](../operations.md#inline-classifier)).
@@ -86,6 +98,9 @@ numaralı istek 403 alır. Şunlar yoktur:
   olaylar ve denetim kaydı bellekte tutulur ve yeniden başlatınca kaybolur.
 - Analyzer yoktur: PDF raporları 503 `analyzer_unavailable` döner.
 - Rate limit, bütçe ve önbellek tek sürecin belleğindedir.
+- TLS yoktur: `edge` servisi bu profilde başlamaz, 8443 portu proxy'nin
+  kendisidir ve düz HTTP sunar. HTTPS için proxy'ye `TAMGA_TLS_CERT` ve
+  `TAMGA_TLS_KEY` verin ([TLS in the minimal profile](../operations.md#proxy-only)).
 
 KVKK ve BDDK açısından iz gereken bir kurulum için bu yeterli değildir; tam
 kurulumu kullanın. Tam kuruluma geçmeden önce bu container'ı durdurun, iki
@@ -106,8 +121,10 @@ git clone https://github.com/yatuk/tamga.git
 cd tamga
 ```
 
-Bugün etiketlenmiş bir sürüm yoktur; `main` dalını kullanırsınız. İmzalı bir
-sürüm yayımlandığında nasıl doğrulanacağı
+Depoda `v0.9.0` etiketi vardır (SECURITY.md bunu ilk etiketli sürüm olarak
+anar); sonrasındaki değişiklikler `main` dalındadır. Compose imajları
+sunucuda derler; `v0.9.0` için hazır imajlar da vardır. Sürüm dosyalarının ve
+imzaların nasıl doğrulanacağı
 [verifying-a-release.md](../verifying-a-release.md) belgesindedir.
 
 ### 2. `.env` dosyasını hazırlayın
@@ -117,13 +134,17 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Üç değer zorunludur ve örnek dosyada boştur. Tam kurulumu başlatmadan önce
-her biri için ayrı bir değer üretin:
+Altı değer örnek dosyada boştur. İlk beşi tam kurulum için zorunludur;
+`TAMGA_CLASSIFIER_TOKEN` yalnızca classifier profilini kullanıyorsanız
+gerekir. Tam kurulumu başlatmadan önce her biri için ayrı bir değer üretin:
 
 ```bash
 openssl rand -hex 32   # TAMGA_ADMIN_KEY için
 openssl rand -hex 32   # POSTGRES_PASSWORD için
 openssl rand -hex 32   # REDIS_PASSWORD için
+openssl rand -hex 32   # TAMGA_ANALYZER_TOKEN için
+openssl rand -hex 32   # TAMGA_SCANNER_SERVICE_TOKEN için
+openssl rand -hex 32   # TAMGA_CLASSIFIER_TOKEN için (classifier profili)
 ```
 
 Veritabanı ve Redis parolaları bağlantı adresinin içine yazıldığı için
@@ -135,12 +156,14 @@ bozar.
 | `TAMGA_ADMIN_KEY` | Yönetim API'sinin ve console'un yönetici anahtarı. Zorunlu | `openssl rand -hex 32` |
 | `POSTGRES_PASSWORD` | Veritabanı parolası. Zorunlu; boşsa PostgreSQL başlamaz | `openssl rand -hex 32` |
 | `REDIS_PASSWORD` | Redis parolası. Zorunlu | `openssl rand -hex 32` |
+| `TAMGA_ANALYZER_TOKEN`, `TAMGA_SCANNER_SERVICE_TOKEN`, `TAMGA_CLASSIFIER_TOKEN` | Proxy'nin analyzer, scanner-service ve classifier'a her çağrıda gönderdiği, servislerin de beklediği ortak gizli değer. İlk ikisi tam kurulumda, üçüncüsü classifier profilinde zorunlu; Compose `TAMGA_REQUIRE_SERVICE_TOKENS=true` ile token'ı olmayan servisi başlatmaz | Her biri için ayrı `openssl rand -hex 32`. Değiştirirken servisi ve proxy'yi birlikte yeniden oluşturun ([Internal service tokens](../operations.md#internal-service-tokens)) |
 | `TAMGA_MOCK_UPSTREAM` | `true` iken sağlayıcı çağrılmaz, hazır bir yanıt döner; tarama ve policy yine çalışır. Sağlayıcı anahtarı olmadan denemek için | Deneme: `true`. Üretim: `false` |
-| `NEXT_PUBLIC_API_URL` | Kullanıcının **web tarayıcısının** proxy'ye ulaştığı adres. Console imajının içine derlenir | Console'a başka bir makineden girilecekse `https://tamga.kurum.example:8443` gibi gerçek adres. Değiştirince imajı yeniden derleyin (aşağıda) |
-| `TAMGA_CORS_ORIGINS` | Yönetim API'sini çağırmasına izin verilen console adresleri, virgülle ayrılmış, birebir eşleşir | Console'un adresi, ör. `https://tamga.kurum.example:3000` |
+| `TAMGA_PROXY_SITE`, `TAMGA_CONSOLE_SITE` | `edge` servisinin iki site adresi. Varsayılan `https://localhost:8443` ve `https://localhost:3000`. Herkese açık bir DNS adı yazılırsa edge sertifikayı Let's Encrypt'ten alır | Kendi adınız: `https://tamga.kurum.example:8443` ve `https://tamga.kurum.example:3000`. Portlar `8443` ve `3000` kalmalıdır. Ayrıntı: [TLS](../operations.md#tls) |
+| `NEXT_PUBLIC_API_URL` | Kullanıcının **web tarayıcısının** proxy'ye ulaştığı adres. Console imajının içine derlenir. Varsayılan `https://localhost:8443` | Console'a başka bir makineden girilecekse `https://tamga.kurum.example:8443` gibi gerçek adres. Değiştirince imajı yeniden derleyin (aşağıda) |
+| `TAMGA_CORS_ORIGINS` | Yönetim API'sini çağırmasına izin verilen console adresleri, virgülle ayrılmış, birebir eşleşir. Örnek dosyada `https://localhost:3000` | Console'un adresi, ör. `https://tamga.kurum.example:3000` |
 | `TAMGA_FINDING_HASH_KEY` | Policy'de `data.hash_findings` açıksa bulguların anahtarlı özetinde kullanılan anahtar | `openssl rand -base64 32`. Bkz. [Bulguların saklanması](#bulguların-saklanması) |
 | `TAMGA_POLICY_MOUNT` | Policy dosyasının container'a nasıl bağlandığı | Boş bırakılırsa `ro` (salt okunur). Console'dan düzenlemek için `rw` |
-| `TAMGA_JWT_SECRET` ve `TAMGA_GITHUB_*` | Oturum açma (yalnızca GitHub OAuth). İsteğe bağlı | Kullanmayacaksanız boş bırakın; o zaman erişim yalnızca anahtarlarla olur |
+| `TAMGA_JWT_SECRET`, `TAMGA_GITHUB_*`, `TAMGA_OIDC_*` | Console'a kişisel oturum açma: GitHub OAuth ya da şirketin kimlik sağlayıcısı (OpenID Connect). İsteğe bağlı | Kullanmayacaksanız boş bırakın; o zaman erişim yalnızca anahtarlarla olur. Şirket hesabı için [Şirket hesabıyla oturum açma](#şirket-hesabıyla-oturum-açma) |
 | `TAMGA_ANALYZER_SEND_CONTENT` | İletilen isteklerin metnini karar sonrası analyzer'a kopyalar | `false` bırakın; ne yaptığını [işletim belgesinden](../operations.md#analyzer) okumadan açmayın |
 | `TAMGA_LLM_JUDGE`, `ANTHROPIC_API_KEY` | Analyzer'ın metni Anthropic'e gönderen "LLM judge" özelliği | Boş bırakın. İkisi birlikte verilmedikçe kapalıdır |
 | `OPENAI_API_KEY` | Analyzer bunu okur ama kullanmaz; proxy'nin sağlayıcı havuzları da aynı env dosyasından okuyabilir | Kullanılmıyorsa boş bırakın |
@@ -225,18 +248,44 @@ Bu kılavuzdaki diğer komutlarda da, böyle bir dosyanız varsa, ikinci `-f`
 parametresini ekleyin. Değişkenlerin tam listesi:
 [operations.md, Configuration](../operations.md#configuration).
 
-**TLS.** Compose kurulumu 8443 ve 3000 portlarında düz HTTP sunar. Üretimde
-önüne TLS sonlandıran bir ters vekil (nginx, HAProxy, bir yük dengeleyici)
-koyun ya da proxy'ye `TAMGA_TLS_CERT` ve `TAMGA_TLS_KEY` ile sertifika verin
-(dosyaları container'a ayrıca bağlamanız gerekir).
-Önünde ters vekil varsa adresini `TAMGA_TRUSTED_PROXIES` ile bildirin; aksi
-halde tüm çağrılar tek bir istemci adresinden geliyor görünür.
+**TLS.** `full` profilinde 8443 ve 3000 portlarını `edge` servisi (Caddy)
+açar ve HTTPS sunar; proxy ile console Compose ağında düz HTTP konuşur, bu
+yüzden `full` profilinde `TAMGA_TLS_CERT` ve `TAMGA_TLS_KEY` boş kalmalıdır.
+Varsayılan adresler `https://localhost:8443` (proxy) ve
+`https://localhost:3000` (console)'tur. `localhost` ve diğer iç adlar için
+edge sertifikayı kendi yerel CA'sından verir; bu CA `edgedata` volume'ünde
+durur ve her istemcinin kökünü bir kez güvenilir saymalıdır:
+
+```bash
+docker compose --env-file .env -f deploy/docker-compose.yml cp \
+  edge:/data/caddy/pki/authorities/local/root.crt ./tamga-edge-root.crt
+curl --cacert tamga-edge-root.crt https://localhost:8443/health
+```
+
+Kök dosyasını console için işletim sisteminin ya da web tarayıcısının güven
+deposuna, Node istemcileri için `NODE_EXTRA_CA_CERTS` ile, Python istemcileri
+için `SSL_CERT_FILE` ile ekleyin; sertifika denetimini kapatmayın. Volume
+silinirse yeni bir CA oluşur ve istemciler yeniden güvenmelidir. Herkese
+açık bir DNS adı verirseniz (`TAMGA_PROXY_SITE`, `TAMGA_CONSOLE_SITE`) edge
+sertifikayı Let's Encrypt'ten alır; bunun için ad sunucuya çözülmeli ve 80
+portu edge'e ulaşmalıdır (`deploy/docker-compose.public.yml`). Kendi
+sertifikanız, düz HTTP seçeneği ve sonuçları (adres değişince
+`NEXT_PUBLIC_API_URL` ile `TAMGA_CORS_ORIGINS`'in birlikte değişmesi, istemci
+adresinin edge'in yazdığı `X-Forwarded-For`'dan gelmesi):
+[TLS](../operations.md#tls). Edge'in önüne ya da yerine kendi ters
+vekilinizi koyarsanız adresini `TAMGA_TRUSTED_PROXIES` ile bildirin ve
+`TAMGA_EDGE_ADDR` değerini de listeye ekleyin; aksi halde tüm çağrılar tek
+bir istemci adresinden geliyor görünür.
+
+Bu kılavuzdaki `curl` komutları, `localhost` için yukarıdaki kök dosyasını
+(`--cacert tamga-edge-root.crt`) kullanır. Kendi sertifikanız ya da herkese
+açık bir adınız varsa bu parametreyi atın.
 
 ## İlk çalıştırma ve sağlık kontrolü
 
 ```bash
 docker compose --env-file .env -f deploy/docker-compose.yml ps
-curl -s http://localhost:8443/health
+curl -s --cacert tamga-edge-root.crt https://localhost:8443/health
 ```
 
 İkinci komutun yanıtında `"status":"ok"` görmelisiniz. Bu uç nokta anahtar
@@ -246,8 +295,8 @@ tarama bileşenlerinin durumu için yönetici anahtarıyla sorun:
 ```bash
 export TAMGA_ADMIN_KEY="$(grep '^TAMGA_ADMIN_KEY=' .env | cut -d= -f2-)"
 
-curl -s -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY" \
-  http://localhost:8443/api/v1/health/detailed
+curl -s --cacert tamga-edge-root.crt -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY" \
+  https://localhost:8443/api/v1/health/detailed
 ```
 
 Yanıtta `"database":"connected"` ve `"redis":"connected"` olmalıdır. Yanlış
@@ -259,16 +308,17 @@ bunu sağlayıcıya ulaşmadan engeller (`10000000146`, sağlama basamağı geç
 bir deneme numarasıdır):
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" \
-  -X POST http://localhost:8443/v1/chat/completions \
+curl -s --cacert tamga-edge-root.crt -o /dev/null -w "%{http_code}\n" \
+  -X POST https://localhost:8443/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Müşteri TC 10000000146"}]}'
 # 403
 ```
 
-Console `http://localhost:3000` adresindedir. Console anahtar tutmaz: ilk
+Console `https://localhost:3000` adresindedir. Console anahtar tutmaz: ilk
 girişte **Settings** sayfasında `TAMGA_ADMIN_KEY` değerini sorar ve onu o web
-tarayıcısında saklar. Az önceki engellenen istek **Incidents** sayfasında
+tarayıcısında saklar. Şirket hesabıyla oturum açma ayarlıysa kişiler hesaplarıyla
+girer ([Şirket hesabıyla oturum açma](#şirket-hesabıyla-oturum-açma)). Az önceki engellenen istek **Incidents** sayfasında
 görünür.
 
 ## Uygulamayı proxy'ye yönlendirme
@@ -278,8 +328,8 @@ uygulamada kalır.
 
 | Sağlayıcı | Eski adres | Yeni adres |
 |---|---|---|
-| OpenAI | `https://api.openai.com/v1` | `http://<tamga-adresi>:8443/v1` |
-| Anthropic | `https://api.anthropic.com` | `http://<tamga-adresi>:8443/anthropic` |
+| OpenAI | `https://api.openai.com/v1` | `https://<tamga-adresi>:8443/v1` |
+| Anthropic | `https://api.anthropic.com` | `https://<tamga-adresi>:8443/anthropic` |
 
 Diğer yollar: `/gemini`, `/azure`, `/bedrock`, `/mistral`, `/local`.
 Varsayılan policy OpenAI, Anthropic, Azure ve Gemini'ye izin verir; bunlardan
@@ -292,7 +342,7 @@ import os
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="http://localhost:8443/v1",
+    base_url="https://localhost:8443/v1",
     api_key=os.environ["OPENAI_API_KEY"],                      # sağlayıcıya gider
     default_headers={"X-Tamga-Key": os.environ["TAMGA_KEY"]},  # Tamga'da kalır
 )
@@ -301,12 +351,17 @@ client = OpenAI(
 Anthropic istemcileri ve Claude Code için ortam değişkeni yeterlidir:
 
 ```bash
-export ANTHROPIC_BASE_URL="http://localhost:8443/anthropic"
+export ANTHROPIC_BASE_URL="https://localhost:8443/anthropic"
 ```
+
+İstemcinin `edge` servisinin yerel CA kökünü tanıması gerekir
+(`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`; [TLS](#ek-ayarlar) yukarıda).
 
 `X-Tamga-Key` başlığı, uygulamanın Tamga'daki kimliğidir (aşağıdaki bölüm).
 Başlık gönderilmezse istek varsayılan ayarda yine kabul edilir ve "anonim"
-sayılır. Ajanlar ve Claude Code için ayrıntı: [agents.md](../agents.md).
+sayılır. Bu yol yalnızca proxy'ye gönderilen trafiği kapsar; uygulamaların
+sağlayıcıyı doğrudan çağırmasını kapatmanın yolları:
+[closing-the-bypass.md](../closing-the-bypass.md). Ajanlar ve Claude Code için ayrıntı: [agents.md](../agents.md).
 
 ## Anahtarlar ve roller
 
@@ -331,7 +386,7 @@ oluşturursunuz. Kapsam (scope) rolü belirler:
 Aynı işlem API ile:
 
 ```bash
-curl -s -X POST http://localhost:8443/api/v1/apikeys \
+curl -s --cacert tamga-edge-root.crt -X POST https://localhost:8443/api/v1/apikeys \
   -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY" -H "Content-Type: application/json" \
   -d '{"label":"fatura-servisi","scope":"proxy","expires_in_days":90}'
 ```
@@ -344,7 +399,10 @@ gösterilir; Tamga yalnızca özetini (SHA-256) saklar.
 - Her uygulamaya ve her kişiye ayrı anahtar verin. `TAMGA_ADMIN_KEY` tek bir
   kimliktir: onu birden çok kişi kullanırsa denetim kaydı kimin ne yaptığını
   ayırt edemez. Günlük işte kişisel `read`, `write` ya da `admin` anahtarları
-  kullanın; kişi anahtarını console'un **Settings** sayfasına girer.
+  kullanın; kişi anahtarını console'un **Settings** sayfasına girer. Daha
+  iyisi, şirket hesabıyla oturum açmaktır (sonraki bölüm); paylaşılan
+  anahtar yalnızca ilk kurulumda ve acil durumda kalır. Anahtar ve
+  yönetim yüzeyini koruma: [hardening.md](../hardening.md).
 - Tüm uygulamalara anahtar dağıttıktan sonra `TAMGA_REQUIRE_KEY=true` yapın
   ([Ek ayarlar](#ek-ayarlar)). O zamana kadar 8443 portuna ulaşabilen herkes
   istek gönderebilir; proxy'yi yalnızca güvendiğiniz uygulamaların
@@ -353,10 +411,85 @@ gösterilir; Tamga yalnızca özetini (SHA-256) saklar.
   içinde ulaşır.
 
 **Team** sayfasındaki roller, oturum açan hesaplar içindir; oturum açma
-bugün yalnızca GitHub OAuth ile vardır. Kullanmıyorsanız roller yukarıdaki
-anahtar kapsamlarıyla verilir. Ayrıntı:
+GitHub OAuth ya da şirketin kimlik sağlayıcısı üzerinden yapılır (sonraki
+bölüm). Kullanmıyorsanız roller yukarıdaki anahtar kapsamlarıyla verilir.
+Ayrıntı:
 [Who may call what](../operations.md#who-may-call-what),
 [Keys for applications](../operations.md#keys-for-applications).
+
+## Şirket hesabıyla oturum açma
+
+Kişiler console'a kimlik sağlayıcısındaki hesaplarıyla girer ve rollerini
+içinde bulundukları gruplardan alır. Proxy, sağlayıcıya karşı OpenID Connect
+istemcisidir (PKCE'li Authorization Code akışı) ve tarayıcıya bir Tamga
+oturumu verir. SAML yoktur; yalnızca SAML konuşan bir sağlayıcının önüne
+OpenID Connect konuşan bir aracı koymak gerekir. Özellik kapalı gelir:
+ayarlanmazsa yönetici anahtarı ve API anahtarları eskisi gibi çalışır.
+
+Neyin denendiği: akışın tamamı test paketinde sahte bir sağlayıcıya karşı
+çalışır; 2026-11-29 tarihinde Keycloak 26.3 sunucusuna karşı, loopback HTTP
+üzerinden de denendi (oturum açma, gruptan rol, grupsuz hesap, atanan ve
+kaldırılan rol, tekrarlanan geri çağrı, sağlayıcıda çıkış, web tarayıcısında
+console). **Entra ID, Okta ve ADFS denenmedi.** RS256, PS256 ya da ES256 ile
+imzalı kimlik belirteci (ID token) veren ve discovery belgesi olan bir
+sağlayıcı çalışmalıdır. Kendi sağlayıcınızı canlıya almadan önce kendiniz
+deneyin. Bu özellikle Helm chart'ı birlikte denenmedi.
+
+Gerekenler:
+
+- Proxy ve console HTTPS'te ve tek bir sitenin altında olmalıdır: aynı ana
+  makine adı ve iki port ya da tek bir kayıtlı alan adının iki adı
+  (`tamga.kurum.example` ve `tamga-api.kurum.example`). Oturum çerezi siteler
+  arasında gönderilmez. Düz HTTP yalnızca loopback adresinde, geliştirme için
+  kabul edilir.
+- En az 32 karakterlik `TAMGA_JWT_SECRET`, tüm kopyalarda aynı.
+- Yöneticinin atadığı rollerin ve sonlandırdığı oturumların yeniden
+  başlatmadan sonra da kalması için bir veritabanı.
+
+Ayarlar (proxy ortamına verilir; eksik ya da yanlış değer proxy'nin
+başlamasını durdurur ve mesaj değişkenin adını söyler):
+
+| Değişken | Zorunlu | Ne |
+|---|---|---|
+| `TAMGA_OIDC_ISSUER` | evet | Sağlayıcının issuer değeri, discovery belgesinde yazıldığı gibi (sondaki `/` dahil). Bunu vermek özelliği açar. Loopback dışında `https` |
+| `TAMGA_OIDC_CLIENT_ID` | evet | Tamga için kaydedilen istemci |
+| `TAMGA_OIDC_CLIENT_SECRET` | evet | İstemcinin gizli değeri. Loglanmaz, tarayıcıya gitmez |
+| `TAMGA_OIDC_REDIRECT_URL` | evet | Proxy'nin tarayıcıdan göründüğü adres ve ardından `/api/v1/auth/oidc/callback`; sağlayıcıya harfi harfine aynı kaydedilir |
+| `TAMGA_OIDC_CONSOLE_URL` | `TAMGA_CORS_ORIGINS` tam bir adres içermiyorsa | Console'un tarayıcıdaki adresi, yolsuz. Oturum çerezinin kabul edildiği tek adres |
+| `TAMGA_OIDC_ROLE_MAP` | hayır | `grup=rol,grup=rol`; roller `admin`, `analyst`, `viewer`. Grup adları harf büyüklüğüne kadar birebir eşleşir |
+| `TAMGA_OIDC_GROUPS_CLAIM` | hayır | Grupları listeleyen claim; varsayılan `groups`. Noktalı yazılırsa iç içe nesneye iner (`realm_access.roles`) |
+| `TAMGA_OIDC_EMAIL_DOMAINS` | hayır | Doluysa başka alan adındaki, adressiz ya da adresi sağlayıcıca doğrulanmamış hesap reddedilir |
+| `TAMGA_OIDC_CA_FILE` | hayır | Özel CA için ek güvenilen PEM dosyası. Compose'ta container'a bağlanmalıdır |
+
+Sağlayıcının diğer adresleri discovery belgesinden gelir: başka bir ana
+makinedeki uç noktanın genel bir adresi olmalı ve hepsi `https` olmalıdır;
+yönlendirmeler izlenmez; `HTTP_PROXY` ve `HTTPS_PROXY` kullanılmaz, proxy'nin
+sağlayıcıya doğrudan ulaşması gerekir. Sağlayıcı kapalıysa proxy açılır,
+oturum açma "yanıt vermiyor" der ve sağlayıcı dönünce yeniden çalışır.
+
+Rol her oturum açışta şu sırayla belirlenir: (1) bir yöneticinin **Team**
+sayfasından ya da `PUT /api/v1/team/{id}/role` ile atadığı rol; (2) gruplar
+(birden çok eşleşme varsa en yüksek rol; rolü bir yönetici kaldırdıysa bu
+adım atlanır); (3) `TAMGA_SSO_DEFAULT_ROLE`, değeri `viewer` ise; (4) aksi halde
+**erişim yok**. Erişimi olmayan hesabın kimliği oturum açma sayfasında ve
+denetim kaydında görünür; yönetici rolü ona atar. Atanan rol gruplardan
+uzun yaşar: bütün gruplardan çıkan kişi, yöneticinin verdiği rolü korur.
+Atamayı istisna olarak yapın ve kişi ayrılınca geri alın.
+
+Oturumlar 8 saat sürer. Grup değişikliği bir sonraki oturum açışta gelir.
+Sağlayıcıda bir hesabı devre dışı bırakmak açık Tamga oturumunu bitirmez;
+oturumları `POST /api/v1/team/{id}/sessions/revoke` ile sonlandırın, erişimi de
+kesmek için hesabın rolünü kaldırın. Oturum çerezinin (`__Secure-tamga_session`)
+yolu `/api/v1`'dir, ama çerezler port ayırmaz: aynı ana makine adındaki başka
+bir servis de çerezi alabilir. Proxy'ye kendi ana makine adını verin.
+
+Helm chart'ında değişkenler `proxy.env` altına, istemci sırrı
+`proxy.extraSecretEnv` altına yazılır; chart'ın ağ ilkesi proxy'nin yalnızca
+genel adreslere çıkmasına izin verdiği için özel adresli bir sağlayıcı
+`networkPolicy.extraEgress.proxy` altında ayrıca bir kural ister. Keycloak,
+Entra ID, Okta ve ADFS için adım adım kayıt: [sso.md](../sso.md).
+Denetim kaydında `auth.login`, `auth.login.refused` ve `auth.logout` türleri
+görünür.
 
 ## İlk policy
 
@@ -433,11 +566,11 @@ bir dil kodu policy'nin yüklenmesini durdurur. Ayrıntılar ve ölçümler:
 Değişikliği uygulamadan önce doğrulayın, sonra yükleyin:
 
 ```bash
-curl -s -X POST http://localhost:8443/api/v1/policies/validate \
+curl -s --cacert tamga-edge-root.crt -X POST https://localhost:8443/api/v1/policies/validate \
   -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY" -H "Content-Type: text/yaml" \
   --data-binary @proxy/tamga-policy.yaml
 
-curl -s -X POST http://localhost:8443/api/v1/policies/reload \
+curl -s --cacert tamga-edge-root.crt -X POST https://localhost:8443/api/v1/policies/reload \
   -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY"
 ```
 
@@ -453,7 +586,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml restart proxy
 Bir metnin policy'den nasıl geçeceğini, hiçbir yere göndermeden deneyin:
 
 ```bash
-curl -s -X POST http://localhost:8443/api/v1/scan \
+curl -s --cacert tamga-edge-root.crt -X POST https://localhost:8443/api/v1/scan \
   -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY" -H "Content-Type: application/json" \
   -d '{"text":"IBAN: TR330006100519786457841326","role":"user"}'
 ```
@@ -571,8 +704,10 @@ Veritabanına ağ üzerinden erişebildiğiniz kurulumlar için hazır betikler
    bir ayar, yeniden adlandırılan bir log alanı. Özellikle "Deployment and
    operations" ve "Security" başlıklarına bakın.
 2. **Yedek alın** (önceki bölüm).
-3. **Kodu güncelleyin.** Bugün etiketli sürüm olmadığı için `git pull`;
-   sürümler yayımlandığında `git fetch --tags && git checkout vX.Y.Z`.
+3. **Kodu güncelleyin.** `main` dalını izliyorsanız `git pull`; etiketli bir
+   sürüm istiyorsanız `git fetch --tags && git checkout vX.Y.Z` (en son
+   etiket `v0.9.0`). Hangi sürümlere düzeltme geldiği:
+   [support-policy.md](../support-policy.md).
 4. **İmajları derleyip servisleri yenileyin:**
 
    ```bash
@@ -598,7 +733,7 @@ Veritabanına ağ üzerinden erişebildiğiniz kurulumlar için hazır betikler
    ```
 
    Hepsini baştan döngüyle çalıştırmayın: `001`, `010` ve `011` ikinci kez
-   çalıştırılınca hata verir. `017`, `018` ve `019` ile ilgili notlar:
+   çalıştırılınca hata verir. `017`'den `020`'ye kadar olan dosyaların notları:
    [Upgrading the database](../operations.md#upgrading-the-database).
 6. **Sağlık kontrolünü ve engelleme denemesini tekrarlayın** (yukarıdaki
    "İlk çalıştırma ve sağlık kontrolü" bölümü).
@@ -621,7 +756,8 @@ Metrikler Prometheus biçimindedir ve bir yönetim anahtarı ister (`read`
 kapsamlı bir anahtar yeterlidir):
 
 ```bash
-curl -s -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY" http://localhost:8443/api/v1/metrics
+curl -s --cacert tamga-edge-root.crt -H "X-Tamga-Admin-Key: $TAMGA_ADMIN_KEY" \
+  https://localhost:8443/api/v1/metrics
 ```
 
 İzlemeye değer olanlar:
@@ -653,8 +789,10 @@ için Tamga'ya sorabilir. LiteLLM'in `generic_guardrail_api` türünde bir
 guardrail tanımına `api_base` olarak Tamga'nın `/api/v1` adresini, `api_key`
 olarak `proxy` kapsamlı bir Tamga anahtarını yazmak yeterlidir; karar aynı
 policy ile verilir ve console'da "LiteLLM bridge" olarak görünür. Gerçek bir
-LiteLLM container'ı ile uçtan uca test yazılmış ama henüz çalıştırılmamıştır.
-Kurulum: [litellm.md](../litellm.md).
+LiteLLM container'ı ile uçtan uca test (`deploy/e2e/litellm/`, CI'daki
+`litellm-e2e` işi) v1.104.2, v1.104.7 ve v1.104.8 sürümlerinde geçti; araçlar
+ve araç çağrıları, akışlı yanıtlar ve Tamga 503 döndüğünde LiteLLM'in ne
+yaptığı bu testin dışındadır. Kurulum ve sınırlar: [litellm.md](../litellm.md).
 
 ## Web tarayıcısı eklentisi
 
@@ -671,18 +809,164 @@ Kurulum ve kurumsal ilke örneği: [browser-extension.md](../browser-extension.m
 
 ## Kubernetes ve Helm
 
-`deploy/helm/tamga-proxy/` altındaki chart yalnızca proxy'yi kurar;
-PostgreSQL, Redis, analyzer ve console'u siz sağlarsınız. Yayımlanmış imaj
-olmadığı için önce `proxy/Dockerfile` ile imajı derleyip kendi kayıt
-deponuza (registry) göndermeniz gerekir. Chart'ta policy her zaman salt
-okunurdur; `policy.inline` değerini değiştirip sürümü yükselterek
-güncellersiniz. Değerler, gizli bilgilerin Secret ile verilmesi ve bilinen
-sınırlar: [deploy/README.md](../../deploy/README.md).
+İki chart vardır:
+
+| | `deploy/helm/tamga` | `deploy/helm/tamga-proxy` |
+|---|---|---|
+| Kurduğu | proxy, console, analyzer, PostgreSQL, Redis, migration Job'u; isteğe bağlı scanner-service, classifier, NATS | yalnızca proxy |
+| Veritabanı | deneme için pakette, ya da sizin adresiniz (Secret'tan) | sizin adresiniz |
+| Migration | uyguladıklarını kaydeden bir Job | uygulanmaz |
+| NetworkPolicy, Ingress, ServiceMonitor | var | yok |
+| Gizli bilgiler | üretilir ve yükseltmede korunur, ya da `existingSecret` | `existingSecret` ya da `adminKey` |
+
+Bu bölüm [kubernetes.md](../kubernetes.md) belgesinin özetidir; ikinci chart
+için [deploy/README.md](../../deploy/README.md#helm). Gereksinimler:
+Kubernetes 1.25 ve Helm 3.10 ya da daha yenisi; paketli PostgreSQL için bir
+varsayılan StorageClass; `networkPolicy.enabled`'a güveniyorsanız
+NetworkPolicy uygulayan bir ağ eklentisi (uygulamayan eklentide ilkeler
+oluşur ve hiçbir şey yapmaz).
+
+**İmajlar.** Beş imaj vardır (proxy, console, analyzer, scanner-service,
+classifier). Beş imaj `v0.9.0` etiketiyle (`latest` yok) giriş yapmadan çekilebilir
+(`ghcr.io/yatuk/tamga` ve dört kardeşi); sonraki değişiklikler için
+deponun Dockerfile'larından derleyip kendi kayıt deponuza gönderin. `global.imageRegistry` her imajın kayıt
+deposu adresini değiştirir (paketli PostgreSQL, Redis ve NATS ile migration
+Job'u dahil) ve ondan sonraki yolu korur. `<bileşen>.image.digest` ile imajı
+özetiyle sabitleyin. **Console imajı tek bir adres için derlenir:** tarayıcı
+kodu proxy'yi derlenirken verilen `NEXT_PUBLIC_API_URL` adresinde çağırır;
+çalışan pod'da değiştirmek bir şey yapmaz.
+
+```bash
+docker build -t registry.example.com/yatuk/tamga-dashboard:v0.9.0 \
+  --build-arg NEXT_PUBLIC_API_URL=https://tamga.example.com dashboard
+```
+
+**Deneme.** Veritabanı ve Redis release'in içinde, birer pod; proxy sağlayıcı
+yerine hazır bir yanıt döner:
+
+```bash
+helm upgrade --install tamga ./deploy/helm/tamga \
+  --namespace tamga --create-namespace \
+  --set global.imageRegistry=registry.example.com \
+  --set proxy.mockUpstream=true
+```
+
+**Üretim.** Paketli PostgreSQL ve Redis yedeksiz tek pod'dur. Şunları yapın:
+`postgresql.enabled=false` ve `redis.enabled=false` ile kendi adreslerinizi
+bir Secret'ta verin; yönetici anahtarını ve servis token'larını sizin
+yönettiğiniz bir Secret'a koyup `secrets.existingSecret` ayarlayın;
+`ingress.enabled`, iki adres ve `ingress.tls.secretName` ayarlayın (TLS
+Ingress'te biter, proxy küme içinde düz HTTP sunar; akışlı yanıtlar için
+Ingress'te yanıt tamponlamasını kapatın); `proxy.trustedProxies` değerine
+Ingress denetleyicisinin adreslerini yazın; `networkPolicy.proxyFrom` ve
+`consoleFrom` değerlerini uygulamalarınızın ad alanlarına daraltın; boyutları
+(`proxy.replicaCount` ya da `proxy.autoscaling`, `resources`) kendi trafiğinize
+göre ayarlayın.
+
+**Gizli bilgiler.** ConfigMap'e hiçbir gizli bilgi konmaz; her kimlik bilgisi
+container'a bir Secret'tan gelir. Boş bıraktığınız değer bir kez üretilir ve
+`helm upgrade`'te korunur. Yer tutucu değerler (`change-me`, `password` gibi)
+ve 16 karakterden kısa yönetici anahtarı ya da token reddedilir. Pod'lar
+Secret'ı başlarken okur: Secret'ı değiştirince `kubectl rollout restart`
+yapın; servis token'ları proxy ve serviste aynı yeniden başlatmada
+değişmelidir.
+
+**Migration.** `deploy/migrations/*.up.sql` dosyalarını bir Job uygular ve
+uyguladığını `tamga_schema_migrations` tablosuna yazar; proxy'nin init
+container'ı sonuncusu kaydedilene kadar bekler. Job başarısız olursa yeni
+proxy pod'ları Init'te kalır, eskileri çalışmaya devam eder. Compose ya da elle
+kurulmuş, şeması hazır bir veritabanında Job tahmin yürütmez ve durur: son
+migration'ın numarasını `migrations.baseline` ile verin (ör.
+`--set migrations.baseline=021`). Geri alma (down) migration'larını chart
+çalıştırmaz.
+
+**NetworkPolicy ve pod güvenliği.** Varsayılan olarak chart bütün giriş ve
+çıkışı kapatıp yalnızca gerekenlere izin verir; proxy `10.0.0.0/8`,
+`172.16.0.0/12` ve `192.168.0.0/16` dışındaki adreslere 443 portundan
+çıkabilir. Kurum içi model sunucusu, şirket ağ geçidi, özel adresli sağlayıcı
+ya da dış veritabanı için `networkPolicy.extraEgress` altına kural ekleyin.
+Her container root olmayan kullanıcıyla, salt okunur kök dosya sistemiyle,
+bütün capability'ler düşürülmüş olarak çalışır; ad alanına
+`pod-security.kubernetes.io/enforce: restricted` etiketi koyabilirsiniz. Chart'ta
+policy her zaman salt okunurdur: `policy.inline` değerini değiştirip
+yükseltirsiniz.
+
+**Metrikler.** Prometheus uç noktası yönetim anahtarı ister; ServiceMonitor
+yalnızca oturum belirteci gönderebilir, bu yüzden `serviceMonitor.enabled`
+için `serviceMonitor.authorization.secretName` gerekir (`TAMGA_JWT_SECRET`
+ile üretilen, süresi dolan bir belirteç). Olmazsa her scrape 401 alır ve
+render reddedilir.
+
+Neyin denendiği: CI chart'ı `helm lint --strict` ile denetler, her örnek değer
+dosyasını render eder, chart'ın reddetmesi gereken değerleri reddettiğini
+doğrular ve kind kümesine kurup yükseltir; temiz ve engellenen bir istek
+gönderir (`scripts/helm-check.sh`). Bu kurulum NATS'ı, scanner-service'i ve
+classifier'ı açmaz, Ingress kullanmaz, tek düğümde çalışır ve gerçek bir
+sağlayıcı çağırmaz; yani düğümler arası dağılım, çıkışı uygulayan bir ağ
+eklentisi ve şirket hesabıyla oturum açma bu denemenin dışındadır.
+
+## İnternetsiz (air-gapped) kurulum
+
+İnternete çıkışı olmayan bir makineye kurulum, internete erişen bir makinede
+paketlenir: `scripts/airgap/bundle.sh` bir `.tar.gz` yazar,
+`scripts/airgap/install.sh` onu denetleyip imajları yükler. Çalışan yığın
+yine Compose'tur (`--pull never --no-build`); başlarken hiçbir şey indirilmez.
+Ayrıntı: [air-gapped.md](../air-gapped.md).
+
+- **Arşivdeki `SHA256SUMS`**, paketlenen baytların, arşiv yapılırken yazılan
+  özetlerle hâlâ aynı olduğunu gösterir; kimin yaptığını göstermez. Arşivi
+  yeniden yazabilen `SHA256SUMS` dosyasını da yeniden yazabilir. Kaynağı
+  doğrulamak için bağlı makinede sürümü
+  [verifying-a-release.md](../verifying-a-release.md) ile denetleyin ve imza
+  dosyalarını `--signature` ile arşive koyun.
+- **Bağlı makinede** (kaynak, Docker ve derleme için ağ gerekir; imajlar o
+  makinenin mimarisinde derlenir):
+
+  ```bash
+  NEXT_PUBLIC_API_URL=https://tamga.kurum.example:8443 \
+    scripts/airgap/bundle.sh --version v0.9.0 --output tamga-airgap-v0.9.0.tar.gz
+  ```
+
+  `NEXT_PUBLIC_API_URL`, internetsiz ağdaki tarayıcıların proxy'ye
+  ulaşacağı adres olmalıdır; console imajına derlenir. Sınıflandırıcı modeli
+  için `--classifier-model`, konu modeli için `--topics-model`, gölge model
+  için `--shadow-model` verin. `--dry-run` planı yazar, Docker çalıştırmaz.
+  `.env` ve `.env.*` dosyaları (`.env.example` hariç) arşive girmez.
+- **İnternetsiz makinede**, arşivi ve onun SHA-256 değerini, ayrıca
+  `scripts/airgap/` içindeki iki dosyayı ayrı bir yoldan taşıyın (arşivden
+  çıkan bir betik o arşivi doğrulayamaz), sonra:
+
+  ```bash
+  scripts/airgap/install.sh tamga-airgap-v0.9.0.tar.gz --dest /opt/tamga
+  ```
+
+  Betik önce `SHA256SUMS`'ı denetler; uyuşmayan özet, `..` içeren ya da mutlak
+  yollu bir üye durdurur ve hiçbir şey yüklenmez (`--verify-only` yalnızca bu
+  denetimi yapar). Sonra imajları `docker load` eder, kimliklerini
+  `manifest.json` ile karşılaştırır ve çalıştırılacak `docker compose ... up -d
+  --pull never --no-build` komutunu yazar. Betik `.env` oluşturmaz ya da
+  üzerine yazmaz: yoksa `.env.example` dosyasını kopyalayıp doldurun.
+  Classifier modeli paketlemediyseniz `--profile classifier` parametresini
+  atın.
+- **Güncelleme ve geri alma:** yeni sürümle yeni arşiv yapıp aynı dizine
+  `install.sh` çalıştırın; geri almak için önceki arşivle yeniden çalıştırın.
+  PostgreSQL volume'ü geri alınmaz; sonradan elle uygulanan migration kalır.
+- **Hâlâ ağ isteyenler:** proxy, model sağlayıcıya gider. Sağlayıcıya yolu
+  olmayan bir ağda ya `TAMGA_MOCK_UPSTREAM=true` (yalnızca gösteri için hazır
+  yanıt), ya da `ROUTE` ile kurum içi bir model sunucusu
+  ([Routing to an internal model](../operations.md#routing-to-an-internal-model);
+  adresi `TAMGA_UPSTREAM_ALLOW`'a yazın) kullanılır. Analyzer'daki LLM judge,
+  GitHub ile oturum açma, Clerk ve uyarı webhook'ları yalnızca ayarlanırsa
+  dışarı çıkar; boş bırakın ya da erişebildiğiniz bir adrese yöneltin.
+  Analyzer imajı `en_core_web_sm` spaCy modelini içerir; bu sürümde isimler ve
+  yer adları küçük modelle bulunur.
 
 ## Sorun giderme
 
 | Belirti | Neden | Ne yapılır |
 |---|---|---|
+| `curl` ya da bir istemci "certificate verify failed" diyor | `edge` servisinin yerel CA kökü istemcide güvenilir değil | Kökü [TLS](#ek-ayarlar) başlığındaki gibi alıp istemciye tanıtın; sertifika denetimini kapatmayın |
+| Bir servis (analyzer, scanner-service, classifier) ya da proxy başlamıyor, mesaj bir `*_TOKEN` değişkenini söylüyor | Compose `TAMGA_REQUIRE_SERVICE_TOKENS=true` ile token'sız başlatmaz | `.env` dosyasında üç token değişkenini de doldurun ([Internal service tokens](../operations.md#internal-service-tokens)) |
 | PostgreSQL başlamıyor, proxy `postgres` bekliyor | `--env-file .env` verilmedi, parola boş kaldı | Komutu `--env-file .env` ile çalıştırın |
 | İstek 403 dönüyor | Policy isteği engelledi. Bu, sistemin çalıştığı durumdur | Console'da **Incidents** sayfasından hangi kuralın tetiklendiğine bakın |
 | 503 `tamga_scan_unavailable` | Tarama tamamlanamadı ve policy taranmamış isteği iletmeye izin vermiyor (`scan.on_error: block`). Yanıtlarda: yanıt taraması bitmedi ve `output_rules.fail_open` kapalı | İstek tekrar denenebilir (`Retry-After`). Sürüyorsa proxy logunda `error_kind` alanına ve `tamga_scan_degraded_total` metriğine bakın; classifier ya da scanner-service kullanıyorsanız ayakta olduklarını doğrulayın |

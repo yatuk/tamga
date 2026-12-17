@@ -1,14 +1,15 @@
 # Verifying a release
 
-**No release has been made with the release workflow yet.** No tag exists,
-no image is in a registry and nothing has been signed. The workflow
-(`.github/workflows/release.yml`) has not run, not even as a dry run. The
-commands below are what a verifier runs once a release exists; they were
-written from the tools' documentation and have not been run against a real
-Tamga release. If one of them does not work on the first release, that is a
-defect in this page or in the workflow: please open an issue.
+**Release v0.9.0 (2026-10-18) exists**, made by the release workflow
+(`.github/workflows/release.yml`) with 50 signed assets. Its images
+(`ghcr.io/yatuk/tamga`, `tamga-analyzer`, `tamga-classifier`,
+`tamga-dashboard` and `tamga-scanner-service`) pull without logging in at the
+tag `v0.9.0`; there is no `latest` tag. The commands below were written from
+the tools' documentation, and the repository holds no record of them run
+against that release. If one of them does not work, that is a defect in
+this page or in the workflow: please open an issue.
 
-Until then, build from source ([deploy/README.md](../deploy/README.md)).
+You can also build from source ([deploy/README.md](../deploy/README.md)).
 
 ## What a release contains
 

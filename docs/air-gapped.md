@@ -192,8 +192,8 @@ Jaeger and NATS stay on the Compose network. They do not download feeds.
 ## Checking origin
 
 Check the release on the connected machine first, with the identity and
-issuer in [verifying-a-release.md](verifying-a-release.md). No Tamga release
-has been signed yet; that page says so. Cosign v3 still fetches the Sigstore
+issuer in [verifying-a-release.md](verifying-a-release.md). Release v0.9.0 is
+signed; that page says what is and is not recorded as run. Cosign v3 still fetches the Sigstore
 trust root from TUF unless you pass one. `--offline` is the old flag and
 does not stop that fetch. On the connected machine:
 

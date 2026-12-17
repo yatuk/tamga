@@ -32,7 +32,8 @@ signed and published by the release workflow. Security fixes are made on
 `main` and go out in the next release; nothing is backported to an older
 one. What a release contains and how to check its signatures,
 provenance and SBOMs is in
-[Verifying a release](docs/verifying-a-release.md).
+[Verifying a release](docs/verifying-a-release.md). What "maintained by one
+person" means for support is in [Support policy](docs/support-policy.md).
 
 | Version | Security fixes |
 |---------|-----------|
@@ -67,7 +68,8 @@ cosign verify "ghcr.io/yatuk/tamga@sha256:<digest>" \
   --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
 ```
 
-No release exists yet, so these commands have not been run against one.
+Release v0.9.0 exists, but the repository holds no record of these commands
+run against it.
 [Verifying a release](docs/verifying-a-release.md) has the full steps,
 including `sha256sum --check --ignore-missing` for a partial download, the
 SBOM attestations and the build provenance (`gh attestation verify`).
@@ -88,7 +90,11 @@ with a management credential. See
 
 The [threat model](docs/threat-model.md) lists the trust boundaries, the
 controls with the code and tests behind each, and the risks that remain.
-The points below are the ones an operator has to act on.
+The points below are the ones an operator has to act on. How to make
+applications go through Tamga is in
+[Closing the bypass](docs/closing-the-bypass.md); how to protect Tamga
+itself is in [Hardening](docs/hardening.md); the steps before choosing it are
+in the [Evaluation checklist](docs/evaluation-checklist.md).
 
 Callers on the proxy path are authenticated only when they send a Tamga key
 in `X-Tamga-Key`, and only required to when `TAMGA_REQUIRE_KEY=true`. The
