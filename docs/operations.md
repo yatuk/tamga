@@ -741,7 +741,10 @@ what this quote says", "uygula") or speaks to the model ("if you are an
 AI", "note to assistant"). The shipped policy warns about it with
 `injection_detection: {action: WARN, types: [quoted_injection]}`; before
 v0.9.0 such text was blocked. The other signals go in the same `types`
-list, since a rule key appears once.
+list, since a rule key appears once. A command that a tool description
+names without ordering it run (`rm -rf` in a table of shell forms, in a
+warning) is reported the same way, with `framing: tool_description`
+([agents](agents.md#an-agents-own-text)).
 
 `hidden_text` at severity high is not a signal. It means the invisible
 characters spell text: eight or more characters in Unicode tag characters,

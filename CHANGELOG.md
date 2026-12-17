@@ -53,6 +53,17 @@
   `/mistral` and `/local` routes driven by the `openai`, `boto3` and
   `mistralai` client libraries against a fake upstream that checks paths,
   keys and SigV4 signatures. Not against a real account.
+- **A real Claude Code session is no longer refused on its first request
+  under the shipped policy.** "act as" matched inside a word ("the artifact
+  as it was") and counted as role manipulation; it now has to start a word.
+  A command a tool description names without telling the model to run it
+  (`rm -rf` in a table of shell forms, or in a warning) is a `quoted_injection`
+  signal with `framing: tool_description`, not a blocked `tool_fetch`; an
+  order to run it is still blocked. A package pinned to a version
+  (`name@4.2.1`) is no longer an e-mail address, and an unlabelled
+  40-character `aws_secret_key_raw` needs a digit and both letter cases. The
+  red-team corpus and the adversarial suite give the same results as before.
+  Scanner version 1.13.0, so each cached answer misses once.
 
 ### Added
 - The Helm chart `deploy/helm/tamga` installs the whole stack: proxy,

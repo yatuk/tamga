@@ -89,7 +89,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\b[A-Za-z0-9/+=]{40}\b`),
 			Severity:   "low",
 			confidence: 0.55,
-			validate:   verifyAWSSecretValue,
+			validate:   verifyAWSSecretRaw,
 		},
 		{
 			Name:       "github_token",
@@ -656,6 +656,32 @@ func verifyAWSSecretValue(s string) bool {
 		}
 	}
 	return false
+}
+
+// verifyAWSSecretRaw judges a 40-character string that no label calls an
+// AWS secret. A secret access key is 40 random characters of base64, so it
+// holds a digit, an upper-case and a lower-case letter: one in about a
+// thousand lacks one of them. Forty characters of words and slashes, such
+// as a list of file types ("icons/banners/portraits/..."), lack the digit.
+// With a label in front, aws_secret_key and aws_secret_key_broad take any
+// value; an access key ID next to it is a finding of its own
+// (aws_access_key).
+func verifyAWSSecretRaw(s string) bool {
+	if !verifyAWSSecretValue(s) {
+		return false
+	}
+	var digit, upper, lower bool
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c >= '0' && c <= '9':
+			digit = true
+		case c >= 'A' && c <= 'Z':
+			upper = true
+		case c >= 'a' && c <= 'z':
+			lower = true
+		}
+	}
+	return digit && upper && lower
 }
 
 func isBase64SecretChunk(s string) bool {

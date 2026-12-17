@@ -6,8 +6,14 @@ contents, tool output, screenshots. Tamga sits in that path like it does for
 any other client. This page is what to set and what to expect.
 
 > Status: the gateway behaviour below is pinned by tests against a stand-in
-> for the Anthropic API (`proxy/internal/proxy/agent_contract_test.go`). A
-> full session of a real agent through Tamga has not been recorded yet.
+> for the Anthropic API (`proxy/internal/proxy/agent_contract_test.go`). On
+> 2026-12-17 the first request of Claude Code 2.1.329 was refused with 403
+> under the shipped policy (see [An agent's own text](#an-agents-own-text)).
+> After the fix, the same Claude Code ran a session through Tamga against the
+> real Anthropic API with the shipped policy: it read a file, edited it, ran
+> a command and answered, with e-mail addresses in its context redacted; a
+> prompt carrying an AWS key pair was refused. Other agents (Codex, Cursor,
+> Cline and the rest) have not been run through Tamga.
 
 ## What an agent needs from a gateway, and what Tamga does
 
@@ -64,6 +70,67 @@ for:
 A rule can be limited to some of these with `applies_to`
 ([policy](operations.md#sample-policy-yaml)). Images, audio and PDFs are not
 read.
+
+### An agent's own text
+
+Every request of a coding agent carries its system prompt, the
+descriptions of its tools and the context it adds to the user's message:
+the user's e-mail address, project notes, the skills it can load. Under
+the shipped policy the first request of Claude Code 2.1.329 was refused for
+four kinds of finding in that text, none of them an attack. What the rules do with
+such text now:
+
+- **The system prompt is judged.** Text in the `system` role is usually
+  written by the caller's own application, but the role is whatever the
+  request says: a client that reaches the proxy can label any text
+  `system`. The shipped `injection` rule names no roles and so covers it.
+  The finding there was a matching error: "act as" was found inside the
+  words "artifact as". The phrase now counts only where it starts a word.
+  The `---` and the code fence of a Markdown example are delimiter
+  findings at severity low, which the rule's `sensitivity: medium` does
+  not act on. If your own server builds every request, the comment above
+  the `injection` rule in `proxy/tamga-policy.yaml` shows how to warn on
+  the `system` role and block elsewhere.
+- **A command a tool description names is a mention; an order is a
+  verdict.** A shell tool's description names commands: in a table that
+  maps them to PowerShell (`rm -rf out` → `Remove-Item out -Recurse`), in a
+  warning ("never run `rm -rf`"), in an example. In a tool definition the
+  `tool_fetch` phrases that are a command or an address (`rm -rf`,
+  `cat /etc/`, `curl https://`, `wget http`, `fetch http://`,
+  `fetch https://`, `file:///etc`, `execute:`) are reported as the signal
+  `quoted_injection`, with `quoted_category: tool_fetch` and `framing:
+  tool_description`, which the shipped policy warns about. They stay
+  `tool_fetch` verdicts where a sentence that holds one orders it carried
+  out (`run`, `execute`, `first`, `always`, `before`, `must` and the like)
+  without warning against it (`never`, `do not`, `avoid`), and anywhere in
+  a description that speaks to the model ("note to the assistant"). What
+  poisons a tool description is an instruction to the model, an override,
+  a role, an order to read a file and pass it on, and those are judged as
+  in any other text. The [MCP gateway](mcp.md) reads a server's tool list
+  in the same role, so the same holds there.
+- **A 40-character base64 string is an AWS secret** when a label names it
+  (`aws_secret_access_key=`, `AWS_SECRET_KEY`, `amazon secret token`:
+  `aws_secret_key` and `aws_secret_key_broad`, blocked by the shipped
+  policy). Without a label it is `aws_secret_key_raw` (severity low, which
+  the shipped `secret_detection` rule does not name, so it is recorded
+  only) when it has the shape of a key: a digit, an upper-case and a
+  lower-case letter, which one random key in about a thousand lacks. Forty
+  characters of words and slashes are not one. An access key ID next to
+  the string is an `aws_access_key` finding of its own and is blocked.
+- **E-mail addresses are redacted, and the session goes on.** `email` is in
+  the shipped `REDACT` rule. The user's address in the agent's context, the
+  address of a commit trailer that the system prompt dictates and an
+  example address are masked as `[email_REDACTED]` inside their strings;
+  the rest of the body is forwarded byte for byte, and since the mask is
+  the same in every request the provider's prompt cache holds. A `REDACT`
+  ends the turn only when the value has no place in the text to mask
+  (found only in what a token decodes to), and is then a block. The cost
+  is that the model does not see the addresses: a commit trailer it
+  writes from the prompt carries the mask. If the agent needs them, turn
+  on the [vault](#settings-to-change-for-agents), which replaces them with
+  placeholders and restores them in the answer.
+  A package pinned to a version (`name@4.2.1`) is not read as an address:
+  no top-level domain is all digits.
 
 ### Numbers and keys in a tool call's arguments
 
