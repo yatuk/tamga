@@ -194,7 +194,7 @@ expect_refused() {
   set -e
   if [ "$status" -eq 0 ]; then
     fail "accepted, should be refused: $*"
-  elif ! printf '%s' "$out" | grep -qF -- "$needle"; then
+  elif ! grep -qF -- "$needle" <<<"$out"; then
     fail "refused, but the message lacks '$needle' (args: $*): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
   else
     echo "  refused: $*"
@@ -237,7 +237,7 @@ expect_rendered() {
   set -e
   if [ "$status" -ne 0 ]; then
     fail "refused, should render: $* : $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
-  elif ! printf '%s' "$out" | grep -qF -- "$needle"; then
+  elif ! grep -qF -- "$needle" <<<"$out"; then
     fail "rendered, but the output lacks '$needle' (args: $*)"
   else
     echo "  rendered with '$needle': $*"
