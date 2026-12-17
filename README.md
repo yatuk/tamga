@@ -7,7 +7,7 @@
 
 <h1 align="center">Tamga</h1>
 
-<p align="center"><b>A proxy on your own server that checks LLM requests for personal data, secrets and prompt injection before they reach the provider.</b></p>
+<p align="center"><b>Open source LLM security proxy you run yourself.</b></p>
 
 <p align="center">
 <a href="https://github.com/yatuk/tamga/actions/workflows/proxy-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/yatuk/tamga/proxy-ci.yml?branch=main&style=flat&labelColor=161616&label=tests" alt="Proxy tests"></a>
@@ -18,16 +18,42 @@
 <a href="https://github.com/yatuk/tamga/stargazers"><img src="https://img.shields.io/github/stars/yatuk/tamga?style=flat&labelColor=161616&color=b82a18&label=stars" alt="GitHub stars"></a>
 </p>
 
-Tamga is a reverse proxy that speaks the OpenAI and Anthropic APIs. Your
-application changes its base URL and nothing else. Tamga reads each request
-message by message, a YAML policy decides whether it is blocked, redacted or
-passed on, and the decision is recorded in your own Postgres without the
-prompt text. Its rules are written for Turkish and English traffic. It is
-pre-1.0 and has one maintainer: read [Before you deploy](#before-you-deploy).
+Tamga is an open source LLM security proxy, an AI firewall that runs on your
+own servers. Applications keep their OpenAI or Anthropic SDK and change only
+the base URL. Tamga reads each request message by message, finds personal
+data, secrets and prompt injection, and a YAML policy decides what happens:
+BLOCK the request, REDACT the match, STRIP an untrusted tool result, or ROUTE
+the request to a model server you name. It is for teams that send customer or
+internal text to model APIs and want that decision made, and recorded, on
+their own side. Licence: AGPL-3.0.
 
-[Install](#install) · [Try it](#try-it) · [Where to start](#where-should-i-start) · [Results](#results) · [Before you deploy](#before-you-deploy) · [Docs](#documentation) · [Türkçe kurulum](docs/tr/kurulum-ve-isletim.md) · [Website](https://tamgaproxy.com)
+**Status:** pre-1.0, one maintainer. v0.9.0 (2026-10-18) is the latest
+release, with signed `linux/amd64` images on ghcr.io; changes since then are
+under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). Read
+[Before you deploy](#before-you-deploy).
 
-<a id="quick-start"></a>
+[Quick start](#quick-start) · [Install](#install) · [Try it](#try-it) · [Where to start](#where-should-i-start) · [Results](#results) · [Before you deploy](#before-you-deploy) · [Docs](#documentation) · [Türkçe kurulum](docs/tr/kurulum-ve-isletim.md) · [Website](https://tamgaproxy.com)
+
+## Quick start
+
+```bash
+docker run --rm -p 8443:8443 -e TAMGA_MOCK_UPSTREAM=true ghcr.io/yatuk/tamga:v0.9.0
+curl -s localhost:8443/v1/chat/completions -H "Content-Type: application/json" \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Customer TC 10000000146"}]}'
+# 403: the Turkish national ID is refused before any provider sees it
+```
+
+<a id="what-tamga-does-not-see"></a>
+
+## What it does not see
+
+- Applications that still call the provider's own URL.
+- Text typed into chat websites (the [browser extension](docs/browser-extension.md) covers some).
+- Traffic between an agent and its MCP servers, unless it goes through the [MCP gateway](docs/mcp.md).
+- Audio, archives and legacy Office files; and answers, unless `output_rules` is on.
+
+How detection is measured: [tamgaproxy.com/evals](https://tamgaproxy.com/evals) ·
+Common questions: [tamgaproxy.com/#questions](https://tamgaproxy.com/#questions)
 
 ## Install
 
@@ -119,7 +145,7 @@ passed on unchanged.
 | Will my OpenAI or Anthropic code work unchanged? | Change the base URL: [Integrations](#integrations). |
 | Do I need the console and a database? | For a request log and alerts, yes: [With the console](#with-the-console). |
 | How good is detection on text the author did not write? | [Results](#results), the rows marked "written by others". |
-| What will it miss? | [Before you deploy](#before-you-deploy) and [What Tamga does not see](#what-tamga-does-not-see). |
+| What will it miss? | [Before you deploy](#before-you-deploy) and [What Tamga does not see](#what-it-does-not-see). |
 | Can I run it on Kubernetes? | The chart for the whole stack: [docs/kubernetes.md](docs/kubernetes.md). |
 | Can I install it with no internet access? | [docs/air-gapped.md](docs/air-gapped.md). |
 | Can people sign in to the console with our company accounts? | OpenID Connect: [docs/sso.md](docs/sso.md). |
@@ -247,13 +273,6 @@ session was run through Tamga against the Anthropic API
 scanning outside OpenAI chat completions, the `tamga-proxy` chart and the
 Terraform module, the Python and TypeScript SDKs, mTLS, the remote scanner
 service and SCIM.
-
-### What Tamga does not see
-
-Only requests sent to it are scanned. An application that still calls the
-provider's own URL, text typed into a chat website (see the browser
-extension), and traffic between an agent and its MCP servers (see the MCP
-gateway) pass it by. Audio, archives and legacy office files are never read.
 
 ### Putting it in front of an existing application
 
