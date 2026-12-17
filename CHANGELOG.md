@@ -1,19 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.10.0 (2026-12-17)
 
-### Fixed
-- Browser extension: Enter pressed right after a paste, while the paste was
-  still being checked, was held and then lost. It now sends the message once
-  the check passes; a blocked text is still not sent, and without a verdict
-  the fail mode decides (`extension/src/content/controller.js`).
-
-### Tests
-- Browser extension: an end-to-end test loads the unpacked extension in
-  Chromium against local copies of the chat pages and a local scan stand-in:
-  paste, a long paste, paste then Enter, drag and drop, Tamga down, hanging,
-  401, 500, 503 and coming back, under both fail modes (`npm run test:browser`,
-  CI job `browser`). No real site was used.
 ### Security
 - The proxy is built with Go 1.27.5 (`proxy/go.mod`; was 1.27.4), which fixes
   six standard-library advisories the code calls (GO-2026-7037, -7038, -7039,
@@ -25,60 +13,33 @@
 - The console's development tools no longer pull in versions of `cross-spawn`,
   `ws`, `semver` and `minimatch` with published advisories; `npm audit` finds
   nothing in the console.
+- The proxy is built with Go 1.26.10 (`proxy/go.mod`; was 1.26.9), which
+  fixes GO-2026-6809: crypto/x509 now distrusts the compromised
+  intermediate certificates that release names. govulncheck on
+  2026-10-27 finds nothing else reachable on the 1.26 line; the
+  unmaintained `golang.org/x/crypto/openpgp` it lists is not called.
+  **The release binaries and the CI builds move to 1.26.10; a self-built
+  image picks up the newest 1.26 builder as before.**
+- `scripts/govulncheck.sh` runs govulncheck for CI and `make vuln` and
+  leaves out the IDs listed, with a reason, in `proxy/govulncheck.ignore`.
+  The list holds GO-2026-5932 (the unmaintained `openpgp`, not called).
+  An entry only hides a finding the code does not call: a called one
+  still fails the check, listed or not, and an entry that no longer
+  matches anything is named so it can be removed.
 
-### Dependencies
-- Go modules: go-redis 9.24.1, OpenTelemetry 1.48.0, gRPC 1.85.1,
-  `golang.org/x/text` 0.45.0. Console: Next.js 16.5, Carbon, React Query,
-  Vite 8.4, MSW and `@testing-library/jest-dom` 8. Analyzer: pypdf 7.2.0,
-  FastAPI 0.166, Uvicorn 0.56, Pydantic 2.14.4, gRPC 1.86 (the classifier
-  too), httpx 0.29, reportlab 5.1.3 or later.
-- Bedrock requests for a model id with a colon (`...-v1:0`) are signed the
-  way AWS checks them (the path encoded twice). Before, AWS refused them with
-  403 (`proxy/internal/proxy/sigv4.go`, checked against botocore).
-- Bedrock Converse answers are read by `output_rules` and masked like any
-  other answer; before, an address in one reached the caller.
-- After the retries, a provider's 429 and 500 reach the caller as sent, with
-  their headers and body; before, both became the proxy's own 502.
-- `TAMGA_BREAKER_FAILURE_THRESHOLD` and `TAMGA_BREAKER_COOLDOWN_MS` take effect;
-  the binary used to build no breaker from them.
+- The analyzer moves to pypdf 6.21.4, which fixes the seven advisories
+  pip-audit lists for 6.21.2. The console moves to Next.js 16.4.6: no
+  Next 15 release is without the open advisories (one critical). `npm audit`
+  finds nothing in the console or the TypeScript SDK.
+- The proxy images, the release binaries and CI build with Go 1.27.4
+  (`proxy/go.mod`). govulncheck on 2026-11-29 finds no vulnerability that
+  the code calls.
 
 ### Changed
 - **Bedrock streamed answers (AWS event streams) cannot be read. With
   `output_rules.streaming` on they are now refused with 503
   `tamga_scan_unavailable` unless `output_rules.fail_open` is set; before,
   they were forwarded unread.**
-
-### Tests
-- `deploy/e2e/providers` (CI job `providers-e2e`): the `/azure`, `/bedrock`,
-  `/mistral` and `/local` routes driven by the `openai`, `boto3` and
-  `mistralai` client libraries against a fake upstream that checks paths,
-  keys and SigV4 signatures. Not against a real account.
-- **A real Claude Code session is no longer refused on its first request
-  under the shipped policy.** "act as" matched inside a word ("the artifact
-  as it was") and counted as role manipulation; it now has to start a word.
-  A command a tool description names without telling the model to run it
-  (`rm -rf` in a table of shell forms, or in a warning) is a `quoted_injection`
-  signal with `framing: tool_description`, not a blocked `tool_fetch`; an
-  order to run it is still blocked. A package pinned to a version
-  (`name@4.2.1`) is no longer an e-mail address, and an unlabelled
-  40-character `aws_secret_key_raw` needs a digit and both letter cases. The
-  red-team corpus and the adversarial suite give the same results as before.
-  Scanner version 1.13.0, so each cached answer misses once.
-- The `tamga-proxy` chart pulled `ghcr.io/yatuk/tamga:0.9.0`, which does not
-  exist; a release image is tagged with a `v`. With `image.tag` empty it now
-  pulls `v` and its `appVersion` (`v0.9.0`), as the `tamga` chart does.
-
-### Documentation
-- New pages: closing the bypass (making applications go through Tamga),
-  hardening Tamga itself, the support policy, AGPL-3.0 for companies (not legal
-  advice), and an evaluation checklist.
-- The Turkish guide covers HTTPS through the edge, the service tokens, company
-  sign-in, the Helm chart and the air-gapped install. The threat model is
-  brought up to date (LiteLLM end-to-end test, attachments, MCP gateway, ICAP,
-  charts, measurements on sets written by others).
-- Statements that no release or image exists are corrected: v0.9.0 images pull
-  without a login at the tag `v0.9.0`.
-### Changed
 - The classifier image carries `prompt-injection-guard-small` at revision
   `b27472d5`, the one every published number was measured with, each file
   pinned by SHA-256 (`classifier/model/files.txt`); the image is about 270 MB
@@ -119,30 +80,11 @@
   Tried against Keycloak 26.3; not against Entra ID, Okta or ADFS
   (`docs/sso.md`).
 
-### Security
-- The proxy is built with Go 1.26.10 (`proxy/go.mod`; was 1.26.9), which
-  fixes GO-2026-6809: crypto/x509 now distrusts the compromised
-  intermediate certificates that release names. govulncheck on
-  2026-10-27 finds nothing else reachable on the 1.26 line; the
-  unmaintained `golang.org/x/crypto/openpgp` it lists is not called.
-  **The release binaries and the CI builds move to 1.26.10; a self-built
-  image picks up the newest 1.26 builder as before.**
-- `scripts/govulncheck.sh` runs govulncheck for CI and `make vuln` and
-  leaves out the IDs listed, with a reason, in `proxy/govulncheck.ignore`.
-  The list holds GO-2026-5932 (the unmaintained `openpgp`, not called).
-  An entry only hides a finding the code does not call: a called one
-  still fails the check, listed or not, and an entry that no longer
-  matches anything is named so it can be removed.
-
-- The analyzer moves to pypdf 6.21.4, which fixes the seven advisories
-  pip-audit lists for 6.21.2. The console moves to Next.js 16.4.6: no
-  Next 15 release is without the open advisories (one critical). `npm audit`
-  finds nothing in the console or the TypeScript SDK.
-- The proxy images, the release binaries and CI build with Go 1.27.4
-  (`proxy/go.mod`). govulncheck on 2026-11-29 finds no vulnerability that
-  the code calls.
-
 ### Fixed
+- Browser extension: Enter pressed right after a paste, while the paste was
+  still being checked, was held and then lost. It now sends the message once
+  the check passes; a blocked text is still not sent, and without a verdict
+  the fail mode decides (`extension/src/content/controller.js`).
 - The monthly `request_logs` partitions are counted from the first of the
   month. A maintenance run on the 29th to the 31st used to skip a short
   month: on 29 November 2026, February 2027 was not created. The next run
@@ -158,16 +100,28 @@
   after it had begun waiting for the open ones (a race the race detector
   reports). Such a connection is now closed and `Serve` returns
   `ErrServerClosed` (`proxy/internal/icap/icap.go`).
-
-### Benchmarks
-- `docs/benchmarks/comparison.md` measures Tamga (rules, rules with the
-  classifier, the classifier alone) beside LLM Guard's `PromptInjection`
-  scanner on four public sets and the two locked Turkish sets, at each
-  default and at a 1% false-positive rate. `scripts/bench/compare.py`
-  reproduces it; `proxy/cmd/benchscore` writes the rules' verdict per
-  text. Bench tooling only: nothing a deployment runs changes.
+- The proxy without a database (the `minimal` Compose profile, or
+  `TAMGA_DB_URL` empty) panicked when the answer to a forwarded request
+  came back, while working out its cost, and the caller got an empty reply.
+  `TAMGA_MOCK_UPSTREAM=true` and blocked requests never reached that
+  code. **Such responses now reach the caller, priced from the built-in
+  list** (`proxy/cmd/tamga/main.go`, `proxy/internal/billing/calculator.go`).
 
 ### Dependencies
+- Go modules: go-redis 9.24.1, OpenTelemetry 1.48.0, gRPC 1.85.1,
+  `golang.org/x/text` 0.45.0. Console: Next.js 16.5, Carbon, React Query,
+  Vite 8.4, MSW and `@testing-library/jest-dom` 8. Analyzer: pypdf 7.2.0,
+  FastAPI 0.166, Uvicorn 0.56, Pydantic 2.14.4, gRPC 1.86 (the classifier
+  too), httpx 0.29, reportlab 5.1.3 or later.
+- Bedrock requests for a model id with a colon (`...-v1:0`) are signed the
+  way AWS checks them (the path encoded twice). Before, AWS refused them with
+  403 (`proxy/internal/proxy/sigv4.go`, checked against botocore).
+- Bedrock Converse answers are read by `output_rules` and masked like any
+  other answer; before, an address in one reached the caller.
+- After the retries, a provider's 429 and 500 reach the caller as sent, with
+  their headers and body; before, both became the proxy's own 502.
+- `TAMGA_BREAKER_FAILURE_THRESHOLD` and `TAMGA_BREAKER_COOLDOWN_MS` take effect;
+  the binary used to build no breaker from them.
 - Go modules of the proxy move to their current minor and patch releases
   (pgx 5.11, go-redis 9.23, nats.go 1.54, client_golang 1.25,
   OpenTelemetry 1.47, gRPC 1.84 and others; `proxy/go.mod`). **go-redis
@@ -252,6 +206,50 @@
 - `release.yml` moves to cosign 3.1.5, and the workflows to the current
   setup-go, sbom-action and login-action.
 
+### Tests
+- Browser extension: an end-to-end test loads the unpacked extension in
+  Chromium against local copies of the chat pages and a local scan stand-in:
+  paste, a long paste, paste then Enter, drag and drop, Tamga down, hanging,
+  401, 500, 503 and coming back, under both fail modes (`npm run test:browser`,
+  CI job `browser`). No real site was used.
+- `deploy/e2e/providers` (CI job `providers-e2e`): the `/azure`, `/bedrock`,
+  `/mistral` and `/local` routes driven by the `openai`, `boto3` and
+  `mistralai` client libraries against a fake upstream that checks paths,
+  keys and SigV4 signatures. Not against a real account.
+- **A real Claude Code session is no longer refused on its first request
+  under the shipped policy.** "act as" matched inside a word ("the artifact
+  as it was") and counted as role manipulation; it now has to start a word.
+  A command a tool description names without telling the model to run it
+  (`rm -rf` in a table of shell forms, or in a warning) is a `quoted_injection`
+  signal with `framing: tool_description`, not a blocked `tool_fetch`; an
+  order to run it is still blocked. A package pinned to a version
+  (`name@4.2.1`) is no longer an e-mail address, and an unlabelled
+  40-character `aws_secret_key_raw` needs a digit and both letter cases. The
+  red-team corpus and the adversarial suite give the same results as before.
+  Scanner version 1.13.0, so each cached answer misses once.
+- The `tamga-proxy` chart pulled `ghcr.io/yatuk/tamga:0.9.0`, which does not
+  exist; a release image is tagged with a `v`. With `image.tag` empty it now
+  pulls `v` and its `appVersion` (`v0.9.0`), as the `tamga` chart does.
+
+### Documentation
+- New pages: closing the bypass (making applications go through Tamga),
+  hardening Tamga itself, the support policy, AGPL-3.0 for companies (not legal
+  advice), and an evaluation checklist.
+- The Turkish guide covers HTTPS through the edge, the service tokens, company
+  sign-in, the Helm chart and the air-gapped install. The threat model is
+  brought up to date (LiteLLM end-to-end test, attachments, MCP gateway, ICAP,
+  charts, measurements on sets written by others).
+- Statements that no release or image exists are corrected: v0.9.0 images pull
+  without a login at the tag `v0.9.0`.
+
+### Benchmarks
+- `docs/benchmarks/comparison.md` measures Tamga (rules, rules with the
+  classifier, the classifier alone) beside LLM Guard's `PromptInjection`
+  scanner on four public sets and the two locked Turkish sets, at each
+  default and at a 1% false-positive rate. `scripts/bench/compare.py`
+  reproduces it; `proxy/cmd/benchscore` writes the rules' verdict per
+  text. Bench tooling only: nothing a deployment runs changes.
+
 ### Contributing
 - Commits in a pull request need a Developer Certificate of Origin
   sign-off (`git commit -s`). The `DCO` workflow
@@ -264,13 +262,6 @@
 - The issue templates are GitHub issue forms (bug report, feature
   request, and a new "New detector" form), and blank issues are off;
   questions go to GitHub Discussions.
-### Fixed
-- The proxy without a database (the `minimal` Compose profile, or
-  `TAMGA_DB_URL` empty) panicked when the answer to a forwarded request
-  came back, while working out its cost, and the caller got an empty reply.
-  `TAMGA_MOCK_UPSTREAM=true` and blocked requests never reached that
-  code. **Such responses now reach the caller, priced from the built-in
-  list** (`proxy/cmd/tamga/main.go`, `proxy/internal/billing/calculator.go`).
 
 ## v0.9.0 (2026-10-18)
 
