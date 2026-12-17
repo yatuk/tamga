@@ -52,6 +52,22 @@ proxy.trustedProxies is empty: the proxy ignores X-Forwarded-For, so every
 caller behind the Ingress shares one rate-limit bucket. Set it to the addresses
 of your Ingress controller pods.
 {{- end }}
+{{- if (default dict .Values.oidc).enabled }}
+
+Company sign-in is on (docs/sso.md). Register this client with {{ .Values.oidc.issuer }}:
+  client id          {{ .Values.oidc.clientId }}
+  redirect URL       {{ include "tamga.oidcRedirectUrl" $ }}
+  post-logout URL    {{ include "tamga.oidcConsoleUrl" $ }}/sign-in
+The proxy reads the client secret from the Secret "{{ .Values.oidc.existingSecret }}" (key {{ .Values.oidc.secretKey }}) when it
+starts: restart the proxy after you change it.
+{{- if not .Values.oidc.roleMap }}
+oidc.roleMap is empty: only accounts an admin has given a role can sign in.
+{{- end }}
+{{- if and .Values.networkPolicy.enabled (not .Values.oidc.egress.to) }}
+NetworkPolicy lets the proxy reach public addresses on port 443 only. A provider in
+the cluster or at a private address needs oidc.egress.to.
+{{- end }}
+{{- end }}
 {{- if .Values.proxy.mockUpstream }}
 
 proxy.mockUpstream is true: the proxy answers with a canned response and calls

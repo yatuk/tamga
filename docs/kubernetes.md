@@ -231,6 +231,27 @@ kubectl -n tamga logs -l app.kubernetes.io/component=migrations
   the bundled PostgreSQL when you first install, not in a later upgrade.
 - To manage the schema yourself, set `migrations.enabled: false`.
 
+## Company sign-in
+
+Set the `oidc` values to let people sign in to the console with the account
+they have at your identity provider (OpenID Connect): `oidc.enabled`, `issuer`,
+`clientId`, `existingSecret` (a Secret you made, holding the client secret under
+`oidc.secretKey`), `roleMap` and, as needed, `groupsClaim`, `scopes`,
+`emailDomains` and `caSecret` for a private CA. The redirect URL and the
+console's address come from `ingress.proxy.host` and `ingress.console.host`,
+unless `oidc.redirectUrl` and `oidc.consoleUrl` are set. What the provider
+needs, how roles are decided and what the sessions are is in
+[docs/sso.md](sso.md); the values are in the chart's README.
+
+- The proxy and the console must be under one site, for example
+  `tamga-api.bank.example` and `tamga.bank.example`, and both on HTTPS.
+- A provider in the cluster or at a private address needs an egress rule,
+  `oidc.egress.to` (below, under NetworkPolicy).
+- Put `TAMGA_JWT_SECRET` (32 characters or more) in `secrets.existingSecret`,
+  or leave `secrets.jwtSecret` empty and the chart generates one while
+  `oidc.enabled` is true.
+- Restart the proxy after you change the client secret: it reads it at start.
+
 ## NetworkPolicy
 
 With `networkPolicy.enabled` (the default) the chart denies all ingress and
@@ -255,6 +276,10 @@ Things the defaults do not cover, each fixed with `networkPolicy` values:
 
 - **An internal model server, a company gateway, or a provider on a private
   address.** Add a rule under `networkPolicy.extraEgress.proxy`.
+- **A company sign-in provider in the cluster or at a private address.**
+  `oidc.egress.to` takes NetworkPolicy peers and adds one egress rule for the
+  proxy, on the issuer's port or `oidc.egress.ports`; with a peer that is a
+  pod, give the port of the pod, not of its Service. Default deny stays.
 - **An external PostgreSQL, Redis, NATS or trace collector.** The same, and
   `extraEgress.analyzer` and `extraEgress.migrations` for the database. The
   example file has the shape.
@@ -340,14 +365,23 @@ for a clean start, or keep the old password in a Secret you manage and set
 
 `scripts/helm-check.sh static` runs `helm lint --strict`, renders every file in
 `deploy/helm/tamga/ci/` with `helm template`, audits the rendered pods for the
-fields above, and checks that the chart refuses the values it should.
-`scripts/helm-check.sh install` builds the proxy, analyzer and console images,
-installs the chart on a kind cluster, waits for the rollouts, upgrades it, and
-sends a clean and a blocked request through the proxy with
-`TAMGA_MOCK_UPSTREAM`. `.github/workflows/helm.yml` runs both on a pull request
-that touches `deploy/helm`.
+fields above, and checks that the chart refuses the values it should, those of
+company sign-in included. `scripts/helm-check.sh install` builds the proxy,
+analyzer and console images, installs the chart on a kind cluster, waits for the
+rollouts, upgrades it, and sends a clean and a blocked request through the proxy
+with `TAMGA_MOCK_UPSTREAM`. `scripts/helm-check.sh sso` then deploys Keycloak into
+the namespace `sso` behind HTTPS with a CA it makes, upgrades the release with
+`ci/sso-values.yaml`, and signs in through the browser flow with a Python client
+(an admin group member, an account without a group, the cookie flags, the
+origin rule, sign-out). `.github/workflows/helm.yml` runs all three on a pull
+request that touches `deploy/helm`.
 
 The install does not enable NATS, the scanner service or the classifier, does
 not use an Ingress, and runs on one node, so it shows nothing about topology
 spread across nodes, a NetworkPolicy plugin that enforces egress, or a real
-provider.
+provider. The sign-in check installs no Ingress controller either: its client
+reaches the proxy with `kubectl port-forward` and stands in for the browser and
+for the Ingress's TLS. It shows that the proxy can sign in against a provider
+behind a private CA with the egress rule in place; it does not show that the
+rule was needed, which depends on the cluster's network plugin. Entra ID, Okta
+and ADFS are not exercised.

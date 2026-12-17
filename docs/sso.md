@@ -58,11 +58,55 @@ another host must have a public address, and all must be `https`. Redirects
 are not followed. `HTTP_PROXY` and `HTTPS_PROXY` are not used for these
 calls: the proxy has to reach the provider directly.
 
-With the Helm chart `deploy/helm/tamga`, put the variables under `proxy.env`
-and the client secret under `proxy.extraSecretEnv`. The chart's network policy
-lets the proxy reach public addresses only, so a provider with a private
-address also needs a rule under `networkPolicy.extraEgress.proxy`. The chart
-has not been installed with company sign-in on.
+With the Helm chart `deploy/helm/tamga`, use the `oidc` values in place of the
+variables (the table is in the chart's README):
+
+```yaml
+oidc:
+  enabled: true
+  issuer: https://keycloak.bank.example/realms/staff
+  clientId: tamga
+  existingSecret: tamga-oidc        # holds the client secret under TAMGA_OIDC_CLIENT_SECRET
+  roleMap:
+    tamga-admins: admin
+    soc: analyst
+  caSecret: bank-ca                 # only for a private CA; the key is ca.crt
+ingress:
+  enabled: true
+  proxy: {host: tamga-api.bank.example}
+  console: {host: tamga.bank.example}
+```
+
+- The redirect URL and the console's address are built from the two Ingress
+  hosts (`https` when `ingress.tls.enabled`). Set `oidc.redirectUrl` and
+  `oidc.consoleUrl` when the browser reaches them under other names.
+- The render refuses `oidc.enabled` without an issuer, a client id and a
+  Secret, an issuer, redirect URL or console address that is not `https`
+  (plain `http` only for `localhost`, `127.0.0.1` and `[::1]`), `oidc.scopes`
+  without `openid`, and any `oidc` value set while `oidc.enabled` is false.
+  It also refuses `TAMGA_OIDC_` names under `proxy.env` and
+  `proxy.extraSecretEnv` while `oidc.enabled` is true.
+- `TAMGA_JWT_SECRET` is generated into the chart's Secret when
+  `secrets.jwtSecret` is empty. With `secrets.existingSecret`, put it in that
+  Secret.
+- The proxy reads the client secret when it starts: restart it after a change.
+- The chart's network policy lets the proxy reach public addresses on port 443
+  only. A provider in the cluster or at a private address needs
+  `oidc.egress.to`, a list of network policy peers (`namespaceSelector` with
+  `podSelector`, or `ipBlock`); the port is the issuer's, or `oidc.egress.ports`.
+  For a provider in the cluster it is the port of its pod. Default deny stays.
+- A deployment that sets the `TAMGA_OIDC_` variables under `proxy.env` keeps
+  working while `oidc.enabled` is false.
+
+`scripts/helm-check.sh sso`, run by `.github/workflows/helm.yml`, installs the
+chart on kind with `ci/sso-values.yaml` against a Keycloak 26.3 in the
+cluster, behind HTTPS with a CA the script makes. A Python client plays the
+browser: a member of the admin group gets the admin role, an account without a
+group is refused, the session cookie is `HttpOnly`, `Secure` and
+`SameSite=Strict`, a request with the cookie and without the console's `Origin`
+is refused, and sign-out ends the session. No Ingress controller is installed,
+so the client talks to the proxy through `kubectl port-forward` and plays the
+Ingress's TLS; the console is not started in a browser.
 
 ## Keycloak
 

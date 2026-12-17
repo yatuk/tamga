@@ -1,5 +1,7 @@
 {{- $analyzerSvc := include "tamga.componentName" (dict "root" $ "component" "analyzer") -}}
 {{- $cors := .Values.proxy.corsOrigins -}}
+{{- /* oidc is missing from the values of an older release kept with --reuse-values */ -}}
+{{- $oidc := default dict .Values.oidc -}}
 {{- if and (not $cors) .Values.ingress.enabled .Values.ingress.console.host -}}
 {{- $cors = list (printf "%s://%s" (ternary "https" "http" .Values.ingress.tls.enabled) .Values.ingress.console.host) -}}
 {{- end -}}
@@ -106,6 +108,9 @@ spec:
             {{- include "tamga.secretEnv" (dict "root" $ "name" "TAMGA_JWT_SECRET" "key" "TAMGA_JWT_SECRET" "optional" true) | nindent 12 }}
             {{- include "tamga.secretEnv" (dict "root" $ "name" "TAMGA_VAULT_KEY" "key" "TAMGA_VAULT_KEY" "optional" true) | nindent 12 }}
             {{- include "tamga.secretEnv" (dict "root" $ "name" "TAMGA_FINDING_HASH_KEY" "key" "TAMGA_FINDING_HASH_KEY" "optional" true) | nindent 12 }}
+            {{- if $oidc.enabled }}
+            {{- include "tamga.oidcEnv" $ | nindent 12 }}
+            {{- end }}
             {{- range $name, $value := .Values.proxy.env }}
             {{- if ne (toString $value) "" }}
             - name: {{ $name }}
@@ -142,6 +147,11 @@ spec:
               mountPath: /etc/tamga
               readOnly: true
             {{- end }}
+            {{- if and $oidc.enabled $oidc.caSecret }}
+            - name: oidc-ca
+              mountPath: /etc/tamga-oidc-ca
+              readOnly: true
+            {{- end }}
             {{- with .Values.proxy.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -152,6 +162,14 @@ spec:
         - name: policy
           configMap:
             name: {{ include "tamga.componentName" (dict "root" $ "component" "policy") }}
+        {{- end }}
+        {{- if and $oidc.enabled $oidc.caSecret }}
+        - name: oidc-ca
+          secret:
+            secretName: {{ $oidc.caSecret }}
+            items:
+              - key: {{ $oidc.caSecretKey }}
+                path: ca.crt
         {{- end }}
         {{- with .Values.proxy.extraVolumes }}
         {{- toYaml . | nindent 8 }}

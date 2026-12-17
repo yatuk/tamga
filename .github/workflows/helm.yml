@@ -7,11 +7,15 @@ name: Helm chart
 #           chart's copy of deploy/migrations
 #   kind    builds the proxy, analyzer and console images, installs the chart
 #           on a kind cluster, waits for the rollouts, upgrades it, sends one
-#           clean and one blocked request through the proxy
+#           clean and one blocked request through the proxy; then deploys a
+#           Keycloak (quay.io/keycloak/keycloak) into the cluster, turns
+#           company sign-in on with ci/sso-values.yaml and signs in through
+#           the browser flow
 #
 # Both run scripts/helm-check.sh, which does the same on a workstation.
-# Nothing here reaches a model provider (TAMGA_MOCK_UPSTREAM). kind, kubectl
-# and helm are the ones installed on ubuntu-latest.
+# Nothing here reaches a model provider (TAMGA_MOCK_UPSTREAM); the sign-in
+# step pulls the Keycloak image from quay.io. kind, kubectl, helm and openssl
+# are the ones installed on ubuntu-latest.
 #
 # Every action is pinned to a commit, the same one release.yml uses.
 
@@ -57,6 +61,9 @@ jobs:
         run: bash scripts/helm-check.sh images
       - name: Install, wait for the rollouts, send requests
         run: bash scripts/helm-check.sh install
+      - name: Company sign-in against Keycloak
+        timeout-minutes: 25
+        run: bash scripts/helm-check.sh sso
       - name: Delete the cluster
         if: always()
         run: bash scripts/helm-check.sh cleanup
