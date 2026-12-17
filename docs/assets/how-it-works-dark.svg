@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img" aria-labelledby="t d">
+  <title id="t">How a request passes through Tamga</title>
+  <desc id="d">An application sends its request to Tamga instead of the provider. Tamga scans it and a YAML policy passes, redacts or blocks it. Passed and redacted requests go to the provider; blocked ones get a 403. Each decision is written to the request log in Postgres without the prompt text.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#8d8d8d"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#e5503b"/>
+    </marker>
+  </defs>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#f2f1ec">
+    <rect x="20" y="96" width="150" height="72" fill="#262626" stroke="#8d8d8d" stroke-width="1.5"/>
+    <text x="95" y="127" text-anchor="middle" font-size="16" font-weight="600">Your app</text>
+    <text x="95" y="150" text-anchor="middle" font-size="12" fill="#c6c6c6">new base URL only</text>
+
+    <rect x="220" y="40" width="400" height="184" fill="#161616" stroke="#e5503b" stroke-width="2"/>
+    <text x="240" y="68" font-size="16" font-weight="600">Tamga proxy</text>
+    <text x="600" y="68" text-anchor="end" font-size="12" fill="#c6c6c6">your server</text>
+
+    <rect x="240" y="96" width="170" height="104" fill="#262626" stroke="#8d8d8d" stroke-width="1.5"/>
+    <text x="325" y="122" text-anchor="middle" font-size="15" font-weight="600">Scan</text>
+    <text x="325" y="145" text-anchor="middle" font-size="12" fill="#c6c6c6">PII, secrets,</text>
+    <text x="325" y="162" text-anchor="middle" font-size="12" fill="#c6c6c6">prompt injection,</text>
+    <text x="325" y="179" text-anchor="middle" font-size="12" fill="#c6c6c6">hidden text</text>
+
+    <rect x="430" y="96" width="170" height="104" fill="#262626" stroke="#8d8d8d" stroke-width="1.5"/>
+    <text x="515" y="122" text-anchor="middle" font-size="15" font-weight="600">Policy</text>
+    <text x="515" y="145" text-anchor="middle" font-size="12" fill="#c6c6c6">YAML file decides:</text>
+    <text x="515" y="162" text-anchor="middle" font-size="12" fill="#c6c6c6">pass, redact, strip,</text>
+    <text x="515" y="179" text-anchor="middle" font-size="12" fill="#c6c6c6">warn or block</text>
+
+    <rect x="700" y="40" width="160" height="72" fill="#262626" stroke="#8d8d8d" stroke-width="1.5"/>
+    <text x="780" y="71" text-anchor="middle" font-size="16" font-weight="600">LLM provider</text>
+    <text x="780" y="94" text-anchor="middle" font-size="12" fill="#c6c6c6">clean or redacted text</text>
+
+    <rect x="700" y="152" width="160" height="72" fill="#262626" stroke="#e5503b" stroke-width="1.5"/>
+    <text x="780" y="183" text-anchor="middle" font-size="16" font-weight="600" fill="#e5503b">403 to the app</text>
+    <text x="780" y="206" text-anchor="middle" font-size="12" fill="#c6c6c6">findings, masked</text>
+
+    <rect x="240" y="244" width="360" height="44" fill="#262626" stroke="#8d8d8d" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="420" y="264" text-anchor="middle" font-size="13" font-weight="600">Request log in your Postgres (full stack)</text>
+    <text x="420" y="280" text-anchor="middle" font-size="11" fill="#c6c6c6">decision and masked findings, no prompt text</text>
+  </g>
+  <g fill="none" stroke-width="1.5">
+    <path d="M170 132H232" stroke="#8d8d8d" marker-end="url(#a)"/>
+    <path d="M410 148H422" stroke="#8d8d8d" marker-end="url(#a)"/>
+    <path d="M600 110H630V76H692" stroke="#8d8d8d" marker-end="url(#a)"/>
+    <path d="M600 188H692" stroke="#e5503b" marker-end="url(#r)"/>
+    <path d="M420 224V236" stroke="#8d8d8d" stroke-dasharray="4 3" marker-end="url(#a)"/>
+  </g>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#c6c6c6">
+    <text x="663" y="69" text-anchor="middle">pass, redact</text>
+    <text x="650" y="181" text-anchor="middle" fill="#e5503b">block</text>
+  </g>
+</svg>
