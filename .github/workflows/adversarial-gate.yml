@@ -10,6 +10,7 @@ on:
       - "deploy/edge/**"
       - "tests/stress/**"
       - ".github/workflows/adversarial-gate.yml"
+      - "!**/*.md"
   # Also on direct pushes: a change that reaches main without a pull request
   # (local merge, hotfix) must not skip the gate.
   push:
@@ -21,6 +22,7 @@ on:
       - "deploy/edge/**"
       - "tests/stress/**"
       - ".github/workflows/adversarial-gate.yml"
+      - "!**/*.md"
   # Load tests are not part of the gate: a shared runner hosts the whole stack
   # and k6 on the same few cores, so latency there measures the runner, not
   # the change. They run locally (tests/stress/run_stress_suite.sh) or here on

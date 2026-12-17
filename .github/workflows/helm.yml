@@ -27,6 +27,7 @@ on:
       - "deploy/migrations/**"
       - "scripts/helm-check.sh"
       - ".github/workflows/helm.yml"
+      - "!**/*.md"
   workflow_dispatch:
 
 permissions:

@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "extension/**"
+      - "!**/*.md"
       # extension/LICENSE is checked against this file.
       - "LICENSE"
       - ".github/workflows/extension-tests.yml"
@@ -16,6 +17,7 @@ on:
       - "extension/**"
       - "LICENSE"
       - ".github/workflows/extension-tests.yml"
+      - "!**/*.md"
   workflow_dispatch:
 
 permissions:
