@@ -2,20 +2,23 @@ name: Integration Smoke Test (Docker)
 
 on:
   push:
-    branches: [main]
+    branches: [main, development]
     paths:
       - "proxy/**"
       - "deploy/**"
       - "scripts/smoke-test.sh"
       - ".github/workflows/integration-smoke.yml"
   pull_request:
-    branches: [main]
+    branches: [main, development]
     paths:
       - "proxy/**"
       - "deploy/**"
       - "scripts/smoke-test.sh"
       - ".github/workflows/integration-smoke.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   docker-smoke:
@@ -49,10 +52,10 @@ jobs:
           - 6379:6379
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build proxy image
         run: docker build -t tamga-proxy ./proxy
