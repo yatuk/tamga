@@ -12,8 +12,9 @@ any other client. This page is what to set and what to expect.
 > After the fix, the same Claude Code ran a session through Tamga against the
 > real Anthropic API with the shipped policy: it read a file, edited it, ran
 > a command and answered, with e-mail addresses in its context redacted; a
-> prompt carrying an AWS key pair was refused. Other agents (Codex, Cursor,
-> Cline and the rest) have not been run through Tamga.
+> prompt carrying an AWS key pair was refused. Six more agents and
+> the models behind them were tried the same day: see
+> [Agents and models tried through Tamga](#agents-and-models-tried-through-tamga).
 
 ## What an agent needs from a gateway, and what Tamga does
 
@@ -555,6 +556,68 @@ request itself is always scanned again.
 
 So the first request carrying a large file is slow by the time it takes to
 read that file, and the turns after it are not.
+
+## Agents and models tried through Tamga
+
+Run on 2026-12-17 against a Tamga build of the `n-agents` branch with the
+shipped policy, one Tamga instance per upstream on loopback. Every run used
+the same two prompts in a scratch directory: fix `def add(a,b): return a - b`
+and run `python -c "import calc; print(calc.add(2,3))"`, then add a comment
+that names the test card `4111 1111 1111 1111`. Each agent was pointed at
+Tamga with an environment variable, a flag or a copy of its configuration.
+The shipped policy lists `openai`, `anthropic`, `azure` and `gemini` under
+`providers.allowed`; the `/local` route needs `local` added there, or every
+request is refused with `provider_not_allowed`. A relaxed policy in the
+table means the `injection` rule was narrowed with `applies_to` (see
+[An agent's own text](#an-agents-own-text)); the PII and secret rules were
+not touched.
+
+| Agent and version | Model | Route | Task | Card prompt |
+|---|---|---|---|---|
+| Grok CLI 1.0.92 | grok-4.7 (signed-in account) | `/local` with `GROK_CLI_CHAT_PROXY_BASE_URL`, and `GROK_REQUEST_COMPRESSION=false` | Shipped policy: refused on the first model request (403, `context_manipulation` in a tool definition). Injection rule not applied to tool definitions: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
+| Kimi Code CLI 2.3.1 | deepseek-v4-pro (DeepSeek API) | `/local`, provider `base_url` in a copy of its configuration | Shipped policy: refused on the first request (system prompt and tool definitions). With the `injection` rule off for the `system`, `tool` and `tool_definition` roles: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
+| agy 1.6.0 | a Gemini model | `/gemini` with `AGY_LLM_GATEWAY_URL` | Shipped policy: refused on the first model request (system instruction and tool definitions). Relaxed policy: forwarded, then Google answered 401 because no Gemini credential was available; task not run | Refused (403, `credit_card`) |
+| Cursor Agent 2026.11.22 | account default | `/local` with `--endpoint` | Not usable: 40+ Connect/protobuf requests passed through unread (no findings possible), then the agent stopped with `Protocol error`; the same agent without `--endpoint` answered | Not tested, Tamga cannot read the protocol |
+| Codex 0.163.0 | gpt-5.6-sol (ChatGPT login) | `chatgpt_base_url` over HTTPS with a local CA in `CODEX_CA_CERTIFICATE` | Not usable: Codex refuses a plain-HTTP base URL for this login, and asks for `/backend-api/codex/responses` at the root of the host, a path Tamga has no route for (404) | Not tested |
+| opencode 1.19.6 | abliterated-model-large-v2 (OpenAI-compatible API) | `/local`, `@ai-sdk/openai-compatible` with `baseURL` | Shipped policy: fixed the file, ran the command, printed 5; 5 requests, none blocked | Refused (403, `credit_card`) |
+| opencode 1.19.6 | abliterated-model-large-flash | `/local` | Shipped policy: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
+| opencode 1.19.6 | deepseek/deepseek-chat through OpenRouter | `/local/api/v1` | Shipped policy: first attempt answered with the fix as text and did not edit the file; the second fixed the file and ran the command (the same model without Tamga also finished). No false block | Refused (403, `credit_card`) |
+| openai Python client | abliterated-model-large-v2 and -large-flash | `/local/v1` | Both answered with the fix and the right output | Both refused (403, `credit_card`) |
+
+What the runs showed beyond the table:
+
+- **Blocks that were not attacks.** Every one was in text the agent adds
+  itself, and every one was found under the shipped `injection` rule:
+  - Grok CLI: `context_manipulation` in the description of its feedback
+    tool (`tool_definition`, `tools[19].parameters.properties.details.description`).
+  - Kimi Code CLI: `delimiter_injection` and `instruction_override` in the
+    system prompt (`system`, `messages[0].content`); `delimiter_injection` and
+    `quoted_injection` in two tool descriptions
+    (`tools[5].function.description`, `tools[7].function.description`,
+    `tools[15].function.description`); `indirect_injection` and
+    `system_prompt_spoof` on `tools[0].function.name`; and
+    `system_prompt_spoof` with `indirect_injection` in a tool result
+    (`tool`, `messages[5].content`), the text of a file read that the agent
+    wraps in a `<system>...</system>` note about the read.
+  - agy: `delimiter_injection` in the system instruction
+    (`systemInstruction.parts[0].text`), `quoted_injection` in a function
+    description (`tools[0].functionDeclarations[1].description`) and
+    `tool_fetch` at severity critical on
+    `tools[0].functionDeclarations[0].name`.
+  - opencode and the Python client: none.
+- **A compressed request is refused.** Grok CLI compresses large request
+  bodies with zstd (`Content-Encoding: zstd`) on its default route and
+  also through Tamga. Tamga reads the body as JSON, finds bytes that are not
+  UTF-8 and answers 400 `ambiguous JSON`. `GROK_REQUEST_COMPRESSION=false`
+  avoids it.
+- **Cursor Agent** is not scanned at all on its own route: the protobuf
+  requests pass with no findings.
+- **The card prompt** was refused for the number alone, in every agent that
+  could send it, and before any upstream saw it.
+
+Not tried: Claude Code (covered above), Cline, Aider, Continue, Gemini CLI and
+Copilot (outside this run's list); a Gemini model through agy to the end (no Gemini credential);
+Cursor and Codex past the point where they fail to connect.
 
 ## What does not work yet
 
