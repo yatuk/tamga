@@ -281,9 +281,11 @@ scannerService:
   affinity: {}
   topologySpreadConstraints: []
 
-# The inline prompt-injection classifier. No model is shipped: without one the
-# service runs and reports itself unavailable (docs/operations.md, "Inline
-# classifier"). Give each model as a PersistentVolumeClaim you filled.
+# The inline prompt-injection classifier. Its image carries the injection
+# model, so nothing is downloaded and no claim is needed (docs/operations.md,
+# "Inline classifier"). Enabled, the proxy is given its address and waits for
+# it at start; the policy's scan.classifier.enabled still has to be true for
+# the proxy to ask it.
 classifier:
   enabled: false
   replicaCount: 1
@@ -294,7 +296,9 @@ classifier:
     digest: ""
     pullPolicy: IfNotPresent
   # Each model directory is mounted read-only. existingClaim empty: an empty
-  # directory, which that model reports as unavailable.
+  # directory. For injection that means the model in the image; topics and
+  # shadow report themselves unavailable. A claim for injection replaces the
+  # model in the image.
   models:
     injection:
       existingClaim: ""

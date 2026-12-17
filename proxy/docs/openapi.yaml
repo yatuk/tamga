@@ -3467,6 +3467,16 @@ components:
             trace_ui_url: { type: string }
             retention_enabled: { type: boolean }
             retention_last_run: { type: string, format: date-time }
+            classifier:
+              type: object
+              description: |
+                The inline classifier. `enabled` is whether the policy's
+                `scan.classifier.enabled` is true. `configured` is whether
+                TAMGA_CLASSIFIER_ADDR is set. A request is read only where both
+                are true.
+              properties:
+                enabled: { type: boolean }
+                configured: { type: boolean }
 
     # ── Stats ─────────────────────────────────────────────────────────
 

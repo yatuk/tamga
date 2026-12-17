@@ -5222,6 +5222,16 @@ export interface components {
             retention_enabled?: boolean;
             /** Format: date-time */
             retention_last_run?: string;
+            /**
+             * @description The inline classifier. `enabled` is whether the policy's
+             *     `scan.classifier.enabled` is true. `configured` is whether
+             *     TAMGA_CLASSIFIER_ADDR is set. A request is read only where both
+             *     are true.
+             */
+            classifier?: {
+                enabled?: boolean;
+                configured?: boolean;
+            };
         };
         DashboardStatsV2: {
             total_requests?: number;

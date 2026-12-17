@@ -340,8 +340,10 @@ services:
   # stack:
   #   docker compose --profile full --profile classifier up -d
   # or set COMPOSE_PROFILES=full,classifier in .env
-  # after downloading a model (docs/operations.md). No model is shipped; with
-  # an empty directory the service runs and reports itself unavailable.
+  # (docs/operations.md, "Inline classifier"). The image carries the injection
+  # model (classifier/Dockerfile), about 270 MB. A model in the first
+  # directory below wins over it; left empty or missing, the built-in one is
+  # used.
   # The second, optional directory holds the model for banned topics
   # (docs/operations.md, "Banned topics"). Left empty, topic calls answer
   # UNAVAILABLE and injection scoring is unaffected.

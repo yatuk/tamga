@@ -457,8 +457,11 @@ func main() {
 	// guards of their own: a service without a topic model fails every
 	// topic call, and that must not open the injection breaker.
 	var topicGuard, scanTopicGuard *classifier.TopicGuard
+	// An address that cannot be used must not quietly leave the classifier
+	// out: the proxy does not start.
+	logClassifierMode(getPolicy(), cfg.ClassifierAddr != "")
 	if classifierClient, err := classifier.NewClient(cfg.ClassifierAddr, serviceDial(cfg.ClassifierToken)...); err != nil {
-		log.Warn().Err(err).Str("addr", cfg.ClassifierAddr).Msg("classifier client unavailable")
+		log.Fatal().Err(err).Str("addr", cfg.ClassifierAddr).Msg("TAMGA_CLASSIFIER_ADDR cannot be used")
 	} else if classifierClient != nil {
 		classifierGuard = classifier.NewGuard(classifierClient)
 		scanClassifierGuard = classifier.NewGuard(classifierClient)
@@ -877,6 +880,7 @@ func main() {
 		Version:                version,
 		Upstream:               upstreamReg,
 		TraceUIURL:             strings.TrimSpace(os.Getenv("TAMGA_TRACE_UI_URL")),
+		ClassifierConfigured:   cfg.ClassifierAddr != "",
 		Retention:              retentionMgr,
 		SavedHunts:             savedHuntStore,
 		PricingStore:           pricingStore,
@@ -1050,6 +1054,34 @@ func urlHost(raw string) string {
 		return "unparseable"
 	}
 	return u.Host
+}
+
+// logClassifierMode says at startup which of the classifier's states holds:
+// the policy's scan.classifier.enabled together with whether
+// TAMGA_CLASSIFIER_ADDR is set.
+func logClassifierMode(pol *policy.Policy, configured bool) {
+	_, enabled := pol.ClassifierSettings()
+	ev := log.Info()
+	if enabled && !configured {
+		ev = log.Warn()
+	}
+	ev.Bool("enabled", enabled).
+		Bool("configured", configured).
+		Msg(classifierModeMessage(enabled, configured))
+}
+
+// classifierModeMessage is the sentence of the startup log line.
+func classifierModeMessage(enabled, configured bool) string {
+	switch {
+	case enabled && configured:
+		return "classifier on: scan.classifier.enabled is true"
+	case enabled:
+		return "classifier enabled in the policy and TAMGA_CLASSIFIER_ADDR is not set: every request it would read is a failed scan (scan.on_error)"
+	case configured:
+		return "classifier off: TAMGA_CLASSIFIER_ADDR is set and the policy does not enable it (scan.classifier.enabled)"
+	default:
+		return "classifier off: scan.classifier.enabled is not true and TAMGA_CLASSIFIER_ADDR is not set"
+	}
 }
 
 func retentionSchedulerEnabled() bool {

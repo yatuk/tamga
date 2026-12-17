@@ -82,6 +82,9 @@ type Config struct {
 	Version      string
 	// TraceUIURL is an optional base URL for Jaeger/Honeycomb (Settings → trace links).
 	TraceUIURL string
+	// ClassifierConfigured is whether TAMGA_CLASSIFIER_ADDR is set. The
+	// health detail reports it next to the policy's scan.classifier.enabled.
+	ClassifierConfigured bool
 	// Retention runs partition maintenance + row purges (nil when disabled).
 	Retention *store.PartitionManager
 	// Bus exposes the event bus for dropped-event metrics (nil-safe).
@@ -952,11 +955,14 @@ func (cfg Config) handleHealthDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	pol := ""
+	var current *policy.Policy
 	if cfg.PolicyStore != nil {
 		if p := cfg.PolicyStore.GetPolicy(); p != nil {
 			pol = p.Name
+			current = p
 		}
 	}
+	_, classifierEnabled := current.ClassifierSettings()
 	payload := map[string]interface{}{
 		"proxy":          "up",
 		"uptime_seconds": int64(time.Since(cfg.Started).Seconds()),
@@ -971,7 +977,14 @@ func (cfg Config) handleHealthDetail(w http.ResponseWriter, r *http.Request) {
 		"mtls_enabled":    cfg.MTLSEnabled,
 		"ip_allowlist":    cfg.IPAllowlist,
 		"redis_enabled":   cfg.RedisEnabled,
-		"timestamp":       time.Now().UTC(),
+		// enabled: the policy's scan.classifier.enabled; configured:
+		// TAMGA_CLASSIFIER_ADDR is set. Both are needed for the classifier
+		// to read a request.
+		"classifier": map[string]interface{}{
+			"enabled":    classifierEnabled,
+			"configured": cfg.ClassifierConfigured,
+		},
+		"timestamp": time.Now().UTC(),
 	}
 	if strings.TrimSpace(cfg.TraceUIURL) != "" {
 		payload["trace_ui_url"] = strings.TrimSpace(cfg.TraceUIURL)

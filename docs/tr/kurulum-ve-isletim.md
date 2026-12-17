@@ -70,8 +70,9 @@ Compose dosyasındaki her servis bir profile bağlıdır. `full` profili şu
 servisleri başlatır: `edge` (TLS), `proxy`, `dashboard` (console),
 `analyzer` (PDF raporları ve isteğe bağlı derin analiz), `scanner-service` (isteğe bağlı;
 varsayılan olarak boşta bekler), `postgres`, `redis`, `nats` ve `jaeger`.
-İsteğe bağlı `classifier` servisi ayrı bir profille başlar ve bir model
-dosyası ister ([Inline classifier](../operations.md#inline-classifier)).
+İsteğe bağlı `classifier` servisi ayrı bir profille başlar. Modeli imajında
+taşır, ayrıca model indirmek gerekmez; policy'de `scan.classifier.enabled:
+true` yazılmadıkça kapalıdır ([Inline classifier](../operations.md#inline-classifier)).
 `minimal` profili yalnızca proxy'yi başlatır (aşağıda).
 
 ## Yalnızca proxy ile deneme
