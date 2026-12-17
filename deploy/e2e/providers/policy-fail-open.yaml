@@ -1,0 +1,28 @@
+# The policy of the providers end-to-end test with output_rules.fail_open on:
+# an answer Tamga cannot read (a Bedrock event stream) is forwarded unread.
+# Otherwise the same as policy.yaml, for the same rules: a Turkish national id is
+# blocked and an e-mail address is masked, in a request and in an answer,
+# whether the answer is sent whole or streamed.
+version: "1.0"
+name: providers-e2e-fail-open
+rules:
+  pii_detection:
+    action: REDACT
+    sensitivity: low
+    types: [email]
+  pii:
+    action: BLOCK
+    sensitivity: low
+    types: [tc_kimlik]
+output_rules:
+  enabled: true
+  redact_on: [email]
+  block_on: [tc_kimlik]
+  fail_open: true
+  streaming:
+    enabled: true
+    max_buffer_bytes: 8192
+scan:
+  on_error: block
+providers:
+  allowed: [azure, bedrock, mistral, local]

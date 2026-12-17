@@ -32,6 +32,27 @@
   Vite 8.4, MSW and `@testing-library/jest-dom` 8. Analyzer: pypdf 7.2.0,
   FastAPI 0.166, Uvicorn 0.56, Pydantic 2.14.4, gRPC 1.86 (the classifier
   too), httpx 0.29, reportlab 5.1.3 or later.
+- Bedrock requests for a model id with a colon (`...-v1:0`) are signed the
+  way AWS checks them (the path encoded twice). Before, AWS refused them with
+  403 (`proxy/internal/proxy/sigv4.go`, checked against botocore).
+- Bedrock Converse answers are read by `output_rules` and masked like any
+  other answer; before, an address in one reached the caller.
+- After the retries, a provider's 429 and 500 reach the caller as sent, with
+  their headers and body; before, both became the proxy's own 502.
+- `TAMGA_BREAKER_FAILURE_THRESHOLD` and `TAMGA_BREAKER_COOLDOWN_MS` take effect;
+  the binary used to build no breaker from them.
+
+### Changed
+- **Bedrock streamed answers (AWS event streams) cannot be read. With
+  `output_rules.streaming` on they are now refused with 503
+  `tamga_scan_unavailable` unless `output_rules.fail_open` is set; before,
+  they were forwarded unread.**
+
+### Tests
+- `deploy/e2e/providers` (CI job `providers-e2e`): the `/azure`, `/bedrock`,
+  `/mistral` and `/local` routes driven by the `openai`, `boto3` and
+  `mistralai` client libraries against a fake upstream that checks paths,
+  keys and SigV4 signatures. Not against a real account.
 
 ### Added
 - The Helm chart `deploy/helm/tamga` installs the whole stack: proxy,

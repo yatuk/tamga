@@ -151,3 +151,19 @@ jobs:
         # to proxy/ (this workflow's default working directory).
         working-directory: ${{ github.workspace }}
         run: bash deploy/e2e/litellm/run.sh
+
+  providers-e2e:
+    name: Azure, Bedrock, Mistral and local routes (end to end)
+    # The providers' own client libraries (openai, boto3, mistralai, pinned in
+    # deploy/e2e/providers/requirements.txt) call the proxy built from this
+    # commit, in front of a fake provider that checks what the real one would.
+    # The compose network is internal: nothing in it can reach a provider.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: The four routes with the providers' client libraries
+        # The script and its compose file are relative to the repo root, not
+        # to proxy/ (this workflow's default working directory).
+        working-directory: ${{ github.workspace }}
+        run: bash deploy/e2e/providers/run.sh

@@ -194,6 +194,15 @@ type HandlerConfig struct {
 
 // RegisterRoutes registers proxy routes on mux (health + provider prefixes).
 func RegisterRoutes(mux *http.ServeMux, cfg HandlerConfig) {
+	// The binary registers the routes without going through NewHandler, so the
+	// circuit breaker is made here: TAMGA_BREAKER_FAILURE_THRESHOLD and
+	// TAMGA_BREAKER_COOLDOWN_MS read nothing otherwise.
+	if cfg.Breaker == nil {
+		cfg.Breaker = newProviderCircuitBreaker(
+			breakerFailureThreshold(cfg.Config),
+			breakerCooldown(cfg.Config),
+		)
+	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "tamga-proxy"})
@@ -1250,6 +1259,25 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			guardStream := containsCI(ct, "text/event-stream") && resp.StatusCode < 300 &&
 				(streamScan || vaultActive || canaryToken != "" || taint != nil)
 			outputOn := pol != nil && pol.OutputRules != nil && pol.OutputRules.Enabled
+			// Bedrock's streamed answers are AWS event streams: binary
+			// frames with the text inside base64 or JSON, which the stream
+			// guard cannot read. With output_rules.streaming on, the answer
+			// is not forwarded unread unless output_rules.fail_open is set,
+			// as for a buffered answer whose scan did not finish.
+			if streamScan && resp.StatusCode < 300 && isAWSEventStream(ct) && !pol.OutputRules.FailOpen {
+				_ = resp.Body.Close()
+				recordOutput(ctx, nil, policy.ActionBlock, false)
+				scanner.RecordDegraded("output_unscanned")
+				resp.StatusCode = http.StatusServiceUnavailable
+				blockBody := outputUnscannedBody(requestID)
+				resp.Body = io.NopCloser(bytes.NewReader(blockBody))
+				resp.ContentLength = int64(len(blockBody))
+				resp.Header.Set("Content-Type", "application/json")
+				resp.Header.Set("Content-Length", strconv.Itoa(len(blockBody)))
+				resp.Header.Set("X-Tamga-Output-Action", string(policy.ActionBlock))
+				resp.Header.Set("Retry-After", "1")
+				return nil
+			}
 			// An answer that arrives encoded anyway (the provider was not
 			// asked to) cannot be read. When something is set to read it,
 			// it is not forwarded unread.
@@ -1850,6 +1878,12 @@ func (t *resilientTransport) RoundTrip(req *http.Request) (*http.Response, error
 			if isRetryableStatus(resp.StatusCode) {
 				lastErr = errors.New("retryable upstream status: " + strconv.Itoa(resp.StatusCode))
 				t.breaker.failure(p)
+				if attempt >= retries && passesThroughStatus(resp.StatusCode) {
+					// The last answer is the caller's to see: it says what
+					// the provider said (a rate limit, with its Retry-After,
+					// or its own error) and the client library acts on it.
+					return resp, nil
+				}
 				_ = resp.Body.Close()
 				if attempt < retries {
 					upstream.SleepRetryJitter(req.Context(), attempt)
@@ -1874,6 +1908,15 @@ func (t *resilientTransport) RoundTrip(req *http.Request) (*http.Response, error
 func isRetryableStatus(code int) bool {
 	return code == http.StatusTooManyRequests || code == http.StatusInternalServerError ||
 		code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout
+}
+
+// passesThroughStatus reports whether the provider's own answer is handed to
+// the caller once the retries are used up: a rate limit and the provider's
+// internal error. The other retryable statuses (502, 503, 504) mean the
+// provider could not be reached, and the caller is told so with the proxy's
+// own 502.
+func passesThroughStatus(code int) bool {
+	return code == http.StatusTooManyRequests || code == http.StatusInternalServerError
 }
 
 func cloneURL(u *url.URL) *url.URL {
