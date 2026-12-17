@@ -1,0 +1,37 @@
+# Company sign-in (OpenID Connect) with a provider inside the cluster, behind
+# HTTPS with a private CA. scripts/helm-check.sh sso installs this over the
+# trial release (helm upgrade --reuse-values -f ci/sso-values.yaml) after it
+# has deployed a Keycloak into the namespace "sso" and made the two Secrets
+# below: tamga-oidc holds the client secret under TAMGA_OIDC_CLIENT_SECRET,
+# tamga-oidc-ca holds the CA that signed Keycloak's certificate under ca.crt.
+#
+# The .test names are not resolved by anything: the check plays the browser
+# and the Ingress, and reaches the proxy through kubectl port-forward.
+oidc:
+  enabled: true
+  issuer: https://keycloak.sso.svc.cluster.local:8443/realms/staff
+  clientId: tamga
+  existingSecret: tamga-oidc
+  roleMap:
+    tamga-admins: admin
+  emailDomains: [sso.test]
+  caSecret: tamga-oidc-ca
+  # The network policy keeps the proxy off private addresses. Keycloak's pod
+  # is let through on its own port (8443 is the issuer's port, and the port
+  # of the pod).
+  egress:
+    to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: sso
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: keycloak-ci
+
+# The redirect URL and the console's address come from these hosts.
+ingress:
+  enabled: true
+  proxy:
+    host: tamga-api.sso.test
+  console:
+    host: tamga.sso.test

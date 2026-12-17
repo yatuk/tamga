@@ -20,7 +20,8 @@ helm upgrade --install tamga ./deploy/helm/tamga \
 With no other value this makes a trial: bundled PostgreSQL and Redis, generated
 credentials, a Job that applies the migrations, a default-deny NetworkPolicy,
 no Ingress. `scripts/helm-check.sh` (run by `.github/workflows/helm.yml`) lints and
-renders the chart and installs it on kind.
+renders the chart, installs it on kind and signs in through a Keycloak with
+company sign-in on.
 
 ## What the chart sets up
 
@@ -71,7 +72,7 @@ same keys: `resources`, `podSecurityContext`, `securityContext`, `podAnnotations
 |---|---|---|
 | `secrets.existingSecret` | empty | A Secret you made. Keys: `TAMGA_ADMIN_KEY`, `TAMGA_ANALYZER_TOKEN`; `TAMGA_SCANNER_SERVICE_TOKEN` with `scannerService.enabled`; `TAMGA_CLASSIFIER_TOKEN` with `classifier.enabled`; `POSTGRES_PASSWORD` and `REDIS_PASSWORD` for the bundled ones; optional `TAMGA_JWT_SECRET`, `TAMGA_VAULT_KEY`, `TAMGA_FINDING_HASH_KEY` |
 | `secrets.adminKey`, `analyzerToken`, `scannerServiceToken`, `classifierToken` | empty: generated | At least 16 characters. A placeholder such as `change-me` is refused. Refused too when `existingSecret` is set |
-| `secrets.jwtSecret`, `vaultKey`, `findingHashKey` | empty: not set | Passed to the proxy only when set |
+| `secrets.jwtSecret`, `vaultKey`, `findingHashKey` | empty: not set | Passed to the proxy only when set. With `oidc.enabled` and an empty `jwtSecret`, the chart generates `TAMGA_JWT_SECRET` and keeps it across upgrades |
 | `requireServiceTokens` | `true` | `TAMGA_REQUIRE_SERVICE_TOKENS` on every service |
 | `postgresql.auth.username`, `database` | `tamga`, `tamga` | |
 | `postgresql.auth.password`, `redis.auth.password` | empty: generated | At least 16 of `A-Z a-z 0-9 . _ ~ -`, because they go in a URL |
@@ -98,6 +99,33 @@ same keys: `resources`, `podSecurityContext`, `securityContext`, `podAnnotations
 | `proxy.extraVolumes`, `extraVolumeMounts` | `[]` | |
 | `policy.inline` | empty | A complete policy document; empty keeps the image's policy. Mounted read-only, so the console cannot save changes to it |
 | `tracing.endpoint`, `sampleRate` | empty, `"0.05"` | `TAMGA_OTEL_ENDPOINT` and `TAMGA_OTEL_SAMPLE_RATE`; no collector is installed |
+
+### Company sign-in
+
+Off until `oidc.enabled`. What the provider needs and how roles are decided:
+[docs/sso.md](../../../docs/sso.md). The render refuses `oidc.enabled` without
+`issuer`, `clientId` and `existingSecret`, an `issuer`, `redirectUrl` or
+`consoleUrl` that is not `https` (`http` only for `localhost`, `127.0.0.1`,
+`[::1]`), scopes without `openid`, `TAMGA_OIDC_` names in `proxy.env` or
+`proxy.extraSecretEnv`, and any of these values set while `enabled` is `false`.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `oidc.enabled` | `false` | Sets the `TAMGA_OIDC_*` variables of the proxy |
+| `oidc.issuer` | empty | `TAMGA_OIDC_ISSUER`, as the discovery document names it, trailing slash included |
+| `oidc.clientId` | empty | `TAMGA_OIDC_CLIENT_ID` |
+| `oidc.existingSecret`, `secretKey` | empty, `TAMGA_OIDC_CLIENT_SECRET` | A Secret you made; the key holds the client secret (`TAMGA_OIDC_CLIENT_SECRET`, read from the Secret, never in the pod spec). The proxy reads it at start: restart it after a change |
+| `oidc.redirectUrl` | empty: `<scheme>://<ingress.proxy.host>/api/v1/auth/oidc/callback` | `TAMGA_OIDC_REDIRECT_URL`; the scheme is `https` unless `ingress.tls.enabled` is `false`. Register it with the provider letter for letter |
+| `oidc.consoleUrl` | empty: `<scheme>://<ingress.console.host>`, else the one entry of `proxy.corsOrigins` | `TAMGA_OIDC_CONSOLE_URL`, an origin without a path |
+| `oidc.roleMap` | `{}` | `{group: role}`, a role being `admin`, `analyst` or `viewer` (`TAMGA_OIDC_ROLE_MAP`). Empty: only accounts an admin gave a role can sign in. A group name with a comma is refused |
+| `oidc.groupsClaim` | empty: `groups` | `TAMGA_OIDC_GROUPS_CLAIM` |
+| `oidc.scopes` | `[]`: `openid profile email` | `TAMGA_OIDC_SCOPES`; must contain `openid` |
+| `oidc.emailDomains` | `[]` | `TAMGA_OIDC_EMAIL_DOMAINS`: other, missing or unverified addresses are refused |
+| `oidc.caSecret`, `caSecretKey` | empty, `ca.crt` | A Secret with a PEM file, a private CA. Mounted read-only into the proxy at `/etc/tamga-oidc-ca/ca.crt` and named in `TAMGA_OIDC_CA_FILE` |
+| `oidc.egress.to`, `ports` | `[]`, `[]` | NetworkPolicy peers (`namespaceSelector` with `podSelector`, or `ipBlock`) the proxy may reach, for a provider in the cluster or at a private address. `ports` empty: the issuer's port, 443 without one. For a provider in the cluster, the port of its pod. Default deny stays in force |
+
+`TAMGA_JWT_SECRET` has to be 32 characters or more: leave `secrets.jwtSecret`
+empty to have one generated, or put it in `secrets.existingSecret`.
 
 ### Console, analyzer, scanner service, classifier
 
@@ -141,7 +169,7 @@ same keys: `resources`, `podSecurityContext`, `securityContext`, `podAnnotations
 | `networkPolicy.dns.namespaceSelector` | `kube-system` | Where DNS answers, port 53 |
 | `networkPolicy.proxyFrom`, `consoleFrom` | any namespace | NetworkPolicy peers that may reach the proxy and the console |
 | `networkPolicy.providerEgress.enabled`, `cidr`, `except`, `ports` | `true`, `0.0.0.0/0`, the private ranges, `[443]` | Where the proxy (and the analyzer, when `llmJudge` is on) may call out |
-| `networkPolicy.extraEgress.proxy`, `analyzer`, `migrations` | `[]` | Egress rules appended; needed for an external database, Redis, NATS or collector |
+| `networkPolicy.extraEgress.proxy`, `analyzer`, `migrations` | `[]` | Egress rules appended; needed for an external database, Redis, NATS or collector. For a sign-in provider use `oidc.egress` |
 | `topologySpread.enabled`, `maxSkew`, `topologyKey`, `whenUnsatisfiable` | `true`, `1`, `kubernetes.io/hostname`, `ScheduleAnyway` | Replaced by a component's own `topologySpreadConstraints` |
 | `serviceMonitor.enabled`, `namespace`, `interval`, `scrapeTimeout`, `labels`, `authorization.secretName`, `authorization.key` | `false`, release namespace, `30s`, `10s`, `{}`, empty, `token` | Needs the Prometheus Operator CRDs and a Secret with a bearer token; see docs/kubernetes.md, "Metrics" |
 
@@ -163,6 +191,7 @@ same keys: `resources`, `podSecurityContext`, `securityContext`, `podAnnotations
 |---|---|
 | `ci/trial-values.yaml` | A trial: bundled databases without persistence, canned upstream, no Ingress. Installed on kind by CI |
 | `ci/external-db-values.yaml` | PostgreSQL and Redis outside the cluster from a Secret, Ingress with TLS, autoscaling, ServiceMonitor, egress rules for the databases |
+| `ci/sso-values.yaml` | Company sign-in against a Keycloak in the cluster behind a private CA, with the egress rule for it. Installed on kind by `scripts/helm-check.sh sso`, which makes the Secrets it names |
 | `ci/airgapped-values.yaml` | One private registry, every image pinned by digest, scanner service, classifier with model claims and NATS on, no provider egress |
 
 ## Open points
