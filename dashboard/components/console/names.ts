@@ -7,6 +7,7 @@ const KIND_NAMES: Record<string, string> = {
   iban: "IBAN",
   email: "Email address",
   phone_tr: "Phone number",
+  phone_jp: "Phone number",
   mersis_no: "MERSİS number",
   imei: "IMEI",
   passport_tr: "Passport number",
@@ -77,7 +78,7 @@ const PROVIDER_NAMES: Record<string, string> = {
 
 /** Which scanner family a category belongs to. */
 const KIND_TYPES: Record<string, string> = {
-  tc_kimlik: "pii", credit_card: "pii", iban: "pii", email: "pii", phone_tr: "pii", phone: "pii", vkn: "pii", ip_address: "pii",
+  tc_kimlik: "pii", credit_card: "pii", iban: "pii", email: "pii", phone_tr: "pii", phone_jp: "pii", phone: "pii", vkn: "pii", ip_address: "pii",
   mersis_no: "pii", imei: "pii", passport_tr: "pii", license_plate_tr: "pii",
   aws_access_key: "secret", private_key: "secret", connection_string: "secret", connection_string_password: "secret",
   github_token: "secret", slack_token: "secret", google_api_key: "secret", jwt: "secret", password: "secret", basic_auth: "secret",

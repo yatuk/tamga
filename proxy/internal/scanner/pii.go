@@ -157,6 +157,23 @@ func compilePIIPatterns() {
 			confidence: 0.88,
 		},
 		{
+			Name: "phone_jp",
+			Regex: regexp.MustCompile(
+				// A Japanese number only with its trunk prefix or country
+				// code, as phone_tr takes 0 / +90: mobile 090-1234-5678,
+				// landline 03-1234-5678 or 011-123-4567 (ten digits), and
+				// +81-90-1234-5678. No leading \b on the +81 form: '+' is
+				// non-word. validJPPhone holds the digit counts.
+				`(?:\+81[\s-]?\(?[1-9]\d{0,3}\)?(?:[\s-]?\d{2,4}){2}|\b0(?:[6-9]0[\s-]?\d{4}[\s-]?\d{4}|[1-9]\d{0,3}[\s-]?\d{2,4}[\s-]?\d{4}))\b`,
+			),
+			Severity: "high",
+			validate: func(m string) bool {
+				return validJPPhone(m)
+			},
+			forwardOnly: true,
+			confidence:  0.88,
+		},
+		{
 			Name: "phone",
 			Regex: regexp.MustCompile(
 				// International numbers are only taken with their "+" prefix;
@@ -166,8 +183,9 @@ func compilePIIPatterns() {
 			Severity: "high",
 			validate: func(m string) bool {
 				d := digitsOnly(m)
-				// E.164: at most 15 digits. Turkish numbers are phone_tr's.
-				return len(d) >= 10 && len(d) <= 15 && !strings.HasPrefix(d, "90")
+				// E.164: at most 15 digits. Turkish numbers are phone_tr's
+				// and Japanese numbers are phone_jp's.
+				return len(d) >= 10 && len(d) <= 15 && !strings.HasPrefix(d, "90") && !strings.HasPrefix(d, "81")
 			},
 			forwardOnly: true,
 			confidence:  0.85,
@@ -489,6 +507,13 @@ func calculatePIIConfidence(category, content string, pos int, matched string) C
 		if hasContextNearby(content, pos, []string{"telefon", "phone", "gsm", "cep"}) {
 			factor.Context = WContext
 		}
+	case "phone_jp":
+		if validJPPhone(matched) {
+			factor.Algorithm = 20
+		}
+		if hasContextNearby(content, pos, []string{"phone", "telephone", "電話", "携帯"}) {
+			factor.Context = WContext
+		}
 	default:
 		// ssn/ip and other categories keep baseline format confidence for now.
 	}
@@ -770,6 +795,45 @@ func allDigits(s string) bool {
 		}
 	}
 	return len(s) > 0
+}
+
+// validJPPhone accepts a Japanese number with its trunk prefix or country
+// code: a mobile (060/070/080/090 and eight digits), a landline (0, an area
+// code and a subscriber, ten digits in all), or +81 and the nine or ten
+// digits that follow it without the leading 0. A bare run with neither
+// prefix, an 020 number, and a mobile prefix cut to ten digits are not
+// taken.
+func validJPPhone(s string) bool {
+	n := digitsOnly(s)
+	if strings.HasPrefix(s, "+") {
+		if !strings.HasPrefix(n, "81") {
+			return false
+		}
+		rest := n[2:]
+		if len(rest) < 9 || len(rest) > 10 || rest[0] == '0' {
+			return false
+		}
+		// Ten digits after +81 are a mobile (or IP phone) prefix and
+		// eight digits; nine are a landline without its 0, so a mobile
+		// prefix at nine digits is a number missing a digit.
+		if len(rest) == 10 {
+			return rest[0] >= '5' && rest[0] <= '9' && rest[1] == '0'
+		}
+		return !(rest[0] >= '5' && rest[1] == '0')
+	}
+	switch len(n) {
+	case 11: // mobile
+		return n[0] == '0' && n[1] >= '6' && n[1] <= '9' && n[2] == '0'
+	case 10: // landline
+		if n[0] != '0' || n[1] == '0' {
+			return false
+		}
+		// 060/070/080/090 at ten digits is a mobile missing a digit,
+		// and 050 is an IP phone prefix, which is eleven digits.
+		return !(n[2] == '0' && n[1] >= '5' && n[1] <= '9')
+	default:
+		return false
+	}
 }
 
 func allSameDigit(d string) bool {

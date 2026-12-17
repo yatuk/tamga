@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- A Japanese phone number is a `phone_jp` finding: a mobile
+  (`090-1234-5678`), a landline (`03-1234-5678`, `011-123-4567`) or the
+  `+81` form, taken only with its trunk prefix or country code. A bare
+  digit run is not taken, and `+81` numbers are no longer the generic
+  `phone` category.
+
 ### Fixed
 - Browser extension: Enter pressed right after a paste, while the paste was
   still being checked, was held and then lost. It now sends the message once

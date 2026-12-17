@@ -63,11 +63,16 @@ package scanner
 // all digits ("chartkit@4.2.1") is not an e-mail; a 40-character string
 // without a label is aws_secret_key_raw only with a digit, an upper-case
 // and a lower-case letter. Nothing is found that 1.12.0 did not find.
-const ScannerVersion = "1.13.0"
+//
+// 1.14.0: a Japanese phone number with its trunk prefix or +81 is a
+// phone_jp finding (pii.go), and +81 numbers are no longer the generic
+// phone category. An answer a build of 1.13.0 stored as clean can hold a
+// domestic Japanese number it did not find.
+const ScannerVersion = "1.14.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
-	"pii":                "1.6.0", // no e-mail whose top-level domain is all digits
+	"pii":                "1.7.0", // phone_jp (pii.go); no e-mail whose top-level domain is all digits
 	"injection":          "1.5.0", // "act as" starts a word; a command a tool description names is quoted_injection
 	"secret":             "1.3.0", // aws_secret_key_raw needs a digit, an upper-case and a lower-case letter
 	"content_moderation": "1.0.0",
