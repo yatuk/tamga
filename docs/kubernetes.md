@@ -29,8 +29,10 @@ Which chart:
 
 Five images belong to the stack. The release workflow builds them from the
 Dockerfiles in the repository and pushes them when a version tag is pushed
-([verifying-a-release.md](verifying-a-release.md)); deploy/README.md notes that
-no image is published yet, so check what your registry holds, or build them:
+([verifying-a-release.md](verifying-a-release.md)). The five defaults below
+exist at the tag `v0.9.0` and pull without logging in; later changes on `main`
+are in no image, so build those yourself. Check the signatures before you use
+them:
 
 | Chart value | Default repository | Built from |
 |---|---|---|

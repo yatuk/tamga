@@ -7,6 +7,13 @@ the operator-facing summary.
 A host that cannot reach the internet is covered in
 [Air-gapped installation](air-gapped.md).
 
+Pages for the people who decide and protect the deployment:
+[Evaluation checklist](evaluation-checklist.md),
+[Closing the bypass](closing-the-bypass.md) (making applications go through
+Tamga), [Hardening](hardening.md) (protecting Tamga itself),
+[Support policy](support-policy.md) and
+[AGPL-3.0 for a company](agpl-for-companies.md).
+
 ## Docker Compose profiles
 
 Every service in `deploy/docker-compose.yml` belongs to a profile, and
@@ -326,7 +333,7 @@ Secret for the admin key and the database and Redis URLs, a ServiceAccount, a
 PodDisruptionBudget, an optional HorizontalPodAutoscaler, and a ConfigMap for
 the policy when `policy.inline` is set. It creates no NetworkPolicy and no
 Ingress, and it does not install PostgreSQL, Redis, the analyzer or the
-console. No image is published: build one from `proxy/Dockerfile`. The render
+console. The default image `ghcr.io/yatuk/tamga` exists at the tag `v0.9.0` (and not at `latest`), which is the chart's default. To run later changes, build from `proxy/Dockerfile`. The render
 fails without an admin key. `.github/workflows/helm.yml` lints and renders both
 charts and installs the `tamga` chart on a kind cluster
 (`scripts/helm-check.sh`). The values are described in

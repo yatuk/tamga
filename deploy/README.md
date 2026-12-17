@@ -11,9 +11,11 @@
 | `migrations/` | The PostgreSQL schema. |
 | `backup/` | Database backup and restore scripts. See [backup/README.md](backup/README.md). |
 
-No container image is published. For Helm and Terraform, build the proxy
-image from `proxy/Dockerfile`, push it to a registry your cluster can pull
-from, and pass its repository and tag.
+Release v0.9.0 has images at the tag `v0.9.0` (no `latest` tag):
+`ghcr.io/yatuk/tamga` and the four siblings named in
+[Kubernetes](../docs/kubernetes.md#images). For changes made after it, build
+the proxy image from `proxy/Dockerfile`, push it to a registry your cluster
+can pull from, and pass its repository and tag.
 
 In the full Compose stack only the TLS edge binds to all host interfaces:
 HTTPS on 8443 for the proxy and on 3000 for the console, plain HTTP only when
@@ -86,7 +88,7 @@ and cache state.
 
 | Value | Default | Meaning |
 |---|---|---|
-| `image.repository`, `image.tag` | `ghcr.io/yatuk/tamga`, the chart's `appVersion` | The image to run. Nothing is published at the default; set both. |
+| `image.repository`, `image.tag` | `ghcr.io/yatuk/tamga`, `v` and the chart's `appVersion` | The image to run. The default tag is `v` and the `appVersion`, the release image's tag (`v0.9.0`). |
 | `replicaCount` | `2` | Replicas, when autoscaling is off. |
 | `containerPort` | `8443` | The port the proxy listens on, passed as `TAMGA_PROXY_PORT`. |
 | `service.type`, `service.port` | `ClusterIP`, `8443` | The Service. |

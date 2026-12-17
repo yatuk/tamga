@@ -1,11 +1,12 @@
 # This chart deploys the proxy only. PostgreSQL, Redis, the analyzer, NATS and
 # the console are not part of it; point the proxy at them with the values below.
 
-# No public image is published yet. Build one from proxy/Dockerfile, push it to
-# a registry your cluster can pull from, and set repository and tag.
+# The default is the release image of the chart's appVersion (v0.9.0). For later
+# changes, build one from proxy/Dockerfile, push it to a registry your cluster
+# can pull from, and set repository and tag.
 image:
   repository: ghcr.io/yatuk/tamga
-  # Empty uses the chart's appVersion.
+  # Empty: "v" and the chart's appVersion, the tag of the release image.
   tag: ""
   pullPolicy: IfNotPresent
 
