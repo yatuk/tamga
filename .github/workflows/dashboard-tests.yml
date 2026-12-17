@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "dashboard/**"
+      - "!**/*.md"
       # The generated API types are checked against this file.
       - "proxy/docs/openapi.yaml"
       - ".github/workflows/dashboard-tests.yml"
@@ -13,6 +14,7 @@ on:
       - "dashboard/**"
       - "proxy/docs/openapi.yaml"
       - ".github/workflows/dashboard-tests.yml"
+      - "!**/*.md"
   workflow_dispatch:
 
 permissions:
