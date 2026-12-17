@@ -15,28 +15,28 @@ secrets:
 
 proxy:
   image:
-    tag: v0.9.0
+    tag: v0.10.0
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   # No provider is reachable. Policy routes send requests to an internal model
   # server: allow it by address.
   trustedProxies: ["10.0.0.0/8"]
 console:
   image:
-    tag: v0.9.0
+    tag: v0.10.0
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 analyzer:
   image:
-    tag: v0.9.0
+    tag: v0.10.0
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 scannerService:
   enabled: true
   image:
-    tag: v0.9.0
+    tag: v0.10.0
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 classifier:
   enabled: true
   image:
-    tag: v0.9.0
+    tag: v0.10.0
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   models:
     injection:
