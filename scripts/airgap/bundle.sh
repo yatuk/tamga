@@ -24,6 +24,9 @@ usage: scripts/airgap/bundle.sh --version TAG [--output FILE] [--dry-run]
 Packs the images of the Compose full and classifier profiles, deploy/, the
 policy, migrations, optional classifier model directories, and any SBOM or
 signature files into one .tar.gz with manifest.json and SHA256SUMS.
+The classifier image carries its injection model; --classifier-model packs
+another one, which the installed stack uses in its place. --topics-model and
+--shadow-model pack the optional models no image carries.
 .env files are not packed (.env.example is). --dry-run does not run docker.
 EOF
 }
@@ -169,7 +172,9 @@ include: policy $POLICY -> proxy/tamga-policy.yaml
 include: $ROOT/.env.example -> .env.example when that file exists
 EOF
   if [[ -n "$CLASSIFIER_MODEL" ]]; then
-    echo "include: classifier model $CLASSIFIER_MODEL -> models/prompt-injection-guard-small/"
+    echo "include: classifier model $CLASSIFIER_MODEL -> models/prompt-injection-guard-small/ (used in place of the one in the classifier image)"
+  else
+    echo "classifier model: the one in the classifier image"
   fi
   if [[ -n "$TOPICS_MODEL" ]]; then
     echo "include: topics model $TOPICS_MODEL -> models/mdeberta-nli/"

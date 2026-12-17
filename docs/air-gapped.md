@@ -26,7 +26,7 @@ and, except for `--dry-run` and `--verify-only`, Docker Compose v2.
 | `scripts/airgap/` | `install.sh` and `tarlib.py`, the ones that install this archive |
 | `proxy/tamga-policy.yaml` | The policy file the proxy mounts |
 | `.env.example` | The template. A secret `.env` is never packed |
-| `models/prompt-injection-guard-small/` | Only with `--classifier-model` |
+| `models/prompt-injection-guard-small/` | Only with `--classifier-model`: a model used in place of the one the classifier image carries |
 | `models/mdeberta-nli/` | Only with `--topics-model` |
 | `models/shadow/` | Only with `--shadow-model` |
 | `attestations/sbom/` | Files passed with `--sbom` |
@@ -53,8 +53,9 @@ Those built tags are not the release names in
 from this tree. A release image is packed only if you have already tagged
 it with the name `config --images` prints. The connected machine needs
 source, Docker, and a network for the build: base images, Go modules, pip,
-npm, the spaCy model, and, when the build args are on, OCR models and the
-scanner health probe.
+npm, the spaCy model, the classifier's injection model (fetched at the
+revision and SHA-256 pinned in `classifier/model/files.txt`), and, when the
+build args are on, OCR models and the scanner health probe.
 
 ## On a connected machine
 
@@ -62,7 +63,6 @@ From the repository root:
 
 ```bash
 scripts/airgap/bundle.sh --version v0.9.0 --output tamga-airgap-v0.9.0.tar.gz \
-  --classifier-model models/prompt-injection-guard-small \
   --topics-model models/mdeberta-nli \
   --sbom tamga-image-proxy_v0.9.0.spdx.json \
   --signature SHA256SUMS.sigstore.json \
@@ -90,6 +90,11 @@ file. Model directories are copied to the paths Compose mounts by default
 `deploy/docker-compose.yml`). If `.env` points those variables somewhere
 else, point them back at these directories or the containers will mount
 empty ones.
+
+The classifier image carries its injection model, so the bundle needs no
+model for it. `--classifier-model DIR` packs another one, which the
+installed classifier uses in place of the built-in one; without it the
+mounted directory is empty and the built-in one is used.
 
 `.env`, `.env.local`, and any other `.env.*` except `.env.example` are
 skipped. Symlinks are skipped.
@@ -134,9 +139,10 @@ If `.env` is already there, it is left as it is. If it is not, copy
 `.env.example` to `.env` and fill it in. An `.env` smuggled into an archive
 is not installed.
 
-Drop `--profile classifier` when you did not pack a classifier model. With
-an empty model directory the classifier process starts and reports itself
-unavailable ([operations](operations.md#inline-classifier)).
+The classifier is off unless you turn it on, so `--profile classifier` is
+only needed to use it: the classifier image carries its model, and the
+service starts without a mounted one. To turn it on, see
+[operations](operations.md#inline-classifier), "Set it up".
 
 ## Updating
 
@@ -243,7 +249,8 @@ After the images are loaded, the paths below do not.
 | `analyzer/app/scanners/pii_deep.py` (`_spacy_model_name`) and `_init_presidio_worker` | Presidio is given that model name. Its own default is `en_core_web_lg`, which its spaCy engine would download on first use (`pii_deep.py`). This code does not use that default. A model that is not installed fails the worker; it is not fetched when the host cannot open a connection | Keep `en_core_web_sm` in the image. There is no switch that turns Presidio off while the analyzer is up; a failed worker fails the PII scan |
 | `analyzer/scripts/fetch_ocr_models.py` and `analyzer/app/ocr/model_pins.py` | The fetch runs at image build when `OCR_RAPIDOCR=true` (`analyzer/Dockerfile`). URLs are pinned there | Run the fetch script while online, or pass the build arg. The files land in `TAMGA_OCR_MODEL_DIR` |
 | `analyzer/app/ocr/rapid.py` | The engine does not download. A missing or altered file makes it unavailable. Paths are passed in so RapidOCR's own download-on-first-use stays off (`rapid.py`) | Leave `TAMGA_OCR_ENGINE` unset (the default is off). Tesseract is the Debian packages in `analyzer/Dockerfile`, also build time, and is off unless `TAMGA_OCR_ENGINE=tesseract` |
-| `classifier/app/classifier.py` and `classifier/app/topics.py` | Load `onnx/model_quantized.onnx` and `tokenizer.json` from the mounted directory. Nothing is downloaded. An empty or broken directory marks that model unavailable | `--classifier-model`, `--topics-model`, and `--shadow-model` on `bundle.sh`. Turn the policy `scan.classifier.enabled` off, or do not start the classifier profile, to disable it |
+| `classifier/Dockerfile` and `classifier/model/fetch.py` | Build time only. The injection model is fetched at the revision and SHA-256 that `classifier/model/files.txt` pins, and the image contains it; a wrong hash fails the build | Build on the connected machine (`bundle.sh` does). `--build-arg TAMGA_CLASSIFIER_MODEL=none` builds without it |
+| `classifier/app/classifier.py` and `classifier/app/topics.py` | Load `onnx/model_quantized.onnx` and `tokenizer.json` from the mounted directory, and for injection, when that holds none, from the one in the image. Nothing is downloaded. An empty directory marks the topics and shadow models unavailable; a broken one marks any model unavailable | `--classifier-model` (in place of the built-in model), `--topics-model`, and `--shadow-model` on `bundle.sh`. Off unless the policy says `scan.classifier.enabled: true` and the `classifier` profile and `TAMGA_CLASSIFIER_ADDR` are used ([operations](operations.md#inline-classifier)) |
 | `classifier/finetune/finetune.py` and `classifier/finetune/export.py` | Not the service. `from_pretrained` downloads when the argument is a hub id | Pass a local directory. Compose does not run these |
 | `proxy/internal/scanner/bindata/embed.go` and `proxy/cmd/tamga/main.go` (the scanner service does the same at `proxy/cmd/scanner-service/main.go`) | The BIN list is compiled into the binary. `TAMGA_BIN_DB_PATH` is read only when that embedded load fails, and then it is a local file, not a URL | A new list means a new proxy image. There is no feed to disable. Card detection still runs if the list is missing; issuer fields are then empty |
 | `proxy/internal/scanner/linkscan/hosts.go` | The protected-host list is the slice in that file. The comment says nothing is downloaded. Operator hosts come from the policy | Add names under `output_rules.links` in the policy, or change the slice and rebuild. There is no remote feed |

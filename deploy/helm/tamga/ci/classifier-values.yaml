@@ -1,0 +1,12 @@
+# The inline classifier on, for a trial on a small cluster. Its model is in the
+# image. scripts/helm-check.sh installs this together with trial-values.yaml
+# on kind; the requests are sized for it.
+classifier:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi

@@ -21,7 +21,7 @@ The workflow builds everything on GitHub-hosted runners and publishes:
 | Proxy image | `ghcr.io/yatuk/tamga:<version>` | cosign signature, SBOM attestation, SLSA provenance |
 | Scanner service image | `ghcr.io/yatuk/tamga-scanner-service:<version>` | the same |
 | Analyzer image | `ghcr.io/yatuk/tamga-analyzer:<version>` | the same |
-| Classifier image (no model inside) | `ghcr.io/yatuk/tamga-classifier:<version>` | the same |
+| Classifier image (with the model after v0.9.0; v0.9.0 has none) | `ghcr.io/yatuk/tamga-classifier:<version>` | the same |
 | Console image | `ghcr.io/yatuk/tamga-dashboard:<version>` | the same |
 | Binaries `tamga` and `scanner-service`, one archive per platform: `tamga_<version>_<os>_<arch>.tar.gz` for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64 | GitHub release | its own cosign bundle, the signed `SHA256SUMS`, and SLSA provenance |
 | An SBOM for each archive (`….spdx.json`) and each image (`tamga-image-<name>_<version>.spdx.json`) | GitHub release | the same |

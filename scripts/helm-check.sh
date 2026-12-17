@@ -308,6 +308,8 @@ images() {
   docker build -t "tamga-ci/proxy:$TAG" --build-arg VERSION="$TAG" "$ROOT/proxy"
   docker build -t "tamga-ci/analyzer:$TAG" "$ROOT/analyzer"
   docker build -t "tamga-ci/dashboard:$TAG" "$ROOT/dashboard"
+  # Installed with ci/classifier-values.yaml; the build fetches the model it carries.
+  docker build -t "tamga-ci/classifier:$TAG" "$ROOT/classifier"
 }
 
 diagnostics() {
@@ -343,21 +345,23 @@ kind_install() {
     echo "--- creating the kind cluster $CLUSTER"
     kind create cluster --name "$CLUSTER" --wait 180s
   fi
-  kind load docker-image --name "$CLUSTER" "tamga-ci/proxy:$TAG" "tamga-ci/analyzer:$TAG" "tamga-ci/dashboard:$TAG"
+  kind load docker-image --name "$CLUSTER" "tamga-ci/proxy:$TAG" "tamga-ci/analyzer:$TAG" "tamga-ci/dashboard:$TAG" "tamga-ci/classifier:$TAG"
 
-  echo "--- helm install (ci/trial-values.yaml)"
+  echo "--- helm install (ci/trial-values.yaml and ci/classifier-values.yaml)"
   # An empty registry and pullPolicy Never: the images were loaded into the
   # nodes above. PostgreSQL and Redis come from their registries as usual.
   helm upgrade --install "$REL" "$CHART" --namespace "$NS" --create-namespace \
     -f "$CHART/ci/trial-values.yaml" \
+    -f "$CHART/ci/classifier-values.yaml" \
     --set proxy.image.registry= --set proxy.image.repository=tamga-ci/proxy --set proxy.image.tag="$TAG" --set proxy.image.pullPolicy=Never \
     --set analyzer.image.registry= --set analyzer.image.repository=tamga-ci/analyzer --set analyzer.image.tag="$TAG" --set analyzer.image.pullPolicy=Never \
     --set console.image.registry= --set console.image.repository=tamga-ci/dashboard --set console.image.tag="$TAG" --set console.image.pullPolicy=Never \
+    --set classifier.image.registry= --set classifier.image.repository=tamga-ci/classifier --set classifier.image.tag="$TAG" --set classifier.image.pullPolicy=Never \
     --wait --timeout 12m
 
   echo "--- rollouts"
   local r
-  for r in deployment/"$REL"-proxy deployment/"$REL"-console deployment/"$REL"-analyzer statefulset/"$REL"-postgresql statefulset/"$REL"-redis; do
+  for r in deployment/"$REL"-proxy deployment/"$REL"-console deployment/"$REL"-analyzer deployment/"$REL"-classifier statefulset/"$REL"-postgresql statefulset/"$REL"-redis; do
     kubectl -n "$NS" rollout status "$r" --timeout=300s
   done
 
@@ -398,6 +402,11 @@ kind_install() {
     -H 'Content-Type: application/json' -H 'Authorization: Bearer demo-key' \
     -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Card 4532015112830366"}]}')"
   [ "$code" = "403" ] || { echo "blocked request: expected 403, got $code" >&2; exit 1; }
+
+  echo "--- the proxy is given the classifier's address"
+  curl -fsS -H "X-Tamga-Admin-Key: $admin_key" http://127.0.0.1:18443/api/v1/health/detail |
+    jq -e '.classifier.configured == true' >/dev/null ||
+    { echo "health/detail does not show a classifier configured" >&2; exit 1; }
 
   echo "--- the request log reaches the database"
   for i in $(seq 1 15); do

@@ -78,6 +78,27 @@
   charts, measurements on sets written by others).
 - Statements that no release or image exists are corrected: v0.9.0 images pull
   without a login at the tag `v0.9.0`.
+### Changed
+- The classifier image carries `prompt-injection-guard-small` at revision
+  `b27472d5`, the one every published number was measured with, each file
+  pinned by SHA-256 (`classifier/model/files.txt`); the image is about 270 MB
+  larger and the service starts without a model download or mount. A mounted
+  model replaces it, an empty mount keeps it, and
+  `--build-arg TAMGA_CLASSIFIER_MODEL=none` builds without it. The newer
+  v2.7.2 was measured and has lower recall on the repository's sets
+  (docs/benchmarks). The air-gap `--classifier-model` option is now an
+  override, not a requirement.
+- The classifier stays off unless the policy says
+  `scan.classifier.enabled: true`, as before. The Compose `classifier` profile
+  and the Helm `classifier.enabled: false` are unchanged, and
+  `scan.classifier.timeout_ms` stays 150. `docs/operations.md` gives what a
+  call costs (about 15 ms for a short text, about 1.4 s for 6,000 characters on
+  two CPU threads, one call at a time) so the value can be chosen.
+- The start-up log says whether the classifier is on and whether
+  `TAMGA_CLASSIFIER_ADDR` is set, and `/api/v1/health/detail` carries
+  `classifier.enabled` and `classifier.configured`. A
+  `TAMGA_CLASSIFIER_ADDR` the proxy cannot use now stops the start instead of
+  leaving the classifier out with a warning.
 
 ### Added
 - The Helm chart `deploy/helm/tamga` installs the whole stack: proxy,

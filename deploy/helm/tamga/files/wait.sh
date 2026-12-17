@@ -1,6 +1,7 @@
 # Waits until the database has the migration $LAST_MIGRATION (or, without it,
-# accepts connections) and Redis at $REDIS_HOST listens. Runs before the proxy
-# starts (init container, templates/proxy.yaml).
+# accepts connections), Redis at $REDIS_HOST listens, and the classifier at
+# $CLASSIFIER_HOST listens: it opens its port only once its model is loaded.
+# Runs before the proxy starts (init container, templates/proxy.yaml).
 set -eu
 waited=0
 tick() {
@@ -20,4 +21,7 @@ fi
 if [ -n "${REDIS_HOST:-}" ]; then
   until nc -z -w 3 "$REDIS_HOST" 6379 2>/dev/null; do tick "Redis"; done
 fi
-echo "the database and Redis are ready"
+if [ -n "${CLASSIFIER_HOST:-}" ]; then
+  until nc -z -w 3 "$CLASSIFIER_HOST" 50052 2>/dev/null; do tick "the classifier"; done
+fi
+echo "the services the proxy needs are ready"

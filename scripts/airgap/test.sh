@@ -101,6 +101,9 @@ dry_out=$(bash "$BUNDLE" --version v0.0.0-test --output "$DRY_OUT" --dry-run)
 printf '%s\n' "$dry_out" | grep -q "config --images" || fail "dry-run did not name config --images"
 printf '%s\n' "$dry_out" | grep -q -- "--profile full" || fail "dry-run missed the full profile"
 printf '%s\n' "$dry_out" | grep -q "classifier" || fail "dry-run missed the classifier profile"
+printf '%s\n' "$dry_out" | grep -q "classifier model: the one in the classifier image" || fail "dry-run without --classifier-model did not name the model in the image"
+override_out=$(bash "$BUNDLE" --version v0.0.0-test --output "$DRY_OUT" --dry-run --classifier-model "$TMP")
+printf '%s\n' "$override_out" | grep -q "in place of the one in the classifier image" || fail "dry-run with --classifier-model did not call it an override"
 printf '%s\n' "$dry_out" | grep -q "pull --ignore-buildable" || fail "dry-run missed pull --ignore-buildable"
 printf '%s\n' "$dry_out" | grep -q "manifest.json" || fail "dry-run missed manifest.json"
 ok "dry-run"

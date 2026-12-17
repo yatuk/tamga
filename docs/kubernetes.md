@@ -254,6 +254,23 @@ needs, how roles are decided and what the sessions are is in
   `oidc.enabled` is true.
 - Restart the proxy after you change the client secret: it reads it at start.
 
+## Inline classifier
+
+The classifier is off: `classifier.enabled` is `false`. Set it to `true` and
+the chart deploys the classifier, gives the proxy its address
+(`TAMGA_CLASSIFIER_ADDR`) and token, lets the proxy reach it on port 50052
+(NetworkPolicy), and has the proxy's init container wait until it listens,
+which it does once its model is loaded. The proxy asks it only where the
+policy says `scan.classifier.enabled: true` (`policy.inline`; the policy in
+the image leaves it off). See [operations](operations.md#inline-classifier)
+for the settings, and for what a call costs, which decides `timeout_ms`.
+
+The image carries the injection model, so no claim and no download is
+needed, offline either. `classifier.models.injection.existingClaim` mounts a
+model of your own in its place; an empty claim directory keeps the built-in
+one. The classifier asks for 500m CPU and 1 GiB and may use 2 CPUs and 3 GiB
+(`classifier.resources`).
+
 ## NetworkPolicy
 
 With `networkPolicy.enabled` (the default) the chart denies all ingress and
@@ -369,17 +386,21 @@ for a clean start, or keep the old password in a Secret you manage and set
 `deploy/helm/tamga/ci/` with `helm template`, audits the rendered pods for the
 fields above, and checks that the chart refuses the values it should, those of
 company sign-in included. `scripts/helm-check.sh install` builds the proxy,
-analyzer and console images, installs the chart on a kind cluster, waits for the
-rollouts, upgrades it, and sends a clean and a blocked request through the proxy
-with `TAMGA_MOCK_UPSTREAM`. `scripts/helm-check.sh sso` then deploys Keycloak into
+analyzer, console and classifier images, installs the chart on a kind cluster
+with `ci/trial-values.yaml` and `ci/classifier-values.yaml`, waits for the
+rollouts, upgrades it, sends a clean and a blocked request through the proxy
+with `TAMGA_MOCK_UPSTREAM`, and checks that the proxy was given the
+classifier's address. `scripts/helm-check.sh sso` then deploys Keycloak into
 the namespace `sso` behind HTTPS with a CA it makes, upgrades the release with
 `ci/sso-values.yaml`, and signs in through the browser flow with a Python client
 (an admin group member, an account without a group, the cookie flags, the
 origin rule, sign-out). `.github/workflows/helm.yml` runs all three on a pull
 request that touches `deploy/helm`.
 
-The install does not enable NATS, the scanner service or the classifier, does
-not use an Ingress, and runs on one node, so it shows nothing about topology
+The install does not enable NATS or the scanner service, does
+not use an Ingress, and leaves the policy in the image, which does not turn
+the classifier on, so no request is read by it. It runs on one node, so it
+shows nothing about topology
 spread across nodes, a NetworkPolicy plugin that enforces egress, or a real
 provider. The sign-in check installs no Ingress controller either: its client
 reaches the proxy with `kubectl port-forward` and stands in for the browser and
