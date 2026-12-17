@@ -91,6 +91,10 @@ export function createController({ doc, site, ui, ask, timers = globalThis, now 
   let approval = null; // { text, until }
   let remembered = null; // { text, outcome, until }
   let checking = null; // the text being checked
+  // A send that arrives while that check is still in flight (a paste, then
+  // Enter at once). The key press is held. The verdict is applied as a send
+  // when the check returns, so a pass is sent and a failure follows failMode.
+  let pendingSend = null;
   let seq = 0;
   let missing = 0;
   let told = null; // the reason for having no verdict the person was last told
@@ -369,10 +373,14 @@ export function createController({ doc, site, ui, ask, timers = globalThis, now 
     if (reply) behaviour = reply.behaviour;
     heard(raw);
 
+    const sendCtx = pendingSend;
+    pendingSend = null;
+    const asSend = intent === 'send' || sendCtx !== null;
+
     if (ctx.adapter.readText(ctx.composer) !== text) {
       // The verdict is for a text that is no longer in the box.
       ui.hide();
-      if (intent === 'send') {
+      if (asSend) {
         show({
           tone: 'note',
           title: 'Tamga: the text changed during the check',
@@ -382,7 +390,7 @@ export function createController({ doc, site, ui, ask, timers = globalThis, now 
       }
       return;
     }
-    apply(outcome, text, ctx, intent);
+    apply(outcome, text, asSend && intent !== 'send' ? sendCtx : ctx, asSend ? 'send' : intent);
   }
 
   // ---------- attachments ----------
@@ -692,7 +700,10 @@ export function createController({ doc, site, ui, ask, timers = globalThis, now 
     if (text.trim() === '') return;
     if (approved(text)) return;
     hold(event);
-    if (checking === text) return;
+    if (checking === text) {
+      pendingSend = ctx;
+      return;
+    }
     if (remembered && remembered.text === text && now() < remembered.until) {
       apply(remembered.outcome, text, ctx, 'send');
       return;

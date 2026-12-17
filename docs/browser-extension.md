@@ -17,7 +17,11 @@ acts on the answer before the site receives anything.
 > sent on, any other browser or interface language), which selector matched
 > the live page, and which parts were written afterwards and have only been
 > run by the Node tests. Check it on each site yourself before you depend on
-> it. Those sites change their pages without notice, and when they do, an
+> it. A later run loaded the unpacked extension in Chromium against local
+> copies of the three pages and a local stand-in for the scan endpoint, and
+> tried a paste, a paste followed at once by Enter, a drop of text, and Tamga
+> being down, slow, or answering 401, 503 or 500 (see the README); that run
+> touched no real site. Those sites change their pages without notice, and when they do, an
 > adapter stops matching until someone updates it. The check of attached
 > text files and the Firefox build were written on 2026-10-18 and have been
 > run only by the Node tests; the README ends with a checklist for the live
