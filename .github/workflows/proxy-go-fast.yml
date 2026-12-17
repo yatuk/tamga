@@ -11,11 +11,13 @@ on:
     paths:
       - "proxy/**"
       - ".github/workflows/proxy-go-fast.yml"
+      - "!**/*.md"
   pull_request:
     branches: [main, development]
     paths:
       - "proxy/**"
       - ".github/workflows/proxy-go-fast.yml"
+      - "!**/*.md"
   workflow_dispatch:
 
 concurrency:

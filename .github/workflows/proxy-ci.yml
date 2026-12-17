@@ -9,6 +9,7 @@ on:
       - "deploy/e2e/**"
       - "scripts/verify-bin-data.sh"
       - ".github/workflows/proxy-ci.yml"
+      - "!**/*.md"
   pull_request:
     branches: [main, development]
     paths:
@@ -18,6 +19,7 @@ on:
       - "scripts/verify-bin-data.sh"
       - "scripts/govulncheck.sh"
       - ".github/workflows/proxy-ci.yml"
+      - "!**/*.md"
   schedule:
     - cron: "0 8 * * 1" # Every Monday at 08:00 UTC
   workflow_dispatch:

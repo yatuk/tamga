@@ -10,6 +10,7 @@ on:
       - "scripts/airgap/**"
       - "deploy/**"
       - ".github/workflows/airgap.yml"
+      - "!**/*.md"
   workflow_dispatch:
 
 permissions:
