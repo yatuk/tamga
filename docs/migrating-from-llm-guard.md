@@ -35,7 +35,8 @@ Tamga is a reasonable move if:
 
 - your model calls already go over HTTP to a provider API that Tamga has a
   route for (`/v1` for OpenAI, `/anthropic`, `/gemini`; `/azure`, `/bedrock`,
-  `/mistral` and `/local` exist and are not tested end to end, see the
+  `/mistral` and `/local` are tested with the providers' own client
+  libraries against a fake upstream, not against a real account; see the
   [README](../README.md#project-status));
 - you can put a service you run yourself in that path;
 - what you use LLM Guard for is mostly PII, secrets, prompt injection, custom

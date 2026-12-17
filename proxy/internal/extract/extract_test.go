@@ -481,3 +481,41 @@ func TestExtractResponse_ThinkingAsAListOfParts(t *testing.T) {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// Bedrock's Converse API names a content block by its key, not by a type:
+// {"text": "..."}. Its answer is {"output": {"message": {"content": [...]}}}.
+func TestExtract_BedrockConverse(t *testing.T) {
+	response := `{"output":{"message":{"role":"assistant","content":[{"text":"Write to ayse@example.com."}]},"x":1},"stopReason":"end_turn","usage":{"inputTokens":3}}`
+	res, ok := ExtractResponse("bedrock", []byte(response))
+	if !ok {
+		t.Fatal("the Converse answer is not recognised")
+	}
+	s := segment(t, res, "output.message.content[0].text")
+	if s.Text != "Write to ayse@example.com." || s.Role != RoleAssistant || s.Kind != KindText {
+		t.Fatalf("got %q role %s kind %s", s.Text, s.Role, s.Kind)
+	}
+	checkOffsets(t, []byte(response), res)
+	if len(res.Unknown) != 0 {
+		t.Fatalf("a text block is reported as unknown: %v", res.Unknown)
+	}
+
+	request := `{"messages":[{"role":"user","content":[{"text":"Mail ayse@example.com."}]}],"system":[{"text":"Be brief."}]}`
+	req, ok := Extract("bedrock", []byte(request))
+	if !ok {
+		t.Fatal("the Converse request is not recognised")
+	}
+	m := segment(t, req, "messages[0].content[0].text")
+	if m.Text != "Mail ayse@example.com." || m.Role != RoleUser || m.Kind != KindText {
+		t.Fatalf("got %q role %s kind %s", m.Text, m.Role, m.Kind)
+	}
+	if len(req.Unknown) != 0 {
+		t.Fatalf("a text block is reported as unknown: %v", req.Unknown)
+	}
+
+	// A body that only has an "output" with no message is not one.
+	for _, body := range []string{`{"output":{}}`, `{"output":{"message":{"content":"x"}}}`, `{"output":"x"}`} {
+		if res, ok := ExtractResponse("bedrock", []byte(body)); ok {
+			t.Errorf("%q recognised as a %s response", body, res.Format)
+		}
+	}
+}

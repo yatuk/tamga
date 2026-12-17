@@ -1,0 +1,25 @@
+# Tamga's policy for the providers end-to-end test: a Turkish national id is
+# blocked and an e-mail address is masked, in a request and in an answer,
+# whether the answer is sent whole or streamed.
+version: "1.0"
+name: providers-e2e
+rules:
+  pii_detection:
+    action: REDACT
+    sensitivity: low
+    types: [email]
+  pii:
+    action: BLOCK
+    sensitivity: low
+    types: [tc_kimlik]
+output_rules:
+  enabled: true
+  redact_on: [email]
+  block_on: [tc_kimlik]
+  streaming:
+    enabled: true
+    max_buffer_bytes: 8192
+scan:
+  on_error: block
+providers:
+  allowed: [azure, bedrock, mistral, local]

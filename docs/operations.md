@@ -289,7 +289,8 @@ own traffic and change them in `.env`, for example `TAMGA_PROXY_CPUS=4` and
 
 The third-party images (in Compose: `caddy`, `postgres`, `redis`, `nats`,
 `jaegertracing/jaeger`; in the Dockerfiles: `golang`, `alpine`,
-`python`, `node`; in `deploy/e2e/litellm`: `python`, `ghcr.io/berriai/litellm`)
+`python`, `node`; in `deploy/e2e/litellm`: `python`, `ghcr.io/berriai/litellm`;
+in `deploy/e2e/providers`: `python`)
 are pinned by tag and digest (`name:tag@sha256:...`). The digest decides what is
 pulled; the tag says what it was. A pinned image does not pick up a rebuilt
 tag by itself, so `.github/dependabot.yml` opens pull requests for new tags
@@ -452,8 +453,8 @@ Upstreams:
 
 | Variable | Default | Description |
 |---|---|---|
-| `TAMGA_<PROVIDER>_URL` | empty | Base URL of a provider route in place of the vendor's, for example `TAMGA_OPENAI_URL` or `TAMGA_LOCAL_URL` |
-| `TAMGA_UPSTREAM_MAX_RETRIES` | `1` | Retries of an upstream call that failed in a retryable way |
+| `TAMGA_<PROVIDER>_URL` | empty | Base URL of a provider route in place of the vendor's, for example `TAMGA_OPENAI_URL` or `TAMGA_LOCAL_URL`. Only its scheme and host (with port) are used; a path in it is dropped, so a server that serves the API under a prefix cannot be reached this way |
+| `TAMGA_UPSTREAM_MAX_RETRIES` | `1` | Retries of an upstream call that failed in a retryable way (a connection error, or a 429, 500, 502, 503 or 504). After the last retry a provider's 429 or 500 is passed to the caller as it is, with its headers and body; the other cases end in the proxy's own 502 |
 | `TAMGA_BREAKER_FAILURE_THRESHOLD` | `3` | Consecutive failures of a provider before its circuit opens |
 | `TAMGA_BREAKER_COOLDOWN_MS` | `10000` | How long a circuit stays open before one request is let through to test it |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` (or `AWS_DEFAULT_REGION`) | empty | Credentials and region the Bedrock route signs requests with |
@@ -914,7 +915,14 @@ and for a tool call (`proxy/internal/proxy/stream_e2e_test.go`,
 with the events each provider documents (`stream_guard_test.go`,
 `stream_tool_calls_test.go`). A stream in a shape Tamga does not know is
 forwarded unread and counted in
-`tamga_scan_degraded_total{reason="stream_unrecognised"}`. If the scanner
+`tamga_scan_degraded_total{reason="stream_unrecognised"}`. The exception is
+Bedrock's streaming operations (`invoke-with-response-stream`,
+`converse-stream`), which answer with AWS event streams, binary frames the
+guard cannot read: with `output_rules.streaming` on, that answer is not
+forwarded. The caller gets a 503 with the code `tamga_scan_unavailable`
+(counted as `output_unscanned`), unless `output_rules.fail_open` is set, in
+which case it is forwarded unread. With `output_rules.streaming` off
+the answer is forwarded, as every streamed answer is. If the scanner
 fails the stream ends, unless `output_rules.fail_open` is set. With
 `fail_open` set the stream still ends when a value was to be masked and the
 scan behind the masking did not finish.

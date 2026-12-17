@@ -777,7 +777,9 @@ func (x *extractor) anthropicContent(v *node, role Role, kind, path string) {
 func (x *extractor) anthropicBlock(b *node, role Role, kind, p string) {
 	t := b.get("type").text(x.src)
 	switch {
-	case t == "text":
+	case t == "text", t == "" && isString(b.get("text")):
+		// Bedrock's Converse API names a block by its key, not by a type:
+		// {"text": "..."}.
 		x.emit(b.get("text"), role, kind, p+".text")
 		x.rest(b, map[string]bool{"text": true}, role, kind, p)
 	case t == "tool_use" || t == "server_tool_use" || t == "mcp_tool_use":
@@ -1001,6 +1003,10 @@ func ExtractResponse(provider string, body []byte) (*Result, bool) {
 	case root.get("output") != nil && root.get("output").kind == 'a':
 		x.res.Format = FormatOpenAI
 		x.openAIInput(root.get("output"), "output")
+	case converseMessage(root) != nil:
+		// Bedrock's Converse API: {"output": {"message": {"content": [...]}}}.
+		x.res.Format = FormatAnthropic
+		x.anthropicContent(converseMessage(root).get("content"), RoleAssistant, KindText, "output.message.content")
 	case root.get("content") != nil && root.get("content").kind == 'a' && isAnthropicResponse(provider, root):
 		x.res.Format = FormatAnthropic
 		x.anthropicContent(root.get("content"), RoleAssistant, KindText, "content")
@@ -1008,6 +1014,19 @@ func ExtractResponse(provider string, body []byte) (*Result, bool) {
 		return nil, false
 	}
 	return x.res, true
+}
+
+// converseMessage returns the message of a Converse response, or nil.
+func converseMessage(root *node) *node {
+	out := root.get("output")
+	if out == nil || out.kind != 'o' {
+		return nil
+	}
+	msg := out.get("message")
+	if msg == nil || msg.kind != 'o' || msg.get("content") == nil || msg.get("content").kind != 'a' {
+		return nil
+	}
+	return msg
 }
 
 func isAnthropicResponse(provider string, root *node) bool {
