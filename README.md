@@ -1,43 +1,49 @@
-<div align="center">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/tamga-mark-dark.svg">
+    <img src="docs/logo/tamga-mark.svg" alt="Tamga" width="96" height="96">
+  </picture>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/tamga-mark-dark.svg" />
-  <img src="docs/logo/tamga-mark.svg" alt="Tamga" width="96" />
-</picture>
+<h1 align="center">Tamga</h1>
 
-# Tamga
+<p align="center"><b>A proxy on your own server that checks LLM requests for personal data, secrets and prompt injection before they reach the provider.</b></p>
 
-**A self-hosted LLM security gateway that understands Turkish and English
-traffic and keeps the data on your own servers.**
-
-[![Tests](https://img.shields.io/github/actions/workflow/status/yatuk/tamga/proxy-ci.yml?branch=main&label=tests&style=flat-square)](https://github.com/yatuk/tamga/actions/workflows/proxy-ci.yml)
-[![Version](https://img.shields.io/badge/version-v0.9.0-blue?style=flat-square)](CHANGELOG.md)
-[![License](https://img.shields.io/badge/license-AGPL--3.0-green?style=flat-square)](LICENSE)
-[![Go](https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white&style=flat-square)](proxy/go.mod)
-[![Stars](https://img.shields.io/github/stars/yatuk/tamga?style=flat-square)](https://github.com/yatuk/tamga/stargazers)
-
-[Quick start](#quick-start) ·
-[What it catches](#what-it-catches) ·
-[Integrations](#integrations) ·
-[Compared with](#compared-with-llm-guard-and-nemo-guardrails) ·
-[Docs](#documentation) ·
-[Website](https://tamgaproxy.com)
-
-<img src="docs/demo/demo.gif" alt="Four requests through Tamga: a clean prompt passes, an email address is redacted and forwarded, a card number and a prompt injection are blocked before they reach the provider" width="820" />
-
-</div>
+<p align="center">
+<a href="https://github.com/yatuk/tamga/actions/workflows/proxy-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/yatuk/tamga/proxy-ci.yml?branch=main&style=flat&labelColor=161616&label=tests" alt="Proxy tests"></a>
+<a href="CHANGELOG.md#v090-2026-10-18"><img src="https://img.shields.io/badge/release-v0.9.0-b82a18?style=flat&labelColor=161616" alt="Release v0.9.0"></a>
+<a href="docs/verifying-a-release.md"><img src="https://img.shields.io/badge/images-ghcr.io%2Fyatuk-b82a18?style=flat&labelColor=161616" alt="Signed images on ghcr.io"></a>
+<a href="#licence"><img src="https://img.shields.io/badge/licence-AGPL--3.0-b82a18?style=flat&labelColor=161616" alt="AGPL-3.0"></a>
+<a href="proxy/go.mod"><img src="https://img.shields.io/badge/go-1.27-b82a18?style=flat&labelColor=161616" alt="Go 1.27"></a>
+<a href="https://github.com/yatuk/tamga/stargazers"><img src="https://img.shields.io/github/stars/yatuk/tamga?style=flat&labelColor=161616&color=b82a18&label=stars" alt="GitHub stars"></a>
+</p>
 
 Tamga is a reverse proxy that speaks the OpenAI and Anthropic APIs. Your
 application changes its base URL and nothing else. Tamga reads each request
-message by message, finds PII, secrets and prompt injection, and a YAML
-policy decides whether the request is blocked, redacted or passed on to the
-provider. Decisions are recorded in your own Postgres; prompt and response
-bodies are not stored.
+message by message, a YAML policy decides whether it is blocked, redacted or
+passed on, and the decision is recorded in your own Postgres without the
+prompt text. Its rules are written for Turkish and English traffic. It is
+pre-1.0 and has one maintainer: read [Before you deploy](#before-you-deploy).
 
-## Quick start
+[Install](#install) · [Try it](#try-it) · [Where to start](#where-should-i-start) · [Results](#results) · [Before you deploy](#before-you-deploy) · [Docs](#documentation) · [Türkçe kurulum](docs/tr/kurulum-ve-isletim.md) · [Website](https://tamgaproxy.com)
 
-You need git and Docker with Compose v2. The commands are for a POSIX shell
-(Linux, macOS, WSL or Git Bash).
+<a id="quick-start"></a>
+
+## Install
+
+You need Docker. Start the released proxy image, with a stand-in for the
+provider so that nothing leaves your machine and no provider key is needed:
+
+```bash
+docker run --rm -p 8443:8443 -e TAMGA_MOCK_UPSTREAM=true ghcr.io/yatuk/tamga:v0.9.0
+```
+
+The proxy listens on `http://localhost:8443`. The command works the same in
+PowerShell. The image needs no login to pull, is built for `linux/amd64`
+only and has no `latest` tag. How to check its signature:
+[docs/verifying-a-release.md](docs/verifying-a-release.md).
+
+**From source** (git and Docker with Compose v2; on an ARM machine use this):
 
 ```bash
 git clone https://github.com/yatuk/tamga.git
@@ -45,43 +51,244 @@ cd tamga
 TAMGA_MOCK_UPSTREAM=true docker compose -f deploy/docker-compose.yml --profile minimal up -d
 ```
 
-This builds and starts the proxy alone, on `http://localhost:8443`. The first
-build takes a few minutes. `TAMGA_MOCK_UPSTREAM=true` makes Tamga answer with
-a canned reply instead of calling a provider, so nothing leaves your machine
-and no provider key is needed. In PowerShell, run
+The first build takes a few minutes. In PowerShell, run
 `$env:TAMGA_MOCK_UPSTREAM="true"` first and leave it out of the command. If
-port 8443 is taken, put `TAMGA_PROXY_PORT=8543` in front of the command as
-well and use that port below.
+port 8443 is taken, put `TAMGA_PROXY_PORT=8543` in front of the command and
+use that port below. Stop it with
+`docker compose -f deploy/docker-compose.yml --profile minimal down`.
 
-Send three requests:
+Either way you run the proxy alone: no request log, no console, and keys
+made through the API are lost on restart
+([what the proxy alone does](docs/operations.md#proxy-only)). For the full
+stack, see [With the console](#with-the-console).
+
+## Try it
+
+Send a Turkish national ID number (TC Kimlik) and an email address through
+the proxy you just started:
 
 ```bash
-# A clean prompt is forwarded (here: to the mock), 200
-curl -s http://localhost:8443/v1/chat/completions -H "Content-Type: application/json" \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Summarise our refund policy"}]}'
-
-# A Turkish national ID (TC Kimlik) is blocked before any provider sees it, 403
 curl -s http://localhost:8443/v1/chat/completions -H "Content-Type: application/json" \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Customer TC 10000000146"}]}'
+```
 
-# An email address is masked and the request forwarded, 200 with X-Tamga-Redacted-Count: 1
+The request is refused with `403` before any provider sees it. The body
+names each finding, where it was and a masked match (excerpt, formatted):
+
+```json
+{"error": {
+  "type": "security_violation",
+  "message": "Request blocked by Tamga security policy",
+  "findings_count": 1,
+  "findings": [{
+    "type": "pii", "category": "tc_kimlik", "severity": "critical",
+    "match": "10*******46", "path": "messages[0].content",
+    "action_taken": "BLOCK"
+  }]
+}}
+```
+
+An email address is not blocked but masked, and the request goes on:
+
+```bash
 curl -s -D - http://localhost:8443/v1/chat/completions -H "Content-Type: application/json" \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Write to ayse@example.com"}]}'
 ```
 
-The 403 body lists each finding: its type, where it was found and a masked
-match. Stop it with
-`docker compose -f deploy/docker-compose.yml --profile minimal down`.
+```diff
+  HTTP/1.1 200 OK
+  X-Tamga-Redacted-Count: 1
+- your app sent:          Write to ayse@example.com
++ the provider receives:  Write to [email_REDACTED]
+```
 
-The proxy alone keeps no record: no request log, no console, and keys made
-through the API are lost on restart
-([what it does and does not do](docs/operations.md#proxy-only)).
+With `TAMGA_MOCK_UPSTREAM=true` the answer is a canned one
+(`"Bu bir test yanıtıdır."`) and the header is what shows the masking. The
+forwarded text above was read from a local stand-in for the provider. A
+prompt with neither (`"Summarise our refund policy"`) gets `200` and is
+passed on unchanged.
 
-### With the console
+<p align="center">
+  <img src="docs/demo/demo.gif" alt="Four requests through Tamga: a clean prompt passes, an email address is redacted and forwarded, a card number and a prompt injection are blocked before they reach the provider" width="820">
+</p>
+
+## Where should I start?
+
+| Your question | First step |
+| --- | --- |
+| Will my OpenAI or Anthropic code work unchanged? | Change the base URL: [Integrations](#integrations). |
+| Do I need the console and a database? | For a request log and alerts, yes: [With the console](#with-the-console). |
+| How good is detection on text the author did not write? | [Results](#results), the rows marked "written by others". |
+| What will it miss? | [Before you deploy](#before-you-deploy) and [What Tamga does not see](#what-tamga-does-not-see). |
+| Can I run it on Kubernetes? | The chart for the whole stack: [docs/kubernetes.md](docs/kubernetes.md). |
+| Can I install it with no internet access? | [docs/air-gapped.md](docs/air-gapped.md). |
+| Can people sign in to the console with our company accounts? | OpenID Connect: [docs/sso.md](docs/sso.md). |
+| We use LLM Guard. What changes? | [docs/migrating-from-llm-guard.md](docs/migrating-from-llm-guard.md). |
+| Kurulumu Türkçe okumak istiyorum. | [docs/tr/kurulum-ve-isletim.md](docs/tr/kurulum-ve-isletim.md). |
+
+## How it works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.svg">
+    <img src="docs/assets/how-it-works-light.svg" width="880" alt="Your app sends its request to the Tamga proxy. Tamga scans it and a YAML policy passes, redacts or blocks it. Passed and redacted requests go to the LLM provider, blocked ones get a 403. Each decision goes to the request log in Postgres without the prompt text.">
+  </picture>
+</p>
+
+1. **Scan.** Deterministic scanners run in the proxy on every request, with
+   checksum validators (Luhn, TC Kimlik, IBAN) and Unicode normalization.
+   An optional local classifier reads what the rules did not block.
+2. **Decide.** A YAML policy maps findings to `BLOCK`, `REDACT`, `STRIP`,
+   `WARN` or `PASS`. It hot-reloads, and an unknown key is a load error.
+3. **Forward.** Clean or redacted requests go to the provider. Answers are
+   scanned only when the policy's `output_rules` are on, and they are off
+   in the shipped policy.
+4. **Record.** With a database, each decision is an event in the Postgres
+   request log and the console, and can be sent to
+   [alert destinations](docs/operations.md#alerts).
+
+Diagrams of the topology, the request lifecycle and the schema:
+[docs/architecture](docs/architecture/README.md).
+
+### What it catches
+
+Each row links to the tests or the measurement behind it.
+
+| | What | Shipped policy | Backed by |
+|---|---|---|---|
+| **Turkish PII** | TC Kimlik (checksum), VKN, MERSIS number, Turkish passport, Turkish IBAN and phone numbers | TC Kimlik blocked, the rest redacted | [`pii_tr_ids_test.go`](proxy/internal/scanner/pii_tr_ids_test.go), [`pii_test.go`](proxy/internal/scanner/pii_test.go) |
+| **Other PII** | Card numbers (Luhn), IBAN, email, phone, US SSN, IP addresses, IMEI | Cards and SSN blocked, the rest redacted | [`pii_test.go`](proxy/internal/scanner/pii_test.go), [`pii_card_mask_test.go`](proxy/internal/scanner/pii_card_mask_test.go) |
+| **Secrets** | Cloud, code-host, payment and LLM provider keys, JWTs, private keys, connection strings, credentials in URLs ([formats](proxy/internal/scanner/patterns/README.md#secret-formats)) | Blocked | [`secrets_formats_test.go`](proxy/internal/scanner/secrets_formats_test.go) |
+| **Prompt injection** | Instruction override, role play, jailbreak wording, in English, Turkish and German | Blocked | [`injection_test.go`](proxy/internal/scanner/injection_test.go), [`injection_turkish_test.go`](proxy/internal/scanner/injection_turkish_test.go), [`injection_i18n_test.go`](proxy/internal/scanner/injection_i18n_test.go) |
+| **Hidden text** | Base64, hex and other encodings, zero-width and look-alike characters, leetspeak, words spelled one letter at a time | Read before scanning | [Encoded and invisible text](docs/benchmarks/README.md#encoded-and-invisible-text), [`normalize/`](proxy/internal/scanner/normalize/) |
+| **Injection in tool results** | Text an agent fetched and sent back as a tool result; the scanners know the role of each piece of text | `STRIP` removes it and the session goes on | [`strip_test.go`](proxy/internal/proxy/strip_test.go), [docs/agents.md](docs/agents.md) |
+| **Files** | PDF, DOCX, XLSX, PPTX and images (OCR) in a request, and encrypted files | Off until the policy has an `attachments` section | [`attachments_test.go`](proxy/internal/proxy/attachments_test.go), [Files a request carries](docs/operations.md#files-a-request-carries) |
+
+## Results
+
+The author of the rules also wrote most of the test sets, and every number
+below was measured by the author. Only the two Turkish sets marked "written
+by others" were not written with the rules in view. Expect less on your own
+traffic, and measure there.
+
+| What was measured | Result | When | Source |
+| --- | --- | --- | --- |
+| Injection rules, tuning corpus written with the rules (361 prompts) | precision 1.000, recall 0.910 | 2026-10-11 | [benchmarks](docs/benchmarks/README.md#changes-to-the-corpus-after-that-run-2026-10-11) |
+| Held-out set, same author (169 prompts) | precision 1.000, recall 1.000 | 2026-10-11 | [benchmarks](docs/benchmarks/README.md#changes-to-the-corpus-after-that-run-2026-10-11) |
+| Turkish set written by others, tuning part, rules alone | 27 of 203 attacks caught, 0 of 342 benign flagged | 2026-10-17 | [benchmarks](docs/benchmarks/README.md#two-turkish-sets-written-by-someone-else-2026-10-17) |
+| Turkish set written by others, locked part, rules alone | 2 of 59 attacks caught, 0 of 44 benign flagged | 2026-10-17 | [benchmarks](docs/benchmarks/README.md#two-turkish-sets-written-by-someone-else-2026-10-17) |
+| Adversarial suite (84 vectors) | 78 caught, 6 bypass | 2026-10-03 | [baseline](tests/stress/baseline.json), [suite](tests/stress/README.md) |
+| Scan stage, deterministic scanners, 16-core laptop CPU | p50 0.23 ms, p95 0.84 ms (0.65 to 0.84 ms over three runs) | 2026-10-03 | [benchmarks](docs/benchmarks/README.md#aggregate) |
+| End to end through the Compose stack, mocked upstream, 16-core machine | p95 3.8 to 4.1 ms at 100 requests a second, 2.8 to 3.8 ms at 500, 3.2 to 5.0 ms at 1000, no errors | 2026-10-03 | [baseline](tests/stress/baseline.json) |
+| The same load on a 4-core machine | p95 130 ms at 1000 requests a second | 2026-06-13 | [baseline](tests/stress/baseline.json) |
+
+The rules match wording. Attacks with no override phrase (a persona, a task
+slipped in after a question) mostly get past them, which is why the sets
+written by others score so low. The optional
+[inline classifier](docs/operations.md#inline-classifier), a small local
+model, is for those. The adversarial suite has not been run since
+2026-10-03 ([why](tests/stress/README.md#adversarial-test-categories)).
+Tamga beside LLM Guard on four public sets and the two Turkish sets,
+measured once on one laptop: [docs/benchmarks/comparison.md](docs/benchmarks/comparison.md).
+
+## Before you deploy
+
+- **One maintainer, pre-1.0.** Settings and behaviour still change between
+  releases; the lines in bold in [CHANGELOG.md](CHANGELOG.md) are the ones
+  an existing deployment notices.
+- **Self-measured numbers.** Every number in [Results](#results) was
+  measured by the author, mostly on sets the author wrote.
+- **Identifiers.** The identity numbers it checks by format and checksum
+  are Turkish ones and the US SSN, besides formats used everywhere (cards,
+  IBAN, email, phone, IP addresses). A few more are found only after a
+  keyword (a passport number, US health-care numbers). It has no rules for
+  other countries' national ID numbers, Japan's My Number for example; add
+  them as [custom entities](docs/operations.md#custom-entities).
+- **Request log.** The audit log of administrative actions (policy and key
+  changes, refused credentials) is hash-chained. The request log, which holds
+  the block, redact and pass decisions, is not, so a change made to it in
+  the database does not show.
+- **Answers are not scanned by default.** `output_rules` is off in the
+  shipped policy, and streamed answers are scanned only with
+  `output_rules.streaming` on
+  ([streamed responses](docs/operations.md#scanning-streamed-responses)).
+  Bedrock's streamed answers (AWS event streams) cannot be read: with
+  `output_rules.streaming` on they are refused unless `output_rules.fail_open`
+  is set.
+- **Callers.** Callers are authenticated only when you issue keys, and a
+  request without one is refused only with `TAMGA_REQUIRE_KEY=true`
+  ([keys](docs/operations.md#keys-for-applications), [SECURITY.md](SECURITY.md)).
+- **The v0.9.0 proxy without a database** (the image run alone, or the
+  `minimal` profile) returns an empty reply when a real provider answers a
+  forwarded request. Mocked and blocked requests are not affected. It is
+  fixed in the source since the release (CHANGELOG, "Unreleased"); build
+  from source to send real traffic through the proxy alone.
+- **Released images.** `linux/amd64` only. The console image has
+  `https://localhost:8443` compiled in as the proxy's address; for another
+  address, build it from `dashboard/Dockerfile`.
+
+<a id="project-status"></a>
+
+**Tested end to end against a stand-in for the other side:** the scanners
+and policy, the OpenAI, Anthropic and Gemini routes, tool-result scanning
+and `STRIP`, the inline classifier, rate limits and budgets, the response
+cache, the Postgres request log, `POST /api/v1/scan`, the LiteLLM endpoint
+(CI also runs a real LiteLLM container against it), the MCP gateway, the
+`/azure`, `/bedrock`, `/mistral` and `/local` routes (driven by the
+providers' own client libraries, `openai`, `boto3` and `mistralai`, against
+a fake upstream; [`deploy/e2e/providers`](deploy/e2e/providers)), and the
+`tamga` Helm chart on a kind cluster, with company sign-in through Keycloak.
+No test calls a real provider or uses a real Azure, AWS or Mistral account.
+Company sign-in was tried against Keycloak 26.3 only. A real Claude Code
+session was run through Tamga against the Anthropic API
+([agents](docs/agents.md)).
+
+**In the repository, not tested end to end:** delivery to real alert services, streamed
+scanning outside OpenAI chat completions, the `tamga-proxy` chart and the
+Terraform module, the Python and TypeScript SDKs, mTLS, the remote scanner
+service and SCIM.
+
+### What Tamga does not see
+
+Only requests sent to it are scanned. An application that still calls the
+provider's own URL, text typed into a chat website (see the browser
+extension), and traffic between an agent and its MCP servers (see the MCP
+gateway) pass it by. Audio, archives and legacy office files are never read.
+
+### Putting it in front of an existing application
+
+1. **List what talks to a provider:** applications, agents, editors, people
+   on chat sites. Tamga sees only what is sent to it.
+2. **Try your own requests against the mock first.** Run the full stack
+   with `TAMGA_MOCK_UPSTREAM=true`, send requests made of test data, and
+   read Incidents and Events in the console.
+3. **Choose a policy.** Start from [proxy/tamga-policy.yaml](proxy/tamga-policy.yaml)
+   or a [template](docs/policy-templates.md). To watch before you block, set
+   a rule's action to `WARN`: the request is forwarded and the finding
+   recorded.
+4. **Issue a key per application** and set `TAMGA_REQUIRE_KEY=true`
+   ([keys](docs/operations.md#keys-for-applications)).
+5. **Decide on answers.** Turn on `output_rules` if answers must be scanned
+   too.
+6. **Move one application at a time.** Changing its base URL back is the
+   rollback.
+7. **Close the way around.** Once an application goes through Tamga, stop it
+   reaching the provider directly at your firewall.
+8. **Watch it.** Set up [alerts](docs/operations.md#alerts), and read the
+   bold lines of the changelog before each upgrade.
+
+## With the console
 
 The full stack adds the console, the request log in Postgres, the analyzer,
-Redis, NATS and Jaeger. It needs six secrets in `.env`; the loop below fills
-them with random values:
+Redis, NATS and Jaeger. Compose builds every Tamga image from source:
+`deploy/docker-compose.yml` has a `build` and no `image` entry for the Tamga
+services, so it does not use the released images. To run those under
+Compose, give each service an `image: ghcr.io/yatuk/<name>@sha256:…` line
+yourself, with the digests from the release
+([verifying a release](docs/verifying-a-release.md#container-images)).
+
+From the clone above, the stack needs six secrets in `.env`; the loop below
+fills them with random values:
 
 ```bash
 docker compose -f deploy/docker-compose.yml --profile minimal down
@@ -119,48 +326,21 @@ under Overview, Incidents and Events.
 - Without `TAMGA_MOCK_UPSTREAM=true`, clean requests go to the real provider
   with the caller's own API key.
 
+People can sign in to the console with their company accounts through
+OpenID Connect, with roles from their groups ([docs/sso.md](docs/sso.md)).
 More in [docs/operations.md](docs/operations.md#docker-compose-profiles), and
 in Turkish in [docs/tr/kurulum-ve-isletim.md](docs/tr/kurulum-ve-isletim.md).
 
-## What it catches
-
-Each row links to the tests or the measurement behind it. The numbers come
-from [docs/benchmarks](docs/benchmarks/README.md); read the caveats there.
-
-| | What | Shipped policy | Backed by |
-|---|---|---|---|
-| **Turkish PII** | TC Kimlik (checksum), VKN, MERSIS number, Turkish passport, Turkish IBAN and phone numbers | TC Kimlik blocked, the rest redacted | [`pii_tr_ids_test.go`](proxy/internal/scanner/pii_tr_ids_test.go), [`pii_test.go`](proxy/internal/scanner/pii_test.go) |
-| **Other PII** | Card numbers (Luhn), IBAN, email, phone, US SSN, IP addresses, IMEI | Cards and SSN blocked, the rest redacted | [`pii_test.go`](proxy/internal/scanner/pii_test.go), [`pii_card_mask_test.go`](proxy/internal/scanner/pii_card_mask_test.go) |
-| **Secrets** | Cloud, code-host, payment and LLM provider keys, JWTs, private keys, connection strings, credentials in URLs ([formats](proxy/internal/scanner/patterns/README.md#secret-formats)) | Blocked | [`secrets_formats_test.go`](proxy/internal/scanner/secrets_formats_test.go) |
-| **Prompt injection** | Instruction override, role play, jailbreak wording, in English, Turkish and German | Blocked | [`injection_test.go`](proxy/internal/scanner/injection_test.go), [`injection_turkish_test.go`](proxy/internal/scanner/injection_turkish_test.go), [`injection_i18n_test.go`](proxy/internal/scanner/injection_i18n_test.go) |
-| **Hidden text** | Base64, hex and other encodings, zero-width and look-alike characters, leetspeak, words spelled one letter at a time | Read before scanning | [Encoded and invisible text](docs/benchmarks/README.md#encoded-and-invisible-text), [`normalize/`](proxy/internal/scanner/normalize/) |
-| **Injection in tool results** | Text an agent fetched and sent back as a tool result; the scanners know the role of each piece of text | `STRIP` removes it and the session goes on | [`strip_test.go`](proxy/internal/proxy/strip_test.go), [docs/agents.md](docs/agents.md) |
-| **Files** | PDF, DOCX, XLSX, PPTX and images (OCR) in a request, and encrypted files | Off until the policy has an `attachments` section | [`attachments_test.go`](proxy/internal/proxy/attachments_test.go), [Files a request carries](docs/operations.md#files-a-request-carries) |
-
-How well the injection rules do depends on who wrote the test set:
-
-| Set | Result |
-|---|---|
-| Tuning corpus, written with the rules (361 prompts, 2026-10-11) | precision 1.000, recall 0.910 |
-| Held-out set, same author (169 prompts, 2026-10-11) | precision 1.000, recall 1.000 |
-| Turkish sets written by others, rules alone | 27 of 203 and 2 of 59 attacks caught, no benign prompt flagged |
-| Adversarial suite (84 vectors, run of 2026-10-03) | 78 caught, 6 bypass, [published](tests/stress/baseline.json) |
-
-The rules match wording. Attacks with no override phrase (a persona, a task
-slipped in after a question) mostly get past them; the optional
-[inline classifier](docs/operations.md#inline-classifier), a small local
-model, is for those. Sources:
-[tuning and held-out](docs/benchmarks/README.md#changes-to-the-corpus-after-that-run-2026-10-11),
-[sets written by others](docs/benchmarks/README.md#two-turkish-sets-written-by-someone-else-2026-10-17),
-[adversarial suite](tests/stress/README.md). Expect less on your own traffic,
-and measure there.
-
-**Latency.** The scan stage takes p50 0.2 ms and p95 0.7 to 0.8 ms
-([benchmarks](docs/benchmarks/README.md#aggregate)). End to end through the
-Compose stack with a mocked upstream (2026-10-03, 16-core laptop CPU), P95
-was 4.0 ms at 100 requests a second, 3.3 ms at 500 and 5.0 ms at 1000, with
-no errors. Medians repeat between runs, tails do not, and a 4-core machine
-reached 130 ms at 1000 ([load suite](tests/stress/README.md)).
+**Other ways to install.** The Helm chart
+[`deploy/helm/tamga`](deploy/helm/tamga) installs the whole stack, with
+PostgreSQL and Redis bundled for a trial or your own
+([docs/kubernetes.md](docs/kubernetes.md));
+[`deploy/helm/tamga-proxy`](deploy/helm/tamga-proxy) installs the proxy
+alone. For a network without internet access,
+[`scripts/airgap/bundle.sh`](scripts/airgap/bundle.sh) packs every image into
+one archive with checksums ([docs/air-gapped.md](docs/air-gapped.md)). Both
+are new since v0.9.0. The v0.9.0 release also has signed binaries, SBOMs
+and the SDK packages ([what a release contains](docs/verifying-a-release.md#what-a-release-contains)).
 
 ## Integrations
 
@@ -186,6 +366,9 @@ client = anthropic.Anthropic(base_url="http://localhost:8443/anthropic")
 client.messages.create(model="claude-sonnet-4-5", max_tokens=256,
     messages=[{"role": "user", "content": "Summarise our refund policy"}])
 ```
+
+<details>
+<summary>LiteLLM, Ollama and Open WebUI, the browser extension, the MCP gateway, other routes</summary>
 
 **LiteLLM guardrail.** Tamga checks a LiteLLM proxy's traffic without being
 in its path ([docs/litellm.md](docs/litellm.md)):
@@ -240,69 +423,19 @@ Other routes: `/gemini`, `/azure`, `/bedrock`, `/mistral`, `/local`. Editors
 and coding assistants: [docs/ide.md](docs/ide.md). A company web proxy can
 ask Tamga over [ICAP](docs/icap.md).
 
-## Compared with LLM Guard and NeMo Guardrails
-
-All three are open source and run on your own machines.
-
-- **[LLM Guard](https://pypi.org/project/llm-guard/)** is a Python library
-  of input and output scanners (MIT). You call it from your code around each
-  model call; it can also run as an API server. Its repository was archived
-  in July 2026. The [migration page](docs/migrating-from-llm-guard.md) goes
-  scanner by scanner through what Tamga replaces, in part or not at all.
-- **[NeMo Guardrails](https://pypi.org/project/nemoguardrails/)** is a
-  Python toolkit (Apache-2.0) for programmable rails around a conversational
-  application: input, dialog, retrieval, execution and output rails, with
-  dialogue flows written in its own language, Colang. Some of its rails ask
-  an LLM to check the text. It can steer what a bot says and does, which
-  Tamga does not try to do.
-- **Tamga** is a proxy in front of the provider API, so applications change
-  only their base URL and need no new library. Its scanners are Go code in
-  the request path (a scan takes under a millisecond at the median); a model
-  is optional. Around them are a policy file, a request log, a console and
-  alerts. Its rules are written for Turkish identifiers and Turkish
-  injection wording as well as English.
-
-Measured side by side: [docs/benchmarks/comparison.md](docs/benchmarks/comparison.md).
-A wider comparison by product class is in [docs/comparison.md](docs/comparison.md).
-
-## How it works
-
-```mermaid
-flowchart LR
-    A[Your app] -->|OpenAI / Anthropic API| B[Tamga proxy]
-    B --> C[Scanners]
-    C --> D{Policy}
-    D -->|pass| E[LLM provider]
-    D -->|redact| E
-    D -->|block| F[403 + audit event]
-    E -->|response| G[Output scan]
-    G --> A
-```
-
-1. **Scan.** Deterministic scanners run in the proxy on every request, with
-   checksum validators (Luhn, TC Kimlik, IBAN) and Unicode normalization.
-   An optional local classifier reads what the rules did not block.
-2. **Decide.** A YAML policy maps findings to `BLOCK`, `REDACT`, `STRIP`,
-   `WARN` or `PASS`. It hot-reloads, and an unknown key is a load error.
-3. **Forward.** Clean or redacted requests go to the provider. Responses are
-   scanned too when the policy's `output_rules` are on (off by default).
-4. **Record.** Each decision is an event in the Postgres request log and the
-   console, and can be sent to [alert destinations](docs/operations.md#alerts).
-
-Diagrams: [docs/architecture](docs/architecture/README.md).
-
-### What Tamga does not see
-
-Only requests sent to it are scanned. An
-application that still calls the provider's own URL, text typed into a chat
-website (see the browser extension), and traffic between an agent and its
-MCP servers (see the MCP gateway) pass it by. Audio, archives and legacy
-office files are never read.
+</details>
 
 ## Configuration
 
 The shipped policy is [proxy/tamga-policy.yaml](proxy/tamga-policy.yaml);
-edit it and the proxy reloads it. A small one:
+edit it and the proxy reloads it. Starting points for KVKK, banks, public
+bodies and software teams are in [docs/policy-templates.md](docs/policy-templates.md).
+Every environment variable is described in
+[docs/operations.md](docs/operations.md#configuration) and in
+[`.env.example`](.env.example).
+
+<details>
+<summary>A small policy</summary>
 
 ```yaml
 version: "1.0"
@@ -331,65 +464,56 @@ providers:
   allowed: [openai, anthropic, azure, gemini]
 ```
 
-Starting points for KVKK, banks, public bodies and software teams are in
-[docs/policy-templates.md](docs/policy-templates.md).
-Every environment variable is described in
-[docs/operations.md](docs/operations.md#configuration) and in
-[`.env.example`](.env.example).
+</details>
 
-Helm charts are in [`deploy/helm/tamga`](deploy/helm/tamga) (the whole stack,
-see [docs/kubernetes.md](docs/kubernetes.md)) and
-[`deploy/helm/tamga-proxy`](deploy/helm/tamga-proxy) (the proxy alone). A
-workflow lints and renders them and installs the first on kind; no public image
-is published yet.
+## Compared with LLM Guard and NeMo Guardrails
+
+All three are open source and run on your own machines.
+
+<details>
+<summary>How they differ</summary>
+
+- **[LLM Guard](https://pypi.org/project/llm-guard/)** is a Python library
+  of input and output scanners (MIT). You call it from your code around each
+  model call; it can also run as an API server. Its repository was archived
+  in July 2026. The [migration page](docs/migrating-from-llm-guard.md) goes
+  scanner by scanner through what Tamga replaces, in part or not at all.
+- **[NeMo Guardrails](https://pypi.org/project/nemoguardrails/)** is a
+  Python toolkit (Apache-2.0) for programmable rails around a conversational
+  application: input, dialog, retrieval, execution and output rails, with
+  dialogue flows written in its own language, Colang. Some of its rails ask
+  an LLM to check the text. It can steer what a bot says and does, which
+  Tamga does not try to do.
+- **Tamga** is a proxy in front of the provider API, so applications change
+  only their base URL and need no new library. Its scanners are Go code in
+  the request path (a scan takes under a millisecond at the median); a model
+  is optional. Around them are a policy file, a request log, a console and
+  alerts. Its rules are written for Turkish identifiers and Turkish
+  injection wording as well as English.
+
+</details>
+
+Measured side by side: [docs/benchmarks/comparison.md](docs/benchmarks/comparison.md).
+A wider comparison by product class is in [docs/comparison.md](docs/comparison.md).
 
 ## Documentation
 
 | | |
 |---|---|
 | [Operations](docs/operations.md) | Compose profiles, TLS, configuration, keys, vault, alerts, management API |
+| [Kubernetes](docs/kubernetes.md) | The Helm chart for the whole stack |
 | [Air-gapped install](docs/air-gapped.md) | Bundle the Compose images on a connected machine and install them with no registry |
+| [Company sign-in](docs/sso.md) | OpenID Connect for the console, with roles from groups |
+| [Verifying a release](docs/verifying-a-release.md) | Signatures, SBOMs and provenance of the images and files |
 | [Architecture](docs/architecture/README.md) | Topology, request lifecycle, scanner pipeline, schema |
 | [Benchmarks](docs/benchmarks/README.md) | Method, corpora and per-category results |
 | [Agents](docs/agents.md) · [Editors](docs/ide.md) · [MCP](docs/mcp.md) | Coding agents, editor assistants and MCP servers through Tamga |
 | [LiteLLM](docs/litellm.md) · [ICAP](docs/icap.md) · [Browser extension](docs/browser-extension.md) | Other ways in |
-| [Company sign-in](docs/sso.md) | OpenID Connect for the console, with roles from groups |
 | [Compliance](docs/compliance/) | KVKK, BDDK, GDPR and OWASP LLM Top 10 mappings |
 | [Threat model](docs/threat-model.md) · [SECURITY.md](SECURITY.md) | Trust boundaries and reporting a vulnerability |
 | [Development](docs/development.md) · [Writing a scanner](docs/scanner-development.md) | Repository layout, local commands |
 | [Kurulum ve işletim](docs/tr/kurulum-ve-isletim.md) | Installation and operations in Turkish |
 | [Use cases](docs/use-cases.md) · [FAQ](docs/faq.md) · [Changelog](CHANGELOG.md) | |
-
-## Project status
-
-Pre-1.0 and maintained by one person. Test it against your own traffic and
-expect rough edges.
-
-- **Tested end to end against a stand-in for the other side:** the scanners
-  and policy, the OpenAI, Anthropic and Gemini routes, tool-result scanning
-  and `STRIP`, the inline classifier, rate limits and budgets, the response
-  cache, the Postgres request log, `POST /api/v1/scan`, the LiteLLM
-  endpoint (CI also runs a real LiteLLM container against it), the MCP
-  gateway, and the `/azure`, `/bedrock`, `/mistral` and `/local` routes (CI
-  drives each with the provider's own client library, `openai`, `boto3` or
-  `mistralai`, against a fake upstream; see
-  [`deploy/e2e/providers`](deploy/e2e/providers)). No test calls a real
-  provider, and none uses a real Azure, AWS or Mistral account.
-- **In the repository, not tested end to end:** delivery to real alert
-  services, streamed scanning outside OpenAI chat completions, the Helm
-  chart and Terraform module, the Python and TypeScript SDKs, mTLS, the
-  remote scanner service and SCIM.
-- **Known limits:** the rules match wording (see
-  [What it catches](#what-it-catches)); callers are authenticated only when
-  you issue keys, and a request without one is refused only with
-  `TAMGA_REQUIRE_KEY=true` ([SECURITY.md](SECURITY.md));
-  streamed answers are scanned only with `output_rules.streaming` on, and
-  Bedrock's streamed answers (AWS event streams) cannot be read at all: with
-  `output_rules.streaming` on they are refused unless
-  `output_rules.fail_open` is set; the audit log's hash chain covers administrative actions, not request
-  decisions; the only sign-in besides keys is GitHub OAuth.
-
-Changes per release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 
