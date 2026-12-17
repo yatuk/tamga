@@ -55,13 +55,21 @@ package scanner
 // hold tool_destination findings (output_rules.tool_destinations). A
 // request a build of 1.11.0 forwarded and cached the answer to can be one
 // this build blocks.
-const ScannerVersion = "1.12.0"
+//
+// 1.13.0: what a coding agent sends with every request makes fewer
+// findings. "act as" counts only where it starts a word; a command a tool
+// description names without ordering it run is quoted_injection and not
+// tool_fetch (injection_tooldef.go); an address whose top-level domain is
+// all digits ("chartkit@4.2.1") is not an e-mail; a 40-character string
+// without a label is aws_secret_key_raw only with a digit, an upper-case
+// and a lower-case letter. Nothing is found that 1.12.0 did not find.
+const ScannerVersion = "1.13.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
-	"pii":                "1.5.0", // mersis_no, imei, passport_tr, license_plate_tr (pii_tr_ids.go)
-	"injection":          "1.4.0", // what a text only quotes while it discusses it is quoted_injection
-	"secret":             "1.2.0", // read in the folded reading with the case kept, with positions
+	"pii":                "1.6.0", // no e-mail whose top-level domain is all digits
+	"injection":          "1.5.0", // "act as" starts a word; a command a tool description names is quoted_injection
+	"secret":             "1.3.0", // aws_secret_key_raw needs a digit, an upper-case and a lower-case letter
 	"content_moderation": "1.0.0",
 	"jailbreak":          "1.6.0", // what a text only quotes while it discusses it is quoted_injection
 	"custom":             "1.1.0", // patterns are also run on the normalised readings

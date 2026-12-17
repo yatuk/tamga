@@ -716,6 +716,12 @@ func validEmailRFC5322Pragmatic(s string) bool {
 			return false
 		}
 	}
+	// No top-level domain is all digits (RFC 3696, section 2). What looks
+	// like an address there is a package pinned to a version, "chartkit@4.2.1",
+	// or a user at an IP address, which is written in brackets.
+	if allDigits(domain[strings.LastIndexByte(domain, '.')+1:]) {
+		return false
+	}
 	return true
 }
 
@@ -754,6 +760,16 @@ func validTRPhone(s string) bool {
 	default:
 		return false
 	}
+}
+
+// allDigits reports whether s is one or more ASCII digits.
+func allDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
 }
 
 func allSameDigit(d string) bool {
