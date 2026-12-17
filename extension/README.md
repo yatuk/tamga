@@ -32,6 +32,19 @@ status paragraph above is about the first three only. The flows above that were 
 run end to end under Node, from the page through the worker's handler to a
 fake Tamga (`test/flows.test.js`); the [live-test
 checklist](#live-test-checklist) is what is left to confirm on the sites.
+`test/browser/live.test.js` goes one step further: it loads the unpacked
+extension in a real Chromium (Playwright) on local copies of the three
+fixture pages and sends its scans to a local stand-in for
+`POST /api/v1/scan`. It tried a paste of a clean text, of the sample id
+`10000000146` and of a text of about 12,000 characters, a paste followed at
+once by Enter, a drop of text, and Tamga refusing the connection, not
+answering within the timeout, answering 401, 503 and 500, and coming back,
+each under both fail modes. A text counts as sent when it reached the page's
+own send handler. Not proven by it: any real site (the pages are fixtures,
+and the sites' own editors treat paste and drop their own way), Firefox, Edge,
+or another interface language. Run it with `npm ci` and `npx playwright
+install chromium` in this directory, then `npm run test:browser`;
+`node --test` skips it.
 Those sites change their markup without notice. Try it
 on each site yourself before relying on it, and read
 [what it does not cover](../docs/browser-extension.md#what-it-does-not-cover).
@@ -41,7 +54,8 @@ load it unpacked, or pack and sign it yourself and install it by policy:
 [docs/browser-extension.md](../docs/browser-extension.md).
 
 Chrome and Edge (version 111 or later) and Firefox (140 or later), Manifest
-V3, from the same sources. No dependencies. For Chromium the files in this
+V3, from the same sources. No runtime dependencies (Playwright is a
+devDependency of the browser test only). For Chromium the files in this
 directory are the extension; for Firefox, `node tools/package.js firefox`
 writes the manifest Firefox needs ([Firefox](#firefox)).
 
@@ -272,6 +286,7 @@ src/content/ui.js           the notice, in a closed shadow root
 src/content/adapters/       one module per site, and the generic fallback
 tools/package.js         the package for each browser, and the Firefox manifest
 test/                    node --test; fixtures under test/fixtures/
+test/browser/            real Chromium, npm run test:browser
 ```
 
 - The key is read by the service worker and by the options page. Content

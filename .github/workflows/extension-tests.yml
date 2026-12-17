@@ -1,7 +1,7 @@
 name: Browser Extension
 
-# The extension has no dependencies and no build step: its tests need Node
-# and nothing else, so nothing is installed here.
+# The unit tests need Node and nothing else. The browser job installs
+# Playwright and Chromium and runs the unpacked extension against local pages.
 
 on:
   pull_request:
@@ -37,3 +37,27 @@ jobs:
 
       - name: Tests
         run: node --test
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: extension
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Node version
+        run: node --version
+
+      - name: Install Playwright
+        run: npm ci
+
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        env:
+          TAMGA_EXT_BROWSER: "1"
+        run: npm run test:browser
