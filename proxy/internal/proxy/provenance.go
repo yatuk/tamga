@@ -64,6 +64,12 @@ func taintRank(f scanner.Finding) int {
 func requestTaint(set policy.ProvenanceSettings, segs []extract.Segment, findings []scanner.Finding, scores map[int]float64) *provenanceTaint {
 	bySeg := make(map[int]taintSource)
 	for _, f := range findings {
+		// A protobuf body (Cursor's agent) has no roles: its text is read
+		// field by field, and which field is a tool's output is not known.
+		// A finding in it counts as one without a role does.
+		if f.Seg >= 0 && f.Seg < len(segs) && segs[f.Seg].Encoding == extract.EncodingProto {
+			f.Role = ""
+		}
 		if f.Role != "" && f.Role != string(extract.RoleTool) {
 			continue
 		}
