@@ -34,7 +34,8 @@
   have to be masked inside one blocks the request). New setting
   `scan.unreadable_request` (PASS, WARN or BLOCK) gives a request body with
   content and no readable text a `request_unreadable` finding; unset,
-  nothing changes.
+  nothing changes. The shipped policy sets BLOCK: a route that must carry
+  raw binary request bodies needs WARN or PASS.
 
 ### Added
 - Protobuf request bodies (`application/proto`, Connect, gRPC) are read by

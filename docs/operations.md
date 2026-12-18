@@ -2349,9 +2349,9 @@ it). The category says why:
 An empty body, a multipart upload (files are the `attachments` section's) and
 a JSON body (`scan.on_malformed`) are never unreadable in this sense. A
 request that got the finding carries `X-Tamga-Request-Unreadable: <category>`.
-Left out, nothing changes: no finding, as before. A route that must carry
-binary request bodies (audio or image bytes posted as raw data) needs `WARN`
-or `PASS`.
+Left out, nothing changes: no finding, as before. The shipped policy sets
+`BLOCK`; a route that must carry binary request bodies (audio or image bytes
+posted as raw data) needs `WARN` or `PASS`.
 
 ## Analyzer
 
