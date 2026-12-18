@@ -30,6 +30,22 @@ type TopicScorer interface {
 
 // ScoreTopics asks the service's topic model about texts.
 func (c *Client) ScoreTopics(ctx context.Context, requestID string, texts, topics []string) ([]TopicResult, error) {
+	out := make([]TopicResult, 0, len(texts))
+	for start := 0; start < len(texts); start += maxTopicTextsPerCall {
+		part, err := c.scoreTopicsBatch(ctx, requestID, texts[start:min(len(texts), start+maxTopicTextsPerCall)], topics)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, part...)
+	}
+	return out, nil
+}
+
+// maxTopicTextsPerCall is the most texts the service takes in one
+// ClassifyTopics call (MAX_TOPIC_TEXTS in classifier/app/server.py).
+const maxTopicTextsPerCall = 32
+
+func (c *Client) scoreTopicsBatch(ctx context.Context, requestID string, texts, topics []string) ([]TopicResult, error) {
 	resp, err := c.stub.ClassifyTopics(ctx, &pb.TopicsRequest{RequestId: requestID, Texts: validUTF8(texts), Topics: validUTF8(topics)})
 	if err != nil {
 		return nil, err
