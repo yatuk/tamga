@@ -180,10 +180,12 @@ func scanI18nRegex(text string, st *scanStop) []struct {
 		def        injectionPatternDef
 		source     string
 	}
-	lower := strings.ToLower(text)
-	// The gate words of all the rules are looked up in one pass.
+	// The gate words of all the rules are looked up in one pass. A rule that
+	// is let through is run only where a match of it can start
+	// (regex_starts.go).
+	lower, odd := lowerKeepLen(text)
 	gates := i18nGates()
-	have := gates.found(lower)
+	have := gates.found(strings.ToLower(text))
 	for i, p := range i18nRegexPatterns {
 		if st.stopped() {
 			break
@@ -191,7 +193,8 @@ func scanI18nRegex(text string, st *scanStop) []struct {
 		if !gates.open(have, i) {
 			continue
 		}
-		for _, loc := range p.re.FindAllStringIndex(text, -1) {
+		locs := findAllStarts(p.re, text, lower, odd)
+		for _, loc := range locs {
 			// Store matched text as phrase so downstream dedup has a stable key
 			// extracted from the correct text layer (not re-extracted later
 			// from possibly-misaligned original offsets).
