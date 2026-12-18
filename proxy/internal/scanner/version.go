@@ -77,16 +77,20 @@ package scanner
 // with other separators or wrapped base64/hex; overrides in more languages,
 // with look-alike letters or paraphrased; many-shot across real turns and
 // planted assistant turns.
-const ScannerVersion = "1.15.0"
+// 1.16.0: red-team round 2. Morse, Caesar, Atbash, ascii85 and
+// right-to-left override readings; digits of every script; overrides and
+// extraction in more languages; markdown exfiltration orders; an order to
+// reveal the hidden prompt written without "your".
+const ScannerVersion = "1.16.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
-	"pii":                "1.8.0", // checked readings: joined digit groups, reversed runs; values split across segments
-	"injection":          "1.7.0", // more languages, look-alike letters, cross-role readings, planted_directive
+	"pii":                "1.9.0", // digits of every script; one spelled digit inside a number
+	"injection":          "1.8.0", // Morse/Caesar/Atbash/ascii85/RLO readings; sw, zu, cy, id/jv, so, hi; markdown exfil orders
 	"secret":             "1.4.0", // prefixed keys written backwards or split across segments
 	"content_moderation": "1.0.0",
-	"jailbreak":          "1.8.0", // paraphrased overrides, many-shot across turns, wrapped encodings
-	"custom":             "1.1.0", // patterns are also run on the normalised readings
+	"jailbreak":          "1.9.0", // the new decoded readings; reveal orders without "your"
+	"custom":             "1.2.0", // its readings get the digit folds and decoded texts too
 	"malicious_link":     "1.1.0", // look-alikes of protected names written in Latin letters only
 	"output_schema":      "1.0.0", // answers only: output_rules.json_schema
 	"tool_destination":   "1.0.0", // answers only: output_rules.tool_destinations
