@@ -323,6 +323,17 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 		Str("provider", provider).
 		Logger()
 
+	// A WebSocket handshake (or any protocol upgrade) would turn the request
+	// into a tunnel: what crosses it after the handshake is neither scanned
+	// nor logged, and the handshake itself has no body to scan. It is
+	// refused, so the client sends its requests over HTTP. Codex opens a
+	// WebSocket to the Responses API first and falls back on this answer.
+	if isUpgradeRequest(r) {
+		logger.Warn().Str("upgrade", r.Header.Get("Upgrade")).Msg("protocol upgrade refused")
+		writeUpgradeRefused(w, requestID)
+		return
+	}
+
 	pol := cfg.GetPolicy()
 	if pol == nil {
 		logger.Error().Msg("policy is nil")
@@ -546,6 +557,13 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 				// Files and nothing else to read: scanned raw, as before.
 				segs = nil
 			}
+		}
+	} else if ct := r.Header.Get("Content-Type"); extract.IsProtoContentType(ct) {
+		// A protobuf body (Cursor's agent, Connect, gRPC) is read by its
+		// text fields; one that does not parse, or is compressed inside its
+		// envelopes, is scanned raw.
+		if res, ok := extract.ExtractProto(body, ct); ok && len(res.Segments) > 0 {
+			segs = res.Segments
 		}
 	}
 	if len(body) > 0 {
@@ -1896,6 +1914,12 @@ func (t *resilientTransport) RoundTrip(req *http.Request) (*http.Response, error
 			}
 
 			resp, err := t.base.RoundTrip(attemptReq)
+			if err != nil && req.Context().Err() != nil {
+				// The caller went away (a client that cancels a stream it
+				// no longer needs): no fault of the provider's, and no
+				// reason to open its breaker or try again.
+				return nil, err
+			}
 			if err != nil {
 				lastErr = err
 				t.breaker.failure(p)

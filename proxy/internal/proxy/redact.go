@@ -118,6 +118,11 @@ var errNothingMasked = errors.New(redactNothing)
 // redactSegments masks the targets in a body that was read by segment. The
 // rewrite is confirmed by reading the new body back (extract.RewriteChecked).
 func redactSegments(provider string, body []byte, segs []extract.Segment, targets []scanner.Finding, vaultOn bool) ([]byte, map[string]string, error) {
+	if len(segs) > 0 && segs[0].Encoding == extract.EncodingProto {
+		// A protobuf field is masked in place, at its own length: the
+		// vault's placeholders would change it.
+		vaultOn = false
+	}
 	edits, mapping := maskEdits(segs, targets, vaultOn)
 	if len(edits) == 0 {
 		return nil, nil, errNothingMasked

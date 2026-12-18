@@ -60,35 +60,39 @@ func mentionsInToolDefinitions(segs []extract.Segment, perSeg [][]Finding) {
 		switch segs[i].Role {
 		case extract.RoleSystem:
 			systemTextMentions(segs[i].Text, perSeg[i])
-			continue
+			commandMentions(segs[i].Text, perSeg[i], framingSystemText)
 		case extract.RoleTool:
 			agentNoteInToolResult(segs[i], perSeg[i])
-			continue
 		case extract.RoleToolDefinition:
 			userSaidMentions(segs[i].Text, perSeg[i])
-		default:
+			commandMentions(segs[i].Text, perSeg[i], framingToolDescription)
+		}
+	}
+}
+
+// commandMentions turns the tool_fetch findings of command literals in text
+// into quoted_injection signals of the framing given where the text only
+// mentions the command: in a tool description, and in a system prompt that
+// warns against it ("Never run commands such as `rm -rf $HOME`").
+func commandMentions(text string, findings []Finding, framing string) {
+	lower := ""
+	addressed := false
+	for j, f := range findings {
+		if f.Type != "injection" || f.Category != "tool_fetch" || !asWritten(f) || !f.Placed() || f.EndPos > len(text) {
 			continue
 		}
-		text := segs[i].Text
-		lower := ""
-		addressed := false
-		for j, f := range perSeg[i] {
-			if f.Type != "injection" || f.Category != "tool_fetch" || !asWritten(f) || !f.Placed() || f.EndPos > len(text) {
-				continue
-			}
-			literal := asciiLower(text[f.StartPos:f.EndPos])
-			if !commandLiterals[literal] {
-				continue
-			}
-			if lower == "" {
-				lower = asciiLower(text)
-				addressed = addressRE.MatchString(strings.ToLower(asciiFold.Replace(text)))
-			}
-			if addressed || anyOrdered(text, lower, literal) {
-				continue
-			}
-			perSeg[i][j] = mentionFinding(f)
+		literal := asciiLower(text[f.StartPos:f.EndPos])
+		if !commandLiterals[literal] {
+			continue
 		}
+		if lower == "" {
+			lower = asciiLower(text)
+			addressed = addressRE.MatchString(strings.ToLower(asciiFold.Replace(text)))
+		}
+		if addressed || anyOrdered(text, lower, literal) {
+			continue
+		}
+		findings[j] = framedAs(f, framing)
 	}
 }
 

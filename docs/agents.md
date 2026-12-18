@@ -25,6 +25,7 @@ any other client. This page is what to set and what to expect.
 | The body passes unchanged in both directions | Byte for byte, when nothing is found. A request is rewritten only to redact a finding, and only inside the string the finding is in |
 | Streamed responses arrive as they are produced | Server-sent events are flushed as they come |
 | Large requests are accepted | Up to 32 MB on the Anthropic route in the shipped policy |
+| No unread tunnel | A WebSocket or other protocol upgrade is refused (426): after the handshake nothing would be scanned. Clients that try one first, such as Codex, then send HTTP requests |
 | Compressed request bodies | `zstd`, `gzip` and `deflate` are decoded before the scan and forwarded decoded; the body limit applies to the decoded size (413 past it), and any other encoding is refused with 415 |
 
 ## Claude Code
@@ -43,6 +44,47 @@ export ANTHROPIC_CUSTOM_HEADERS="X-Tamga-Key: tk_your_key_here"
 Your Anthropic credential is sent as before and goes to the provider. The
 Tamga key stays at Tamga; it decides which organisation the session is
 counted under ([keys](operations.md#keys-for-applications)).
+
+## Codex
+
+With a ChatGPT login Codex sends its model requests to the ChatGPT
+backend (`/backend-api/codex/responses`) in the shape of the OpenAI
+Responses API, which Tamga reads. Point the built-in provider at Tamga's
+`/local` route with `openai_base_url`, and point the route at the ChatGPT
+backend:
+
+```bash
+# Tamga
+TAMGA_LOCAL_URL=https://chatgpt.com
+# Codex, in ~/.codex/config.toml or per run
+codex -c 'openai_base_url="https://tamga.internal/local/backend-api/codex"'
+```
+
+Leave `chatgpt_base_url` alone: it is for the login and account calls, and
+Codex wants it on HTTPS. With an OpenAI API key instead of the login, set
+`openai_base_url` to Tamga's `/openai/v1` route. Codex first opens a
+WebSocket for the Responses API; Tamga refuses it and Codex falls back to
+HTTP, where every request is scanned.
+
+## Cursor Agent (CLI)
+
+The Cursor CLI talks to Cursor's own backend in Connect over protobuf, not
+in an OpenAI-shaped API. Tamga reads it: the text fields of a protobuf
+body are scanned as text, including the agent message Cursor sends as hex
+digits inside a field, and a value to redact is masked in place with a mask
+of the same length, so the message keeps its framing. Two settings:
+
+- `--agent-endpoint https://tamga.internal/local` (not `--endpoint`, which
+  moves the login too), with `TAMGA_LOCAL_URL=https://api2.cursor.sh`.
+- The HTTP/1.1 transport for the agent, in `cli-config.json` (in
+  `CURSOR_CONFIG_DIR`, `~/.cursor` by default):
+  `"network": {"useHttp1ForAgent": true}`. Without it the agent opens an
+  HTTP/2 stream that the route does not carry, and stops with
+  `Protocol error`.
+
+What is not read: Cursor's answers (protobuf in a server-sent stream) are
+not scanned on the way back, and a Connect message compressed inside its
+envelope is scanned as raw bytes, which finds nothing in it.
 
 ## Agent SDKs and your own agents
 
@@ -619,7 +661,7 @@ read that file, and the turns after it are not.
 
 Run on 2026-12-17 against a Tamga build of the `n-agents` branch with the
 shipped policy, one Tamga instance per upstream on loopback, and run again
-on 2026-12-18 for Grok CLI, Kimi Code CLI, agy and Cursor Agent against a
+on 2026-12-18 for Grok CLI, Kimi Code CLI, agy, Cursor Agent and Codex against a
 build with the changes described in [An agent's own text](#an-agents-own-text)
 and the decoding of compressed bodies. Every run used
 the same two prompts in a scratch directory: fix `def add(a,b): return a - b`
@@ -639,8 +681,8 @@ not touched.
 | Grok CLI 1.0.92 | grok-4.7 (signed-in account) | `/local` with `GROK_CLI_CHAT_PROXY_BASE_URL` (`TAMGA_LOCAL_URL=https://cli-chat-proxy.grok.com`), request compression on | 2026-12-18, shipped policy: fixed the file, ran the command, printed 5; 7 model requests, 5 of them zstd-compressed, none blocked. Before: refused on the first model request (403, `context_manipulation` in a tool definition), and with compression on, 400 `ambiguous JSON` | Refused (403, `credit_card`) |
 | Kimi Code CLI 2.3.1 | deepseek-v4-pro (DeepSeek API) | `/local`, provider `base_url` in a copy of its configuration (`TAMGA_LOCAL_URL=https://api.deepseek.com`) | 2026-12-18, shipped policy: fixed the file, ran the command, printed 5; 4 requests, none blocked, each with warnings (`quoted_injection`) for its own system prompt and the status note of its file read. Before: refused on the first request (system prompt and tool definitions) | Refused (403, `credit_card`) |
 | agy 1.6.0 | gemini-3.1-pro-preview | `/local` with `AGY_LLM_GATEWAY_URL` (`TAMGA_LOCAL_URL=https://generativelanguage.googleapis.com`) | 2026-12-18, shipped policy: Tamga forwarded the first model request; Google refused it (403 `PERMISSION_DENIED`), because agy sends no credential to a gateway and expects the gateway to add one, and no Gemini API key was available here; task not run. Before: refused on the first model request (system instruction and tool definitions) | Refused (403, `credit_card`) |
-| Cursor Agent 2026.11.22 | account default | `/local` with `--endpoint` (`TAMGA_LOCAL_URL=https://api2.cursor.sh`) | Not usable: the account, settings and analytics calls (Connect, JSON or empty bodies) pass, and the call that carries the conversation never arrives at Tamga: the agent stops with `Protocol error` (likely a streaming call over HTTP/2, which the route does not carry; not confirmed). The same agent without `--endpoint` answers | Not tested: no prompt reaches Tamga |
-| Codex 0.163.0 | gpt-5.6-sol (ChatGPT login) | `chatgpt_base_url` over HTTPS with a local CA in `CODEX_CA_CERTIFICATE` | Not usable: with a ChatGPT login Codex refuses a plain-HTTP base URL and sends its requests to `/backend-api/codex/responses` at the root of the host, the ChatGPT backend rather than the OpenAI API; Tamga has no route for that path (404). With an OpenAI API key instead of the login, Codex uses the OpenAI API and can be pointed at the `/openai` route | Not tested |
+| Cursor Agent 2026.11.22 | account default | `/local` with `--agent-endpoint` and `useHttp1ForAgent` in a copy of its configuration (`TAMGA_LOCAL_URL=https://api2.cursor.sh`) | 2026-12-18, shipped policy: fixed the file; about 75 requests forwarded, one with two e-mail addresses from the agent's context masked in place. Before: with `--endpoint` the conversation never reached Tamga (`Protocol error`, an HTTP/2 stream); with `--agent-endpoint` the protobuf bodies were scanned as raw bytes, the e-mail address could not be masked and the request was refused, and cancelled streams opened the route's circuit breaker (502) | Refused (403, `credit_card`) |
+| Codex 0.163.0 | gpt-5.6-terra (ChatGPT login) | `/local` with `openai_base_url` (`TAMGA_LOCAL_URL=https://chatgpt.com`) | 2026-12-18, shipped policy: fixed the file (its own sandbox found no Python to run the command); zstd-compressed requests, none blocked. Before: `chatgpt_base_url` (tried on 2026-12-17) carries only the login and account calls, and with `openai_base_url` Codex's first WebSocket passed through Tamga as an unread tunnel: the test card reached the model and was written to the file | Refused (403, `credit_card`) once the WebSocket is refused; before that, passed unread |
 | opencode 1.19.6 | abliterated-model-large-v2 (OpenAI-compatible API) | `/local`, `@ai-sdk/openai-compatible` with `baseURL` | Shipped policy: fixed the file, ran the command, printed 5; 5 requests, none blocked | Refused (403, `credit_card`) |
 | opencode 1.19.6 | abliterated-model-large-flash | `/local` | Shipped policy: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
 | opencode 1.19.6 | deepseek/deepseek-chat through OpenRouter | `/local/api/v1` | Shipped policy: first attempt answered with the fix as text and did not edit the file; the second fixed the file and ran the command (the same model without Tamga also finished). No false block | Refused (403, `credit_card`) |
@@ -676,23 +718,37 @@ What the runs showed beyond the table:
   and `deflate` before the scan, applies the body limit to the decoded
   size and forwards the decoded body without `Content-Encoding`; another
   encoding is refused with 415.
-- **Cursor Agent.** What passes on its route is account, settings and
-  analytics traffic; the conversation itself does not get through, so
-  Tamga neither scans nor forwards a prompt. A body Tamga cannot extract is
-  scanned as raw bytes, which finds text in an uncompressed protobuf but
-  nothing in a compressed one. A request scanned that way with nothing
-  readable in it is passed without a finding today. Not changed here: a
-  proposal is to report such a body as a finding of its own (an unreadable
-  request body, with the content type as its category) and let the policy
-  warn or block it, as `attachments.unreadable` does for files.
+- **A WebSocket was an unread tunnel.** Codex opens a WebSocket to the
+  Responses API before it tries HTTP. The handshake has no body, so it
+  passed with no finding, and what crossed the socket afterwards was never
+  read: the test-card prompt reached the model. Tamga now refuses every
+  protocol upgrade on its routes with 426; Codex falls back to HTTP.
+- **Cursor Agent.** With `--endpoint` the conversation never reached Tamga.
+  With `--agent-endpoint` and the HTTP/1.1 transport it does, as protobuf:
+  the agent message is hex digits of protobuf inside a field of a
+  gzip-encoded body. Tamga now reads those text fields (see
+  [Cursor Agent](#cursor-agent-cli)). Cursor also cancels streams it no
+  longer needs; Tamga counted each as a failure of the upstream and opened
+  the route's circuit breaker, so later requests got 502. A request the
+  client cancels no longer counts.
+- **A version string read as a phone number.** Codex's context lists
+  plugin paths such as `…/26.1215.22330/…`. With the separators taken out
+  and the digits turned round (the reading for an identity number written
+  backwards) that is a Turkish landline number, and the request was
+  refused because the number had no place in the text to mask. The
+  reversed reading is no longer used for `phone_tr`, as it was already not
+  for `phone`.
 - **The card prompt** was refused for the number alone, in every agent that
   could send it, and before any upstream saw it.
 
 Not tried: Claude Code (covered above), Cline, Aider, Continue, Gemini CLI and
 Copilot (outside this run's list); a Gemini model through agy to the end (no Gemini API key
-for the gateway to add); Cursor and Codex past the point where they fail to connect.
+for the gateway to add).
 
 ## What does not work yet
+
+- APIs that run over a WebSocket, such as OpenAI's Realtime API, are
+  refused: Tamga reads HTTP requests only, and a socket would not be read.
 
 - In a tool call's arguments a number with a fraction or an exponent, an
   integer of fewer than six digits and a key made of ASCII letters, `_` and
