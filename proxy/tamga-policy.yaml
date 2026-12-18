@@ -188,7 +188,7 @@ operator_state:
 # Names are the proxy's route names: openai, anthropic, azure, gemini, bedrock,
 # mistral, local. Vendor-style aliases (azure_openai, google_vertex) also work.
 providers:
-  allowed: [openai, anthropic, azure, gemini]
+  allowed: [openai, anthropic, azure, gemini, local]
   blocked: []
   # FAZ2 — optional per-route upstream chains (fallback + circuit breaker). Example:
   # pools:

@@ -208,3 +208,15 @@ func TestDefaultPolicy_FailsClosedOnScanError(t *testing.T) {
 		t.Error("the shipped policy must set scan.on_error: block")
 	}
 }
+
+// The shipped policy allows the /local route so TAMGA_LOCAL_URL works out of
+// the box as documented in README.md.
+func TestDefaultPolicy_LocalRouteAllowed(t *testing.T) {
+	pol, err := LoadFromFile(defaultPolicyPath)
+	if err != nil {
+		t.Fatalf("default policy must load: %v", err)
+	}
+	if !pol.ProviderAllowed("local") {
+		t.Error("route \"local\" should be allowed by the default policy")
+	}
+}
