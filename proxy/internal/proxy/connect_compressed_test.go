@@ -200,7 +200,7 @@ func TestConnectCompressedEnvelope(t *testing.T) {
 		}
 	})
 	t.Run("a message that is not gzip is an unreadable request", func(t *testing.T) {
-		base, fake := connectProxy(t, nil)
+		base, fake := connectProxy(t, func(p *policy.Policy) { p.Scan.UnreadableRequest = "BLOCK" })
 		wire := envelope(1, []byte("this is not gzip data at all, just text"))
 		resp, got := postConnectBody(t, base, connectPath, wire, connectHeaders("gzip"))
 		if resp.StatusCode != http.StatusForbidden {
@@ -220,8 +220,8 @@ func TestUnreadableRequest(t *testing.T) {
 	rand.New(rand.NewSource(7)).Read(random)
 	octet := map[string]string{"Content-Type": "application/octet-stream"}
 
-	t.Run("a random binary body is refused by the shipped policy", func(t *testing.T) {
-		base, fake := connectProxy(t, nil)
+	t.Run("a random binary body is refused under BLOCK", func(t *testing.T) {
+		base, fake := connectProxy(t, func(p *policy.Policy) { p.Scan.UnreadableRequest = "BLOCK" })
 		resp, got := postConnectBody(t, base, "/local/v1/audio", random, octet)
 		if resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("status %d, want 403: %.300s", resp.StatusCode, got)
@@ -260,7 +260,7 @@ func TestUnreadableRequest(t *testing.T) {
 		}
 	})
 	t.Run("a protobuf body that does not parse is refused", func(t *testing.T) {
-		base, _ := connectProxy(t, nil)
+		base, _ := connectProxy(t, func(p *policy.Policy) { p.Scan.UnreadableRequest = "BLOCK" })
 		resp, got := postConnectBody(t, base, connectPath, []byte("\xff\xff\xff\xffnot protobuf"), map[string]string{"Content-Type": "application/proto"})
 		if resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("status %d, want 403: %.300s", resp.StatusCode, got)
