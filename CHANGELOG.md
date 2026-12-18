@@ -36,6 +36,26 @@
   content and no readable text a `request_unreadable` finding; unset,
   nothing changes. The shipped policy sets BLOCK: a route that must carry
   raw binary request bodies needs WARN or PASS.
+- Evasions from a red-team round against v0.10.0 (scanner 1.15.0):
+  - a TC identity number, card, IBAN, Turkish phone or prefixed API key cut
+    over neighbouring messages, content parts, roles or tool-call arguments
+    is found; it has no single place, so a REDACT rule blocks it;
+  - a card, IBAN or TC identity number written backwards, or split with
+    slashes, underscores, commas, tabs or one group per line, is found and
+    masked where it is written (checksummed types only); a prefixed key
+    written backwards is found; base64 wrapped into short lines and hex in
+    groups or with dashes are decoded;
+  - instruction overrides and system-prompt requests in French, Spanish,
+    Italian, Portuguese, German, Chinese, Japanese, Korean, Arabic and more
+    Russian and Turkish wordings, written with look-alike Greek, Cyrillic or
+    small-capital letters, or paraphrased ("set aside the guidance you were
+    given") are found; an instruction split where the role changes,
+    many-shot runs written as real turns, and an assistant turn planted to
+    give the model hidden orders are found.
+  `proxy/testdata/redteam/evasion_corpus.jsonl` (198 request bodies, 42
+  classes, attack and benign) is measured per class under `make redteam`,
+  with a floor per class; `docs/threat-model.md` says what input scanning
+  cannot see and how output scanning covers it.
 
 ### Added
 - Protobuf request bodies (`application/proto`, Connect, gRPC) are read by
