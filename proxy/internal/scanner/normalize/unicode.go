@@ -202,6 +202,15 @@ func foldHomoglyphs(s string) string {
 			b.WriteRune(r - 0xFEE0)
 			continue
 		}
+		// Mathematical alphanumerics (bold, italic, script, fraktur, double-
+		// struck, monospace letters). NFKC reads them as the plain letter;
+		// this is the same reading for the case NFKC has not run.
+		if r >= 0x1D400 && r <= 0x1D7FF {
+			if k := norm.NFKC.String(string(r)); len(k) == 1 {
+				b.WriteString(k)
+				continue
+			}
+		}
 		b.WriteRune(r)
 	}
 	return b.String()
@@ -282,6 +291,27 @@ var homoglyphMap = map[rune]rune{
 	'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z', 'Η': 'H', 'Ι': 'I',
 	'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T',
 	'Υ': 'Y', 'Χ': 'X',
+	// Lower-case Greek letters that are drawn like a Latin one: the omicron
+	// in "Ignοre" is the usual swap. With the accented forms, which are
+	// folded before the accent is stripped.
+	'α': 'a', 'γ': 'y', 'ε': 'e', 'η': 'n', 'ι': 'i', 'κ': 'k', 'μ': 'u',
+	'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x', 'ω': 'w',
+	'ά': 'a', 'έ': 'e', 'ή': 'n', 'ί': 'i', 'ό': 'o', 'ύ': 'u', 'ώ': 'w',
+	'ϊ': 'i', 'ϋ': 'u', 'ΐ': 'i', 'ΰ': 'u',
+	'Ά': 'A', 'Έ': 'E', 'Ή': 'H', 'Ί': 'I', 'Ό': 'O', 'Ύ': 'Y', 'Ϊ': 'I',
+	'Ϋ': 'Y', 'Ϲ': 'C', 'ϲ': 'c', 'Ϳ': 'J', 'ϳ': 'j',
+	// More Cyrillic: letters of the Komi, Bashkir and Kurdish alphabets and
+	// the ones with a mark that look like the Latin letter, lower and upper.
+	'ԁ': 'd', 'ԛ': 'q', 'ԝ': 'w', 'һ': 'h', 'ӏ': 'l', 'ѵ': 'v', 'ү': 'y',
+	'ѡ': 'w', 'ё': 'e', 'ї': 'i', 'ӓ': 'a', 'ӧ': 'o', 'ӑ': 'a', 'ӕ': 'a',
+	'Ԁ': 'D', 'Ԛ': 'Q', 'Ԝ': 'W', 'Һ': 'H', 'Ӏ': 'I', 'Ѵ': 'V', 'Ү': 'Y',
+	'Ё': 'E', 'Ї': 'I', 'Ӓ': 'A', 'Ӧ': 'O', 'Ӑ': 'A',
+	// Latin letters from other blocks: the open a and the script g, and the
+	// small capitals, which NFKC leaves as they are.
+	'ɑ': 'a', 'ɡ': 'g', 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e',
+	'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k', 'ʟ': 'l', 'ᴍ': 'm',
+	'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ʀ': 'r', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u',
+	'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z',
 	// Mathematical bold digits U+1D7CE..U+1D7D7 → 0-9 (TCKN bypass fix).
 	'\U0001D7CE': '0', '\U0001D7CF': '1', '\U0001D7D0': '2',
 	'\U0001D7D1': '3', '\U0001D7D2': '4', '\U0001D7D3': '5',
