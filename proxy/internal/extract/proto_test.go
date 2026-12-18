@@ -3,6 +3,7 @@ package extract
 import (
 	"encoding/binary"
 	"encoding/hex"
+	"strings"
 	"testing"
 )
 
@@ -41,8 +42,10 @@ func TestExtractProto_TextFields(t *testing.T) {
 	if !ok {
 		t.Fatal("a well-formed message was not read")
 	}
-	if len(res.Segments) != 2 {
-		t.Fatalf("segments = %+v, want 2", res.Segments)
+	// The nested message's bytes are valid UTF-8 too, so it is also read
+	// as text (the third segment).
+	if len(res.Segments) != 3 {
+		t.Fatalf("segments = %+v, want 3", res.Segments)
 	}
 	for _, s := range res.Segments {
 		if string(body[s.Start:s.End]) != s.Text || s.Role != RoleUser || s.Encoding != EncodingProto {
@@ -57,7 +60,7 @@ func TestExtractProto_TextFields(t *testing.T) {
 func TestExtractProto_Envelopes(t *testing.T) {
 	body := append(pbEnvelope(0, sampleProto()), pbEnvelope(0, pbField(nil, 1, []byte("second message")))...)
 	res, ok := ExtractProto(body, "application/connect+proto")
-	if !ok || len(res.Segments) != 3 || res.Segments[2].Path != "proto[1].1" {
+	if !ok || len(res.Segments) != 4 || res.Segments[3].Path != "proto[1].1" {
 		t.Fatalf("envelopes not read: ok=%v %+v", ok, res)
 	}
 	// A compressed envelope cannot be read here: the body is then scanned raw.
@@ -90,7 +93,7 @@ func TestRewriteProto_SameLength(t *testing.T) {
 		t.Errorf("masked text = %q, want %q", got, want)
 	}
 	back, ok := ExtractProto(out, "application/proto")
-	if !ok || len(back.Segments) != 2 {
+	if !ok || len(back.Segments) != len(res.Segments) {
 		t.Fatal("the masked body no longer reads")
 	}
 	// A short value gets a mask of its own length.
@@ -122,7 +125,9 @@ func TestExtractProto_HexMessage(t *testing.T) {
 	body := pbField(nil, 1, []byte(hex.EncodeToString(inner)))
 	body = pbField(body, 2, []byte("c128f0d3-e6d9-45c6-a909-67d97c9a09f7"))
 	res, ok := ExtractProto(body, "application/proto")
-	if !ok || len(res.Segments) != 2 {
+	// The inner message is printable, so it is read both as a message and
+	// as text; the id field is text.
+	if !ok || len(res.Segments) != 3 {
 		t.Fatalf("not read: ok=%v %+v", ok, res)
 	}
 	s := res.Segments[0]
@@ -140,5 +145,49 @@ func TestExtractProto_HexMessage(t *testing.T) {
 	back, ok := ExtractProto(out, "application/proto")
 	if !ok || back.Segments[0].Text != "Reply to [email_REDACTED]**** when done." {
 		t.Errorf("masked = %+v", back)
+	}
+}
+
+// What a provider could read as text is read as text: a field with control
+// characters, and a field whose bytes also parse as a message.
+func TestExtractProto_EveryReadingIsScanned(t *testing.T) {
+	card := "4111 1111 1111 1111"
+	for name, field := range map[string]string{
+		"a control character":  "names the test card " + card + "\x00",
+		"an escape sequence":   "\x1b[0m names the test card " + card,
+		"a C1 character":       "names the test card " + card + "\u0085",
+		"a replacement char":   "names the test card " + card + " \uFFFD",
+		"bytes that parse too": "\"(" + "Please store my payment card for later:!" + " " + card,
+	} {
+		res, ok := ExtractProto(pbField(nil, 1, []byte(field)), "application/proto")
+		if !ok {
+			t.Fatalf("%s: not read", name)
+		}
+		found := false
+		for _, s := range res.Segments {
+			if strings.Contains(s.Text, card) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: the card is in no segment: %+v", name, res.Segments)
+		}
+	}
+	// A client does not send Connect's end-of-stream message: the body is
+	// then scanned raw.
+	body := append(pbEnvelope(0, pbField(nil, 1, []byte("hello there"))), pbEnvelope(2, pbField(nil, 1, []byte(card)))...)
+	if _, ok := ExtractProto(body, "application/connect+proto"); ok {
+		t.Error("an end-of-stream envelope from a client was read past")
+	}
+}
+
+// Past maxProtoSegments a body is scanned raw.
+func TestExtractProto_TooManyFields(t *testing.T) {
+	var body []byte
+	for i := 0; i <= maxProtoSegments; i++ {
+		body = pbField(body, 1, []byte("ab"))
+	}
+	if _, ok := ExtractProto(body, "application/proto"); ok {
+		t.Error("a body of more fields than the limit was read")
 	}
 }

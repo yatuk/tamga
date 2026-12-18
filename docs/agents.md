@@ -69,10 +69,14 @@ HTTP, where every request is scanned.
 ## Cursor Agent (CLI)
 
 The Cursor CLI talks to Cursor's own backend in Connect over protobuf, not
-in an OpenAI-shaped API. Tamga reads it: the text fields of a protobuf
-body are scanned as text, including the agent message Cursor sends as hex
-digits inside a field, and a value to redact is masked in place with a mask
-of the same length, so the message keeps its framing. Two settings:
+in an OpenAI-shaped API. Tamga reads it without the schema: a
+length-delimited field is read as a nested message when it parses as one
+and as text when its bytes are valid UTF-8, both ways when both hold, and
+a field holding hex digits of a message (Cursor's agent message) is
+decoded and read the same way. A value to redact is masked in place with a
+mask of the same length, so the message keeps its framing. A body that
+does not parse, an end-of-stream envelope from the client, or more than
+50,000 text fields is scanned as raw bytes instead. Two settings:
 
 - `--agent-endpoint https://tamga.internal/local` (not `--endpoint`, which
   moves the login too), with `TAMGA_LOCAL_URL=https://api2.cursor.sh`.
