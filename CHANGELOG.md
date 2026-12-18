@@ -72,6 +72,9 @@
   Cursor cancels streams as it goes, and the route's circuit breaker opened
   and answered 502.
 - The shipped policy allows the `/local` route, as README describes.
+- The render-diagrams workflow no longer runs for tag pushes (it failed on
+  the v0.10.0 tag, committing on a detached HEAD); it runs for pushes to
+  main and development and pushes to the branch it ran for.
 
 ### Changed
 - The analyzer takes FastAPI 0.168.0 and anthropic 2.20.0; CI workflows take
