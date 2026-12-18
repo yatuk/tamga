@@ -77,7 +77,7 @@ None outside the permissive set.
 | github.com/jackc/pgpassfile | v1.0.0 | MIT |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT |
 | github.com/jackc/puddle/v2 | v2.2.3 | MIT |
-| github.com/klauspost/compress | v1.20.1 | Apache-2.0 AND MIT AND BSD-3-Clause |
+| github.com/klauspost/compress | v1.20.2 | Apache-2.0 AND MIT AND BSD-3-Clause |
 | github.com/mattn/go-colorable | v0.1.14 | MIT |
 | github.com/mattn/go-isatty | v0.0.20 | MIT |
 | github.com/munnerz/goautoneg | v0.0.0-20191010083416-a7dc8b61c822 | BSD-3-Clause |
