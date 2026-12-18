@@ -40,6 +40,8 @@ test:
 
 redteam:
 	cd $(PROXY_DIR) && go run ./cmd/redteam
+	# Evasion corpus: whole request bodies per evasion class (testdata/redteam/evasion_corpus.jsonl).
+	cd $(PROXY_DIR) && go test -count=1 -v -run TestEvasionCorpus ./cmd/redteam/ | grep -v '"level"'
 
 # Regenerate the public benchmark artefact shipped under docs/benchmarks/.
 # Run this before releasing a new scanner change so the published numbers

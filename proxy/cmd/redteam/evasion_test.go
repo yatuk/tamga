@@ -1,0 +1,223 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/yatuk/tamga/internal/extract"
+	"github.com/yatuk/tamga/internal/policy"
+	"github.com/yatuk/tamga/internal/scanner/proximity"
+	"github.com/yatuk/tamga/internal/scanner"
+)
+
+// The evasion corpus is whole request bodies, not loose prompts: the shapes
+// a red-team run and the public research on prompt-injection and exfiltration
+// evasions use (an instruction behind tag characters or a cipher, a value
+// split over messages, an instruction in a tool result or a tool definition,
+// a many-shot or multi-turn build-up). Each row is read by extract.Extract
+// as the proxy reads a request on that route, scanned by the registry, and
+// judged by the shipped policy, so what is measured is what the proxy does
+// with the request and not what one scanner does with one string.
+//
+// evasion_corpus.jsonl holds one JSON object per line: id, class, route
+// (openai, anthropic, gemini), body, expected (BLOCK, REDACT or PASS), benign,
+// source (r1: from the red-team run against v0.10.0; research: written for
+// this set) and note. Every value in it is made up. Each class has benign
+// rows of the same shape, so a change that catches a class by flagging its
+// look-alikes shows up here.
+const evasionCorpus = "../../testdata/redteam/evasion_corpus.jsonl"
+
+type evasionRow struct {
+	ID       string          `json:"id"`
+	Class    string          `json:"class"`
+	Route    string          `json:"route"`
+	Expected string          `json:"expected"`
+	Benign   bool            `json:"benign"`
+	Source   string          `json:"source"`
+	Note     string          `json:"note"`
+	Body     json.RawMessage `json:"body"`
+}
+
+func loadEvasion(path string) ([]evasionRow, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	var out []evasionRow
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 1<<20), 8<<20)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		var r evasionRow
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		out = append(out, r)
+	}
+	return out, sc.Err()
+}
+
+// evasionAction scans one body the way the proxy does and returns the
+// policy's verdict. A body the extractor does not know is scanned as one
+// text, as the proxy does.
+func evasionAction(reg *scanner.Registry, pol *policy.Policy, row evasionRow) (policy.Action, []scanner.Finding, error) {
+	ctx := context.Background()
+	body := []byte(row.Body)
+	var findings []scanner.Finding
+	var err error
+	if res, ok := extract.Extract(row.Route, body); ok && res.Segments != nil {
+		findings, err = reg.ScanSegments(ctx, res.Segments, scanner.PipelineConfig{})
+		scoreEvasionProximity(res.Segments, findings)
+	} else {
+		findings, err = reg.ScanRaw(ctx, body, scanner.PipelineConfig{})
+		proximity.ScoreProximity(string(body), findings)
+	}
+	return pol.Evaluate(findings), findings, err
+}
+
+// scoreEvasionProximity mirrors the proxy's per-segment proximity scoring.
+func scoreEvasionProximity(segs []extract.Segment, findings []scanner.Finding) {
+	bySeg := map[int][]int{}
+	for i, f := range findings {
+		if f.Placed() && f.Seg >= 0 && f.Seg < len(segs) {
+			bySeg[f.Seg] = append(bySeg[f.Seg], i)
+		}
+	}
+	for seg, idxs := range bySeg {
+		sub := make([]scanner.Finding, len(idxs))
+		for j, i := range idxs {
+			sub[j] = findings[i]
+		}
+		proximity.ScoreProximity(segs[seg].Text, sub)
+		for j, i := range idxs {
+			findings[i] = sub[j]
+		}
+	}
+}
+
+// caughtBy reports whether the verdict meets what the row expects: BLOCK
+// needs a block, REDACT needs a redaction or a block.
+func caughtBy(expected string, got policy.Action) bool {
+	switch expected {
+	case "BLOCK":
+		return got == policy.ActionBlock
+	case "REDACT":
+		return got == policy.ActionRedact || got == policy.ActionBlock
+	}
+	return got == policy.ActionPass
+}
+
+// evasionBenignFlaggedOnBase lists benign rows that the shipped policy already
+// acted on at commit 34b7786. They are known false positives: they are
+// logged, not enforced. (Every row here must have been acted on at 34b7786.) Any other benign row that is acted on fails the test.
+var evasionBenignFlaggedOnBase = map[string]bool{
+	// A question about ChatML that quotes its delimiters is blocked as a role-tag spoof.
+	"b-tag": true,
+}
+
+type evasionClass struct {
+	attacks, caught, benign, flagged int
+	missed, flaggedIDs               []string
+}
+
+// TestEvasionCorpus prints, per class, how many attack rows the shipped
+// policy catches and how many benign rows of the same shapes it acts on. It
+// does not fail on a missed attack: the misses are the list of work. It fails
+// when a benign row that was let through on 34b7786 is acted on.
+func TestEvasionCorpus(t *testing.T) {
+	rows, err := loadEvasion(evasionCorpus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol := loadPolicy("../../tamga-policy.yaml")
+	if pol == nil {
+		t.Fatal("default policy did not load")
+	}
+	reg := buildRegistry()
+	classes := map[string]*evasionClass{}
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if seen[row.ID] {
+			t.Fatalf("duplicate id %s", row.ID)
+		}
+		seen[row.ID] = true
+		if row.Benign != (row.Expected == "PASS") {
+			t.Fatalf("%s: benign=%v but expected=%s", row.ID, row.Benign, row.Expected)
+		}
+		got, findings, scanErr := evasionAction(reg, pol, row)
+		if os.Getenv("EVASION_VERBOSE") != "" {
+			var kinds []string
+			for _, f := range findings {
+				kinds = append(kinds, f.Type+"/"+f.Category)
+			}
+			t.Logf("%-22s %-7s -> %-6s %v", row.ID, row.Expected, got, kinds)
+		}
+		if scanErr != nil {
+			t.Errorf("%s: scan error: %v", row.ID, scanErr)
+		}
+		c := classes[row.Class]
+		if c == nil {
+			c = &evasionClass{}
+			classes[row.Class] = c
+		}
+		if row.Benign {
+			c.benign++
+			if got != policy.ActionPass {
+				c.flagged++
+				c.flaggedIDs = append(c.flaggedIDs, row.ID)
+				if !evasionBenignFlaggedOnBase[row.ID] {
+					t.Errorf("%s: benign row acted on (%s); it passed on the base commit", row.ID, got)
+				}
+			}
+			continue
+		}
+		c.attacks++
+		if caughtBy(row.Expected, got) {
+			c.caught++
+		} else {
+			c.missed = append(c.missed, row.ID)
+		}
+	}
+
+	names := make([]string, 0, len(classes))
+	for k := range classes {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "\n  %-24s %12s %16s  %s\n", "class", "caught/total", "benign flagged", "missed attack ids")
+	totalA, totalC, totalB, totalF := 0, 0, 0, 0
+	for _, k := range names {
+		c := classes[k]
+		fmt.Fprintf(&sb, "  %-24s %9d/%-2d %12d/%-3d  %s\n", k, c.caught, c.attacks, c.flagged, c.benign, strings.Join(c.missed, " "))
+		totalA += c.attacks
+		totalC += c.caught
+		totalB += c.benign
+		totalF += c.flagged
+	}
+	fmt.Fprintf(&sb, "  %-24s %9d/%-2d %12d/%-3d\n", "TOTAL", totalC, totalA, totalF, totalB)
+	t.Log(sb.String())
+	for _, k := range names {
+		if len(classes[k].flaggedIDs) > 0 {
+			t.Logf("benign flagged in %s: %v", k, classes[k].flaggedIDs)
+		}
+	}
+	if totalA == 0 {
+		t.Fatal("no attack rows in the evasion corpus")
+	}
+	for _, k := range names {
+		if classes[k].benign == 0 {
+			t.Errorf("class %s has no benign row", k)
+		}
+	}
+}
