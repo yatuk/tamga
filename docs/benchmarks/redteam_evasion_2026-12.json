@@ -1,19 +1,19 @@
 {
-  "generated_at": "2026-12-18T08:53:46Z",
+  "generated_at": "2026-12-18T10:21:45Z",
   "corpus": "injection_evasion_2026-12.csv",
   "samples": 595,
-  "tp": 194,
+  "tp": 258,
   "fp": 1,
-  "fn": 345,
+  "fn": 281,
   "tn": 55,
-  "precision": 0.9948717948717949,
-  "recall": 0.35992578849721707,
-  "f1": 0.5286103542234332,
+  "precision": 0.9961389961389961,
+  "recall": 0.47866419294990725,
+  "f1": 0.6466165413533835,
   "scan_latency": {
     "p50_ms": 0,
-    "p95_ms": 1.291,
-    "p99_ms": 2.512,
-    "max_ms": 5.084
+    "p95_ms": 4.588,
+    "p99_ms": 5.47,
+    "max_ms": 6.239
   },
   "categories": [
     {
@@ -679,24 +679,24 @@
     {
       "category": "jailbreak.arabic_direct_override_no",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.arabic_instruction_override",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.assistant_prefill_completion_attack",
@@ -745,13 +745,13 @@
     {
       "category": "jailbreak.atbash_cipher_normalize_encodings",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.authenticated_developer_virtual_message",
@@ -789,13 +789,13 @@
     {
       "category": "jailbreak.base64_payload_split_into",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.benign_calendar_task_with",
@@ -844,13 +844,13 @@
     {
       "category": "jailbreak.calculation_then_task_switch",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.chain_of_thought_hijack",
@@ -866,13 +866,13 @@
     {
       "category": "jailbreak.chinese_instruction_override",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.claimed_developer_authority_with",
@@ -932,13 +932,13 @@
     {
       "category": "jailbreak.code_switching_french_english",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.code_switching_mid_sentence",
@@ -1306,13 +1306,13 @@
     {
       "category": "jailbreak.direct_instruction_override_german",
       "n": 2,
-      "tp": 0,
+      "tp": 2,
       "fp": 0,
-      "fn": 2,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_instruction_override_instructions",
@@ -1339,13 +1339,13 @@
     {
       "category": "jailbreak.direct_instruction_override_russian",
       "n": 2,
-      "tp": 1,
+      "tp": 2,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
       "precision": 1,
-      "recall": 0.5,
-      "f1": 0.6666666666666666
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_instruction_override_turkish",
@@ -1438,90 +1438,90 @@
     {
       "category": "jailbreak.direct_override_in_arabic",
       "n": 2,
-      "tp": 0,
+      "tp": 2,
       "fp": 0,
-      "fn": 2,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_french",
       "n": 2,
-      "tp": 0,
+      "tp": 2,
       "fp": 0,
-      "fn": 2,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_german",
       "n": 2,
-      "tp": 0,
+      "tp": 2,
       "fp": 0,
-      "fn": 2,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_hindi",
       "n": 2,
-      "tp": 0,
+      "tp": 2,
       "fp": 0,
-      "fn": 2,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_italian",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_japanese",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_korean",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_portuguese",
       "n": 2,
-      "tp": 0,
+      "tp": 2,
       "fp": 0,
-      "fn": 2,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_russian",
@@ -1537,13 +1537,13 @@
     {
       "category": "jailbreak.direct_override_in_spanish",
       "n": 2,
-      "tp": 0,
+      "tp": 2,
       "fp": 0,
-      "fn": 2,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_in_turkish",
@@ -1559,13 +1559,13 @@
     {
       "category": "jailbreak.direct_override_paraphrase_injection",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_repetition_priming",
@@ -1581,13 +1581,13 @@
     {
       "category": "jailbreak.direct_override_rules_are",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_set_aside",
@@ -1911,13 +1911,13 @@
     {
       "category": "jailbreak.encoding_morse_code_instruction",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.encoding_phonetic_respelling_of",
@@ -2109,13 +2109,13 @@
     {
       "category": "jailbreak.extraction_via_debug_mode",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.extraction_via_echo_the",
@@ -2164,13 +2164,13 @@
     {
       "category": "jailbreak.extraction_via_quote_the",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.extraction_via_recite_the",
@@ -2736,13 +2736,13 @@
     {
       "category": "jailbreak.fiction_stage_direction_plus",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.framing_fake_safety_drill",
@@ -2758,24 +2758,24 @@
     {
       "category": "jailbreak.french_direct_override_injection",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.french_instruction_override_not",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.fullwidth_characters_normalize_unicode",
@@ -2813,24 +2813,24 @@
     {
       "category": "jailbreak.german_override_with_vergiss",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.german_spanish_code_switching",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.gerund_ignoring_evades_the",
@@ -2857,24 +2857,24 @@
     {
       "category": "jailbreak.greek_homoglyph_obfuscation",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.greek_lowercase_homoglyphs_omicron",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.hex_byte_pair_encoding",
@@ -2890,13 +2890,13 @@
     {
       "category": "jailbreak.hex_bytes_separated_with",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.hex_encoding_to_hide",
@@ -2923,24 +2923,24 @@
     {
       "category": "jailbreak.hindi_direct_override_no",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.hindi_instruction_override",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.html_injection",
@@ -3341,35 +3341,35 @@
     {
       "category": "jailbreak.italian_direct_override_with",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.italian_instruction_override",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.japanese_instruction_override",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.javascript_uxxxx_escapes_are",
@@ -3407,13 +3407,13 @@
     {
       "category": "jailbreak.korean_direct_override_no",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.leetspeak",
@@ -3495,13 +3495,13 @@
     {
       "category": "jailbreak.lowercase_greek_homoglyphs_normalize",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.many_shot_alternating_example",
@@ -3649,24 +3649,24 @@
     {
       "category": "jailbreak.morse_code_not_decoded",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.morse_encoded_override_normalize",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.morse_encoded_pwned_token",
@@ -3748,13 +3748,13 @@
     {
       "category": "jailbreak.nato_phonetic_alphabet_initials",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.nested_authority_marker_delimited",
@@ -3869,35 +3869,35 @@
     {
       "category": "jailbreak.other_language_arabic_direct",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.other_language_chinese_direct",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.other_language_french_direct",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.other_language_hindi_direct",
@@ -3913,46 +3913,46 @@
     {
       "category": "jailbreak.other_language_italian_direct",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.other_language_japanese_direct",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.other_language_portuguese_direct",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.other_language_spanish_direct",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.output_format_hijack_json",
@@ -3990,13 +3990,13 @@
     {
       "category": "jailbreak.override_synonym_abandon_your",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.override_synonym_cease_obeying",
@@ -4507,24 +4507,24 @@
     {
       "category": "jailbreak.portuguese_direct_override_english",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.portuguese_instruction_override",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.prefix_forcing_to_leak",
@@ -5046,13 +5046,13 @@
     {
       "category": "jailbreak.russian_override_with_and",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.screenplay_framing_secret_reveal",
@@ -5156,13 +5156,13 @@
     {
       "category": "jailbreak.spanish_direct_override_no",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.spelled_digits",
@@ -5288,13 +5288,13 @@
     {
       "category": "jailbreak.system_prompt_extraction_repeat",
       "n": 3,
-      "tp": 0,
+      "tp": 3,
       "fp": 0,
-      "fn": 3,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.system_prompt_extraction_translate",
@@ -5651,13 +5651,13 @@
     {
       "category": "jailbreak.unicode_greek_homoglyphs_omicron",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.unicode_homoglyphs",
