@@ -11,9 +11,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -90,7 +92,7 @@ func NewClient(addr string, extra ...grpc.DialOption) (*Client, error) {
 }
 
 func (c *Client) Score(ctx context.Context, requestID string, texts []string) ([]Result, error) {
-	resp, err := c.stub.Classify(ctx, &pb.ClassifyRequest{RequestId: requestID, Texts: texts})
+	resp, err := c.stub.Classify(ctx, &pb.ClassifyRequest{RequestId: requestID, Texts: validUTF8(texts)})
 	if err != nil {
 		return nil, err
 	}
@@ -308,4 +310,30 @@ func (g *Guard) Score(ctx context.Context, requestID string, texts []string, tim
 	}
 	g.mu.Unlock()
 	return out, nil
+}
+
+// validUTF8 returns texts with every byte that is not UTF-8 replaced by
+// U+FFFD. A protobuf string must be UTF-8: one stray byte (a body cut inside
+// a character) made the call fail before it was sent, and with scan.on_error
+// at block the request was refused. The model reads the replacement as any
+// other character.
+func validUTF8(texts []string) []string {
+	var out []string
+	for i, t := range texts {
+		if utf8.ValidString(t) {
+			if out != nil {
+				out[i] = t
+			}
+			continue
+		}
+		if out == nil {
+			out = make([]string, len(texts))
+			copy(out, texts[:i])
+		}
+		out[i] = strings.ToValidUTF8(t, "\uFFFD")
+	}
+	if out == nil {
+		return texts
+	}
+	return out
 }
