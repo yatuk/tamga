@@ -3,6 +3,9 @@
 # (docs/operations.md, "Image pins"); Dependabot updates both. Minor and patch updates of one ecosystem come as one pull
 # request; a major update comes alone. Pull requests go to the development
 # branch, at most three open per entry.
+# A release is proposed once it is seven days old (cooldown): one pulled or
+# found malicious in its first days is caught before a pull request takes it. The cooldown applies to version updates only: Dependabot's
+# security updates for a published advisory still come at once.
 version: 2
 
 updates:
@@ -17,6 +20,8 @@ updates:
     open-pull-requests-limit: 3
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       base-images:
         update-types: [minor, patch]
@@ -38,6 +43,8 @@ updates:
     open-pull-requests-limit: 3
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       compose-images:
         update-types: [minor, patch]
@@ -62,6 +69,8 @@ updates:
     open-pull-requests-limit: 3
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         update-types: [minor, patch]
@@ -72,6 +81,8 @@ updates:
     open-pull-requests-limit: 3
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       go:
         update-types: [minor, patch]
@@ -85,6 +96,8 @@ updates:
     open-pull-requests-limit: 3
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       npm:
         update-types: [minor, patch]
@@ -99,6 +112,16 @@ updates:
     open-pull-requests-limit: 3
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       pip:
         update-types: [minor, patch]
+    ignore:
+      # rapidocr moves only with a run of analyzer/scripts/ocr_measure.py and
+      # a check of the model files its default_models.yaml names
+      # (analyzer/app/ocr/model_pins.py). 3.10.1 reads the same files but
+      # lost an IBAN on the 8 px sample (CER 1.9% -> 3.0%), measured
+      # 2026-12-18. Security updates are not held by this rule.
+      - dependency-name: rapidocr
+        update-types: [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
