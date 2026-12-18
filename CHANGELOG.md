@@ -23,8 +23,14 @@
   moves from Python 3.13 (security fixes only since October) to 3.15.
   Releases younger than seven days that fix no advisory (uvicorn 0.57.0,
   FastAPI 0.168.1, anthropic 2.21.0, `@types/react` 19.3.4, vite 8.4.3) wait
-  for the next round; rapidocr stays at 3.10.0, the release its pinned model
-  files belong to.
+  for the next round.
+- The optional RapidOCR engine stays at rapidocr 3.10.0. 3.10.1 loads the
+  same model files but, measured on the DLP samples in one container, misses
+  the IBAN in the 8 px image (CER 1.9% to 3.0% overall); Dependabot no longer
+  proposes rapidocr version updates, which wait for a measured run.
+- Dependabot proposes a version update only once the release is seven days
+  old (`cooldown` in `.github/dependabot.yml`, every ecosystem). Security
+  updates for a published advisory are not delayed.
 
 ## v0.10.0 (2026-12-17)
 
