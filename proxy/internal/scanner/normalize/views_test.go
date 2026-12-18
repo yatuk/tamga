@@ -299,6 +299,13 @@ func expandReference(s string) string {
 				continue
 			}
 		}
+		if run == 1 {
+			if d, ok := loneDigitWord(tokens, i); ok {
+				out.WriteByte(d)
+				i++
+				continue
+			}
+		}
 		out.WriteString(tokens[i])
 		i++
 	}

@@ -257,7 +257,7 @@ func foldHomoglyph(r rune) (rune, bool) {
 	if r >= 0xFF01 && r <= 0xFF5E {
 		return r - 0xFEE0, true
 	}
-	return r, false
+	return foldDigitOrIndicator(r)
 }
 
 // foldHomoglyphsView is foldHomoglyphs with offsets.
@@ -441,6 +441,19 @@ func ExpandNumbers(v View) View {
 				pos += n
 				last = pos
 				i += run
+				continue
+			}
+		}
+		if run == 1 {
+			if d, ok := loneDigitWord(tokens, i); ok {
+				if w == nil {
+					w = newRewriter(v)
+				}
+				w.keep(last, pos)
+				w.put(pos, pos+len(tokens[i]), string(d))
+				pos += len(tokens[i])
+				last = pos
+				i++
 				continue
 			}
 		}
@@ -735,6 +748,7 @@ func NewStem(s string, opts Options) *Stem {
 			rot = pre.retext(t)
 		}
 	}
+	decoded = append(decoded, cipherViews(pre.Text, opts)...)
 
 	cur := pre
 	if opts.FoldHomoglyphs {

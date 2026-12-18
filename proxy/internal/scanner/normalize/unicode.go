@@ -128,6 +128,7 @@ func Apply(s string, opts Options) Result {
 			decoded = append(decoded, t)
 		}
 	}
+	decoded = append(decoded, cipherViews(pre, opts)...)
 
 	cur := pre
 	if opts.FoldHomoglyphs {
@@ -210,6 +211,10 @@ func foldHomoglyphs(s string) string {
 				b.WriteString(k)
 				continue
 			}
+		}
+		if mapped, ok := foldDigitOrIndicator(r); ok {
+			b.WriteRune(mapped)
+			continue
 		}
 		b.WriteRune(r)
 	}
