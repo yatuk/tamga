@@ -47,6 +47,9 @@ const (
 	// an attached file (policy attachments.extract). The text cannot be
 	// written back into the file, and the file is not sent changed.
 	redactAttachment = "attachment"
+	// redactCompressed: the text was read out of a compressed message of a
+	// Connect or gRPC stream. It is not written back into the compressed data.
+	redactCompressed = "compressed_envelope"
 )
 
 // redactTargets returns the findings a REDACT masks: see above.
@@ -179,6 +182,8 @@ func redactRequest(provider string, body []byte, segs []extract.Segment, finding
 		return nil, nil, targets, redactNothing, nil
 	case errors.Is(err, extract.ErrExtracted):
 		return nil, nil, targets, redactAttachment, nil
+	case errors.Is(err, extract.ErrCompressedEnvelope):
+		return nil, nil, targets, redactCompressed, nil
 	case err != nil:
 		return nil, nil, targets, redactRewrite, err
 	}

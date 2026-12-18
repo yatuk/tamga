@@ -218,6 +218,9 @@ func RewriteResponseChecked(provider string, body []byte, segs []Segment, edits 
 }
 
 func rewriteChecked(extractFn func(string, []byte) (*Result, bool), provider string, body []byte, segs []Segment, edits []Edit) ([]byte, error) {
+	if HasCompressed(segs) {
+		return nil, ErrCompressedEnvelope
+	}
 	if isProto(segs) {
 		return RewriteProto(body, segs, edits)
 	}

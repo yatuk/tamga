@@ -76,7 +76,9 @@ a field holding hex digits of a message (Cursor's agent message) is
 decoded and read the same way. A value to redact is masked in place with a
 mask of the same length, so the message keeps its framing. A body that
 does not parse, an end-of-stream envelope from the client, or more than
-50,000 text fields is scanned as raw bytes instead. Two settings:
+50,000 text fields cannot be read field by field: it is a
+`request_unreadable` finding, which the shipped policy blocks (see below).
+Two settings:
 
 - `--agent-endpoint https://tamga.internal/local` (not `--endpoint`, which
   moves the login too), with `TAMGA_LOCAL_URL=https://api2.cursor.sh`.
@@ -87,8 +89,20 @@ does not parse, an end-of-stream envelope from the client, or more than
   `Protocol error`.
 
 What is not read: Cursor's answers (protobuf in a server-sent stream) are
-not scanned on the way back, and a Connect message compressed inside its
-envelope is scanned as raw bytes, which finds nothing in it.
+not scanned on the way back.
+
+A Connect or gRPC message can be compressed inside its envelope. The request
+names the compression in `Connect-Content-Encoding` (Connect) or
+`Grpc-Encoding` (gRPC). Tamga reads `gzip`: it unpacks the message, scans
+its text fields, and forwards the body as it came. The body limit applies to
+the unpacked size of all messages together (413 past it). A value the policy
+would mask inside a compressed message cannot be masked there, so the request
+is blocked (`X-Tamga-Redact-Fallback: block:compressed_envelope`) and never
+sent on with the value in it. Any other compression (`br`, `zstd`, `snappy`),
+or a compressed message with no encoding named, is refused with 415
+`tamga_unsupported_content_encoding`. A message that is not valid gzip is a
+body that cannot be read (`scan.unreadable_request`, in
+[Operations](operations.md#request-bodies-that-cannot-be-read)).
 
 ## Agent SDKs and your own agents
 

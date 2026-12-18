@@ -69,48 +69,69 @@ func protoEnveloped(ct string) bool {
 // ExtractProto returns the text fields of a protobuf body as segments, or
 // false when the body does not parse: a bare message, or a sequence of
 // envelopes for the Connect and gRPC content types. A compressed envelope
-// cannot be read, and neither can the body: the caller then scans the raw
-// bytes.
+// cannot be read here, and neither can the body (ExtractProtoEncoded reads
+// them).
 func ExtractProto(body []byte, contentType string) (*Result, bool) {
-	res, ok := extractProto(body, contentType)
-	if !ok || len(res.Segments) > maxProtoSegments {
-		return nil, false
-	}
-	return res, true
+	res, ok, _ := extractProto(body, contentType, nil)
+	return res, ok
 }
 
-func extractProto(body []byte, contentType string) (*Result, bool) {
+func extractProto(body []byte, contentType string, dec *envelopeDecoder) (*Result, bool, error) {
+	res, ok, err := walkProtoBody(body, contentType, dec)
+	if err != nil || !ok || len(res.Segments) > maxProtoSegments {
+		return nil, false, err
+	}
+	return res, true, nil
+}
+
+func walkProtoBody(body []byte, contentType string, dec *envelopeDecoder) (*Result, bool, error) {
 	res := &Result{Format: FormatProto}
 	if !protoEnveloped(contentType) {
 		if !walkProto(body, 0, len(body), "proto", 0, protoFrame{}, res) {
-			return nil, false
+			return nil, false, nil
 		}
-		return res, true
+		return res, true, nil
 	}
 	for i, off := 0, 0; off < len(body); i++ {
 		if len(body)-off < protoEnvelopeHd {
-			return nil, false
+			return nil, false, nil
 		}
 		flags := body[off]
 		n := int(binary.BigEndian.Uint32(body[off+1 : off+protoEnvelopeHd]))
 		start := off + protoEnvelopeHd
 		if n < 0 || n > len(body)-start {
-			return nil, false
+			return nil, false, nil
 		}
+		buf, from, to, encoding := body, start, start+n, EncodingProto
 		if flags&1 != 0 {
-			return nil, false
+			if dec == nil {
+				return nil, false, nil
+			}
+			plain, err := dec.inflate(body[start : start+n])
+			if err != nil {
+				return nil, false, err
+			}
+			buf, from, to, encoding = plain, 0, len(plain), EncodingProtoCompressed
+		} else if dec != nil {
+			if err := dec.add(n); err != nil {
+				return nil, false, err
+			}
 		}
 		// Flag 0x02 is Connect's end-of-stream message, which a client
-		// does not send: such a body is scanned raw.
+		// does not send: such a body is not read field by field.
 		if flags&2 != 0 {
-			return nil, false
+			return nil, false, nil
 		}
-		if !walkProto(body, start, start+n, "proto["+strconv.Itoa(i)+"]", 0, protoFrame{}, res) {
-			return nil, false
+		before := len(res.Segments)
+		if !walkProto(buf, from, to, "proto["+strconv.Itoa(i)+"]", 0, protoFrame{}, res) {
+			return nil, false, nil
+		}
+		for k := before; k < len(res.Segments); k++ {
+			res.Segments[k].Encoding = encoding
 		}
 		off = start + n
 	}
-	return res, true
+	return res, true, nil
 }
 
 // protoFrame places the bytes being walked in the body: byte k of them is
