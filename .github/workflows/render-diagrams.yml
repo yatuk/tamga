@@ -1,18 +1,32 @@
 name: Render D2 Diagrams
 
+# Renders docs/architecture/*.d2 to SVG and commits the result to the branch
+# the push was to. It runs for branch pushes only: a tag push checks out a
+# detached HEAD, which has no branch to commit to (the v0.10.0 tag failed
+# that way). The ruleset on main and development refuses force-pushes and
+# deletions only, so a fast-forward push from this job is allowed.
 on:
   push:
+    branches: [main, development]
     paths:
       - 'docs/architecture/**.d2'
   workflow_dispatch:
 
+concurrency:
+  group: render-diagrams-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   render:
+    # workflow_dispatch can be started on a tag too; only a branch is written to.
+    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Install D2
         run: curl -fsSL https://d2lang.com/install.sh | sh -s --
@@ -25,11 +39,19 @@ jobs:
           done
 
       - name: Commit rendered diagrams
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add docs/architecture/*.svg
-          if ! git diff --quiet --cached; then
-            git commit -m "ci: auto-render D2 diagrams [skip ci]"
-            git push
+          if git diff --quiet --cached; then
+            echo "Diagrams are up to date."
+            exit 0
+          fi
+          git commit -m "ci: auto-render D2 diagrams [skip ci]"
+          # The branch may have moved since the checkout: rebase once and retry.
+          if ! git push origin "HEAD:refs/heads/${BRANCH}"; then
+            git pull --rebase origin "${BRANCH}"
+            git push origin "HEAD:refs/heads/${BRANCH}"
           fi
