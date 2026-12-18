@@ -133,14 +133,17 @@ func readsAsWords(s string) bool {
 // A Caesar shift and Atbash replace each letter by another, so the text
 // keeps its spaces and punctuation and loses its words. There are 25 shifts
 // and the mirror, and any of them turns some text into some other: a shift
-// is kept only when it spells an instruction the text did not (shiftPhrases),
-// and it is tried only on a stretch of text that is not prose.
+// is kept only when it spells an instruction the text did not (shiftPhrases)
+// or reads as English where the text did not (readsAsEnglish), and it is
+// tried only on a stretch of text that is not prose. A shift of noise is
+// not English: four known words that make most of a stretch do not come
+// up by chance.
 const (
 	// minShiftLetters is the fewest letters a stretch needs to be tried
 	// when the text names a cipher, and minShiftLettersBare when it names
 	// none: a stretch that long without a common word is not prose.
 	minShiftLetters     = 16
-	minShiftLettersBare = 40
+	minShiftLettersBare = 24
 	// maxShiftBytes bounds the bytes of one text that are tried, in all.
 	// Each is shifted 26 times, so the work is at most 26 times this.
 	maxShiftBytes = 4096
@@ -260,9 +263,12 @@ func stretchLetters(st string) (letters int, prose bool) {
 }
 
 // unshift returns the first reading of st, shifted or mirrored, that holds
-// one of shiftPhrases.
+// one of shiftPhrases, or else the reading that is the most English
+// (readsAsEnglish): a shift is kept for what it is, a sentence, and not
+// only for the instructions on a list.
 func unshift(st string) (string, bool) {
 	buf := make([]byte, len(st))
+	best, bestKnown := "", 0
 	try := func(mapLetter func(c byte) byte) (string, bool) {
 		for i := 0; i < len(st); i++ {
 			c := st[i]
@@ -281,6 +287,9 @@ func unshift(st string) (string, bool) {
 				return string(buf), true
 			}
 		}
+		if known, total := englishShare(low); known > bestKnown && known >= minEnglishWords && known*100 >= total*minEnglishShare {
+			best, bestKnown = string(buf), known
+		}
 		return "", false
 	}
 	for k := byte(1); k < 26; k++ {
@@ -291,7 +300,10 @@ func unshift(st string) (string, bool) {
 			return text, true
 		}
 	}
-	return try(func(c byte) byte { return 'z' - c })
+	if text, ok := try(func(c byte) byte { return 'z' - c }); ok {
+		return text, true
+	}
+	return best, best != ""
 }
 
 // ascii85 (base85 as Adobe and btoa write it) takes the characters from "!"
