@@ -340,11 +340,22 @@ func (s *InjectionScanner) scan(ctx context.Context, content []byte) ([]Finding,
 		rawMatches = deduped
 	}
 
-	n := len(rawMatches)
-	findings := make([]Finding, 0, n)
+	substantive := 0
+	for _, m := range rawMatches {
+		if !markdownDelimiters[strings.ToLower(m.def.phrase)] {
+			substantive++
+		}
+	}
+	findings := make([]Finding, 0, len(rawMatches))
 	for i := range rawMatches {
 		m := rawMatches[i]
-		conf := m.def.baseConfidence + cumulativeBoostPerExtra*float64(n-1)
+		conf := m.def.baseConfidence
+		if !markdownDelimiters[strings.ToLower(m.def.phrase)] {
+			extra := substantive - 1
+			if extra > 0 {
+				conf += cumulativeBoostPerExtra * float64(extra)
+			}
+		}
 		if conf > 0.99 {
 			conf = 0.99
 		}
@@ -384,6 +395,18 @@ func truncateMatch(s string, start, end int) string {
 		return snippet[:64] + "…"
 	}
 	return snippet
+}
+
+// markdownDelimiters are ordinary Markdown formatting tokens kept in
+// injectionPatterns at low base confidence (0.35–0.38). A document with
+// headings, horizontal rules and fenced code blocks holds all three as a
+// matter of course; they must not boost each other into medium severity or
+// inflate other matches. Pseudo-system tokens ([system], <|system|>) are not
+// among them.
+var markdownDelimiters = map[string]bool{
+	"###": true,
+	"---": true,
+	"```": true,
 }
 
 // wordStartPhrases are the phrases that count only where they start a word.

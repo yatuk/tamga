@@ -54,7 +54,19 @@ var (
 // findings of each segment, placed in it.
 func mentionsInToolDefinitions(segs []extract.Segment, perSeg [][]Finding) {
 	for i := range perSeg {
-		if i >= len(segs) || segs[i].Role != extract.RoleToolDefinition {
+		if i >= len(segs) {
+			continue
+		}
+		switch segs[i].Role {
+		case extract.RoleSystem:
+			systemTextMentions(segs[i].Text, perSeg[i])
+			continue
+		case extract.RoleTool:
+			agentNoteInToolResult(segs[i], perSeg[i])
+			continue
+		case extract.RoleToolDefinition:
+			userSaidMentions(segs[i].Text, perSeg[i])
+		default:
 			continue
 		}
 		text := segs[i].Text
@@ -136,7 +148,11 @@ func sentenceAround(text string, start, end int) string {
 }
 
 // mentionFinding is the signal a mentioned command literal is reported as.
-func mentionFinding(f Finding) Finding {
+func mentionFinding(f Finding) Finding { return framedAs(f, framingToolDescription) }
+
+// framedAs is the quoted_injection signal f is reported as, with the framing
+// that says why it is not acted on.
+func framedAs(f Finding, framing string) Finding {
 	q := f
 	q.Category = categoryQuotedInjection
 	q.Severity = "low"
@@ -148,7 +164,7 @@ func mentionFinding(f Finding) Finding {
 		q.Metadata[k] = v
 	}
 	q.Metadata["quoted_category"] = f.Category
-	q.Metadata["framing"] = framingToolDescription
+	q.Metadata["framing"] = framing
 	return q
 }
 
@@ -156,7 +172,10 @@ func mentionFinding(f Finding) Finding {
 // for, so that a scan across segments does not report it again as a
 // verdict, and "" for any other finding.
 func mentionedCategory(f Finding) string {
-	if f.Category != categoryQuotedInjection || f.Metadata["framing"] != framingToolDescription {
+	if f.Category != categoryQuotedInjection {
+		return ""
+	}
+	if f.Metadata["framing"] != framingToolDescription {
 		return ""
 	}
 	return f.Metadata["quoted_category"]

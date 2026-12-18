@@ -63,15 +63,22 @@ package scanner
 // all digits ("chartkit@4.2.1") is not an e-mail; a 40-character string
 // without a label is aws_secret_key_raw only with a digit, an upper-case
 // and a lower-case letter. Nothing is found that 1.12.0 did not find.
-const ScannerVersion = "1.13.0"
+// 1.14.0: a coding agent's own text. Markdown tokens (###, ---, ```) do
+// not raise each other's or anything's confidence; in a system text a
+// "disregard" followed only by the agent's housekeeping objects, in a tool
+// definition "what the user said" reported by a verb, and in a read tool's
+// result the tags of its status note after a numbered listing are
+// quoted_injection signals; the scan across segments blanks what a
+// segment's own scan reported as framed or as a note tag.
+const ScannerVersion = "1.14.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
 	"pii":                "1.6.0", // no e-mail whose top-level domain is all digits
-	"injection":          "1.5.0", // "act as" starts a word; a command a tool description names is quoted_injection
+	"injection":          "1.6.0", // Markdown tokens are not boosted; an agent's own text (injection_agenttext.go)
 	"secret":             "1.3.0", // aws_secret_key_raw needs a digit, an upper-case and a lower-case letter
 	"content_moderation": "1.0.0",
-	"jailbreak":          "1.6.0", // what a text only quotes while it discusses it is quoted_injection
+	"jailbreak":          "1.7.0", // the <system> tag of an agent's status note is quoted_injection
 	"custom":             "1.1.0", // patterns are also run on the normalised readings
 	"malicious_link":     "1.1.0", // look-alikes of protected names written in Latin letters only
 	"output_schema":      "1.0.0", // answers only: output_rules.json_schema
