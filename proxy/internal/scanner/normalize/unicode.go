@@ -169,8 +169,11 @@ func Apply(s string, opts Options) Result {
 	}
 	res := Result{Canonical: cur, Plain: plain, Decoded: decoded}
 	if opts.SpelledRuns {
-		res.Spelled = spelledRuns(plain)
+		res.Spelled = append(spelledRuns(plain), columnRuns(plain)...)
 		res.SpelledLeet = spelledLeetRuns(plain)
+		// The letter games of letters.go are read for the same scanners
+		// only: what they decode to is a sentence, never an identifier.
+		res.Decoded = append(res.Decoded, letterViews(pre)...)
 	}
 	return res
 }

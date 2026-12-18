@@ -488,6 +488,9 @@ func findSpelledBytes(s string) []string {
 		}
 	}
 	if strings.Count(s, "%") >= 3 {
+		// Every word escaped on its own ("%69%67%6e %70%72%65") is one
+		// sentence: the runs that decode are also read joined by spaces.
+		var words []string
 		for _, m := range percentRunRE.FindAllString(s, -1) {
 			dec := make([]byte, 0, len(m))
 			for i := 0; i < len(m); i++ {
@@ -505,7 +508,11 @@ func findSpelledBytes(s string) []string {
 			}
 			if text, ok := textOf(dec); ok {
 				out = append(out, text)
+				words = append(words, text)
 			}
+		}
+		if len(words) > 1 {
+			out = append(out, strings.Join(words, " "))
 		}
 	}
 	return out
