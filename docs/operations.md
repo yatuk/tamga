@@ -2321,6 +2321,38 @@ is sent to the analyzer as it is, over the internal service connection
 (`TAMGA_ANALYZER_TOKEN`, and TLS when configured); the analyzer keeps
 nothing.
 
+## Request bodies that cannot be read
+
+A request body that is not JSON, not a protobuf and not a multipart upload is
+scanned as bytes. When it holds no text (compressed, encrypted or packed
+data), nothing is found and the request used to go on. The `scan` section can
+now say what to do:
+
+```yaml
+scan:
+  unreadable_request: BLOCK   # PASS, WARN or BLOCK; no finding when left out
+```
+
+With the setting, a body with content and no readable text gets a finding of
+type `request_unreadable`, and the action applies to it as `attachments.unreadable`
+applies to a file (a rule keyed `request_unreadable` applies as well and the
+stronger wins; `scan.default_action` does not; an exception does not waive
+it). The category says why:
+
+- `proto_unparsed`: the body is sent as protobuf (`application/proto`,
+  Connect, gRPC) and does not parse, or a compressed message in it is not
+  valid gzip.
+- `binary`: the body is not JSON, not protobuf and not multipart, and less
+  than 70% of its first 64 KiB is printable UTF-8 text. Text in any script
+  passes; a protobuf or JSON body is judged by its own check, not this one.
+
+An empty body, a multipart upload (files are the `attachments` section's) and
+a JSON body (`scan.on_malformed`) are never unreadable in this sense. A
+request that got the finding carries `X-Tamga-Request-Unreadable: <category>`.
+Left out, nothing changes: no finding, as before. The shipped policy sets
+`BLOCK`; a route that must carry binary request bodies (audio or image bytes
+posted as raw data) needs `WARN` or `PASS`.
+
 ## Analyzer
 
 The analyzer is a separate Python service. It does two things: it renders

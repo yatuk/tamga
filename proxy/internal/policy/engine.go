@@ -467,6 +467,10 @@ type ScanConfig struct {
 	// (StripFields). It is left out of the JSON form when unset, so that a
 	// policy without it keeps its digest.
 	StripScope string `yaml:"strip_scope" json:"strip_scope,omitempty"`
+	// UnreadableRequest is what is done with a request body that has content
+	// and no readable text (PASS, WARN or BLOCK); see request_unreadable.go.
+	// Empty means no finding is made.
+	UnreadableRequest string `yaml:"unreadable_request" json:"unreadable_request,omitempty"`
 }
 
 // Values of scan.strip_scope.
@@ -553,6 +557,9 @@ func (c *ScanConfig) validate() error {
 	case "", StripScopeText, StripScopeField:
 	default:
 		return fmt.Errorf("scan.strip_scope: unknown value %q (text or field)", c.StripScope)
+	}
+	if err := c.validateUnreadableRequest(); err != nil {
+		return err
 	}
 	return c.Classifier.validate()
 }

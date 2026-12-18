@@ -89,6 +89,10 @@ func (p *Policy) entryAction(f scanner.Finding) (Action, bool) {
 		// A file that could not be read: the attachments section's action
 		// for the reason (attachments.go).
 		return p.attachmentAction(f.Category)
+	case scanner.RequestUnreadableType:
+		// A body that could not be read: scan.unreadable_request
+		// (request_unreadable.go).
+		return p.requestUnreadableAction()
 	}
 	return best, found
 }
@@ -126,6 +130,7 @@ var unmaskableKinds = map[string]string{
 	"language":              "a language finding is a verdict on a whole message, not a value with a place in it",
 	"topic":                 "a topic finding is a verdict on a whole text, not a value with a place in it",
 	"attachment_unreadable": "an unreadable attachment is a file the scanners could not read, not a value with a place in it",
+	"request_unreadable":    "an unreadable request is a body the scanners could not read, not a value with a place in it",
 }
 
 // unmaskableOutputKeys are the names output_rules.redact_on cannot hold:

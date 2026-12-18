@@ -27,6 +27,8 @@ var knownScannerTypes = map[string]struct{}{
 	"language":           {},
 	// attachments.go: a file a request carries that could not be read.
 	"attachment_unreadable": {},
+	// request_unreadable.go: a request body that could not be read.
+	"request_unreadable": {},
 }
 
 // isValidSeverity returns true for the four canonical severity levels.
