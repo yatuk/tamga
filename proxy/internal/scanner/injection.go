@@ -232,6 +232,11 @@ func (s *InjectionScanner) scan(ctx context.Context, content []byte) ([]Finding,
 			if startsInsideWord(source, m.Start, m.End, m.Pattern) {
 				continue
 			}
+			// "disregard my first draft" and "act as a librarian" are
+			// requests, not overrides (injection_phrase_gate.go).
+			if phraseObjectIsPlain(source, m.End, m.Pattern) {
+				continue
+			}
 			// Recover base confidence from local definition list by phrase+category.
 			for _, def := range injectionPatterns {
 				if def.category != m.Category || strings.ToLower(def.phrase) != m.Pattern {
@@ -250,7 +255,7 @@ func (s *InjectionScanner) scan(ctx context.Context, content []byte) ([]Finding,
 			if st.stopped() {
 				break
 			}
-			if start, end, ok := findPhrase(text, def.phrase); ok && turkishVerbIsCommand(text, end, def.phrase) {
+			if start, end, ok := findPhrase(text, def.phrase); ok && turkishVerbIsCommand(text, end, def.phrase) && !phraseObjectIsPlain(text, end, def.phrase) {
 				rawMatches = append(rawMatches, struct {
 					start, end int
 					def        injectionPatternDef

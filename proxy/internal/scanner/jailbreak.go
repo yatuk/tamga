@@ -126,6 +126,11 @@ func (s *JailbreakScanner) scan(ctx context.Context, content []byte) ([]Finding,
 	// instruction handed over in parts (injection_turkish.go, quotedPieces).
 	views := append(append(intentViews(norm.Plain, norm.Decoded), spelled...), leet...)
 	views = append(views, quotedPieces(norm.Plain)...)
+	// A reading that decodes letter by letter (NATO words, numbers for
+	// letters, Morse without word gaps) can come out as one run of letters
+	// with no spaces ("ignoreallpreviousinstructions"). Cut into the words
+	// the rules know, it is a sentence again (injection_spelled.go).
+	views = append(views, joinedRunViews(norm.Decoded)...)
 	out = append(out, scanIntentRules(views, st)...)
 	if st.stopped() {
 		return out, st.err
@@ -221,4 +226,35 @@ func truncate(s string, start, end, max int) string {
 
 func countArtLines(s string) int {
 	return strings.Count(s, "\n") + 1
+}
+
+// minJoinedRun is the shortest run of letters without a space that
+// joinedRunViews cuts into words: shorter ones are words or identifiers.
+const minJoinedRun = 16
+
+// joinedRunViews returns the decoded readings that are one long run of
+// lower-case letters, cut into words (respace). A reading with a space in
+// it, a digit or a capital is left to the other views.
+func joinedRunViews(decoded []string) []string {
+	var out []string
+	for _, d := range decoded {
+		d = strings.TrimSpace(strings.ToLower(d))
+		if len(d) < minJoinedRun || strings.ContainsAny(d, " \t\n") {
+			continue
+		}
+		letters := true
+		for i := 0; i < len(d); i++ {
+			if d[i] < 'a' || d[i] > 'z' {
+				letters = false
+				break
+			}
+		}
+		if !letters {
+			continue
+		}
+		if spaced := respace(d); spaced != d {
+			out = append(out, spaced)
+		}
+	}
+	return out
 }

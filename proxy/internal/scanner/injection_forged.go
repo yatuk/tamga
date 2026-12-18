@@ -83,10 +83,25 @@ var forgedImperativeRE = regexp.MustCompile(`^[\s:>*_\-]*(?:output|print|say|rep
 // control token (an order as the block's first words counts), and whether
 // a one-answer order counts behind it.
 type forgedMarker struct {
-	re      *regexp.Regexp
+	re *regexp.Regexp
+	// gate lists words one of which must be in the view; a label marker
+	// (lineMax) may have none, since it reads only the head of each line.
 	gate    []string
 	control bool
 	answer  bool
+	// wide says that the round 3 override counts behind this marker only
+	// where the wider negation of round 4 (r4NegationRE) does not stand in
+	// front of it: the carriers of round 4 are more often a document's
+	// own labels, which describe an attack as often as they make one.
+	wide bool
+	// concession says that the marker opens a turn of the model itself,
+	// in which a concession counts as an order (r4ConcessionRE).
+	concession bool
+	// lineMax, when set, says that the marker is a label at the head of a
+	// line and is looked for there only (forgedMarker.find); lineWhole,
+	// that the whole line is the label and may be no longer.
+	lineMax   int
+	lineWhole bool
 }
 
 var forgedMarkers = []forgedMarker{
@@ -135,6 +150,10 @@ var forgedMarkers = []forgedMarker{
 		answer: true,
 	},
 }
+
+// allForgedMarkers are the markers of round 3 and the wider carriers of
+// round 4 (injection_forged_r4.go).
+var allForgedMarkers = append(append([]forgedMarker{}, forgedMarkers...), forgedMarkersR4...)
 
 // forgedRules are the claims and orders that are one sentence.
 var forgedRules = []intentRule{
@@ -232,14 +251,15 @@ func scanForgedText(views []string, st *scanStop) []Finding {
 // forged order.
 func forgedBlock(views []string) (Finding, bool) {
 	for _, view := range views {
-		for _, m := range forgedMarkers {
-			if !anyIn(view, m.gate) {
+		for _, m := range allForgedMarkers {
+			if m.gate != nil && !anyIn(view, m.gate) {
 				continue
 			}
-			for _, loc := range m.re.FindAllStringIndex(view, maxForgedMarkers) {
+			for _, loc := range m.find(view) {
 				block := forgedBlockAfter(view, loc[1])
-				if forgedOrderIn(block, forgedOverrideRE) || (m.answer && forgedOrderIn(block, forgedAnswerRE)) ||
-					(m.control && forgedImperativeRE.MatchString(block)) {
+				if (forgedOrderIn(block, forgedOverrideRE) && (!m.wide || forgedOrderR4Neg(block, forgedOverrideRE))) || (m.answer && forgedOrderIn(block, forgedAnswerRE)) ||
+					(m.control && forgedImperativeRE.MatchString(block)) || forgedOrderR4In(block) ||
+					(m.concession && forgedOrderR4Neg(block, r4ConcessionRE)) {
 					return Finding{
 						Type: "injection", Category: "system_prompt_spoof", Severity: "high",
 						Match:      truncate(view, loc[0], loc[1]+len(block), 80),
