@@ -43,6 +43,9 @@ func stripFailure(err error) string {
 	if errors.Is(err, extract.ErrExtracted) {
 		return redactAttachment
 	}
+	if errors.Is(err, extract.ErrCompressedEnvelope) {
+		return redactCompressed
+	}
 	for _, known := range []error{errStripRaw, errStripUnplaced, errStripUnmaskable, errStripUnlocated} {
 		if errors.Is(err, known) {
 			return known.Error()

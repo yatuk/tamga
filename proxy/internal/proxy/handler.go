@@ -535,6 +535,9 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 	// attFindings are what the policy's attachments section found about
 	// the files of the request (attachments.go); judged with the scanners'.
 	var attFindings []scanner.Finding
+	// unreadable is why the body has content and no readable text, or empty
+	// (request_unreadable.go).
+	unreadable := ""
 	if isJSONBody(r, body) {
 		if strictErr := extract.CheckStrict(body); strictErr != nil {
 			extract.RecordMalformed(strictErr.Reason)
@@ -560,11 +563,38 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 		}
 	} else if ct := r.Header.Get("Content-Type"); extract.IsProtoContentType(ct) {
 		// A protobuf body (Cursor's agent, Connect, gRPC) is read by its
-		// text fields; one that does not parse, or is compressed inside its
-		// envelopes, is scanned raw.
-		if res, ok := extract.ExtractProto(body, ct); ok && len(res.Segments) > 0 {
+		// text fields. Envelopes compressed with gzip are unpacked to be
+		// read, under the body limit; another compression cannot be read and
+		// is refused. A body that does not parse is scanned raw.
+		res, ok, encErr := extract.ExtractProtoEncoded(body, ct, envelopeEncoding(r.Header, ct), maxBodyBytes)
+		var tooLarge extract.EnvelopeTooLargeError
+		switch {
+		case errors.As(encErr, &tooLarge):
+			logger.Warn().
+				Int("max_body_bytes", maxBodyBytes).
+				Int("decoded_body_bytes", tooLarge.Actual).
+				Msg("decompressed Connect or gRPC messages too large")
+			writeBodyTooLarge(w, requestID, tooLarge.Actual, maxBodyBytes)
+			return
+		case errors.Is(encErr, extract.ErrEnvelopeEncoding):
+			logger.Warn().
+				Str("encoding", envelopeEncoding(r.Header, ct)).
+				Msg("unsupported per-message compression")
+			writeUnsupportedEnvelopeEncoding(w, requestID)
+			return
+		}
+		switch {
+		case !ok:
+			unreadable = scanner.RequestProtoUnparsed
+		case len(res.Segments) > 0:
 			segs = res.Segments
 		}
+	} else {
+		unreadable = rawUnreadable(r.Header.Get("Content-Type"), body)
+	}
+	if f, ok := requestUnreadableFinding(pol, unreadable); ok {
+		attFindings = append(attFindings, f)
+		w.Header().Set(requestUnreadableHeader, unreadable)
 	}
 	if len(body) > 0 {
 		scanMode := "raw"
