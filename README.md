@@ -402,12 +402,12 @@ guardrails:
 ```
 
 **Ollama, or Open WebUI in front of it.** The `/local` route speaks the
-OpenAI API. Point it at Ollama, allow it in the policy, and restart the
+OpenAI API and is allowed in the shipped policy (it only talks to
+`127.0.0.1:11434` or `TAMGA_LOCAL_URL`). Point it at Ollama and restart the
 proxy:
 
 ```bash
 echo 'TAMGA_LOCAL_URL=http://host.docker.internal:11434' >> .env   # Ollama on the Docker host
-# proxy/tamga-policy.yaml:  providers: allowed: [openai, anthropic, azure, gemini, local]
 ```
 
 Clients, Open WebUI among them (as an OpenAI API connection), then use
@@ -478,7 +478,7 @@ rules:
     sensitivity: medium
 
 providers:
-  allowed: [openai, anthropic, azure, gemini]
+  allowed: [openai, anthropic, azure, gemini, local]
 ```
 
 </details>
