@@ -17,7 +17,7 @@ header for the `--pip` option that reads a container's or a venv's metadata).
 
 ## Go modules (`proxy/`)
 
-Source: `go list -m -json all` and `go list -deps ./cmd/...` (GOOS=linux, GOPROXY=off), go version go1.27.4 windows/amd64.
+Source: `go list -m -json all` and `go list -deps ./cmd/...` (GOOS=linux, GOPROXY=off), go version go1.27.5 windows/amd64.
 Go modules declare no licence in their metadata. The id below is detected by
 matching phrases in the LICENSE/COPYING file in the module cache; the file is
 named in the last column. "In binaries" says whether any package of the
@@ -47,7 +47,7 @@ the others are in the module graph for tests or tools only.
 | go.opentelemetry.io/otel/trace | v1.48.0 | Apache-2.0 AND BSD-3-Clause | yes | LICENSE |
 | golang.org/x/text | v0.45.0 | BSD-3-Clause | yes | LICENSE |
 | golang.org/x/time | v0.16.0 | BSD-3-Clause | yes | LICENSE |
-| google.golang.org/grpc | v1.85.1 | Apache-2.0 | yes | LICENSE |
+| google.golang.org/grpc | v1.86.0 | Apache-2.0 | yes | LICENSE |
 | google.golang.org/protobuf | v1.36.12 | BSD-3-Clause | yes | LICENSE |
 | gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 AND MIT | yes | LICENSE |
 | pgregory.net/rapid | v1.3.0 | MPL-2.0 | no | LICENSE |
@@ -106,8 +106,8 @@ Modules: 103.
 
 | Licence | Count |
 |---|---|
-| Apache-2.0 | 30 |
-| NOT-INSPECTED | 26 |
+| Apache-2.0 | 29 |
+| NOT-INSPECTED | 27 |
 | MIT | 22 |
 | BSD-3-Clause | 15 |
 | BSD-2-Clause | 4 |
@@ -126,11 +126,12 @@ Not plainly permissive, unrecognised, not inspected or missing:
 | github.com/cncf/xds/go | v0.0.0-20260202195803-dba9d589def2 | NOT-INSPECTED | module not in the local module cache |
 | github.com/coreos/go-systemd/v22 | v22.7.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/envoyproxy/go-control-plane | v0.14.0 | NOT-INSPECTED | module not in the local module cache |
-| github.com/envoyproxy/go-control-plane/envoy | v1.39.1-0.20260819172001-e6e3fd93e4be | NOT-INSPECTED | module not in the local module cache |
+| github.com/envoyproxy/go-control-plane/envoy | v1.40.1-0.20261014170222-9c4befd3c419 | NOT-INSPECTED | module not in the local module cache |
 | github.com/envoyproxy/go-control-plane/ratelimit | v0.1.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/envoyproxy/protoc-gen-validate | v1.3.3 | NOT-INSPECTED | module not in the local module cache |
+| github.com/go-jose/go-jose/v4 | v4.1.5 | NOT-INSPECTED | module not in the local module cache |
 | github.com/golang/glog | v1.2.5 | NOT-INSPECTED | module not in the local module cache |
-| github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp | v1.35.0 | NOT-INSPECTED | module not in the local module cache |
+| github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp | v1.38.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/jpillora/backoff | v1.0.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/julienschmidt/httprouter | v1.3.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/moby/sys/reexec | v0.1.0 | NOT-INSPECTED | module not in the local module cache |
@@ -139,9 +140,9 @@ Not plainly permissive, unrecognised, not inspected or missing:
 | github.com/rs/xid | v1.6.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/russross/blackfriday | v1.6.0 | NOT-INSPECTED | module not in the local module cache |
 | github.com/santhosh-tekuri/jsonschema/v5 | v5.3.1 | NOT-INSPECTED | module not in the local module cache |
-| github.com/spiffe/go-spiffe/v2 | v2.8.1 | NOT-INSPECTED | module not in the local module cache |
+| github.com/spiffe/go-spiffe/v2 | v2.8.2 | NOT-INSPECTED | module not in the local module cache |
 | github.com/xhit/go-str2duration/v2 | v2.1.0 | NOT-INSPECTED | module not in the local module cache |
-| go.opentelemetry.io/contrib/detectors/gcp | v1.45.0 | NOT-INSPECTED | module not in the local module cache |
+| go.opentelemetry.io/contrib/detectors/gcp | v1.46.0 | NOT-INSPECTED | module not in the local module cache |
 | go.opentelemetry.io/otel/log/global | v1.48.0 | NOT-INSPECTED | module not in the local module cache |
 | go.yaml.in/yaml/v4 | v4.0.0 | NOT-INSPECTED | module not in the local module cache |
 | golang.org/x/tools/go/expect | v0.1.1-deprecated | NOT-INSPECTED | module not in the local module cache |
@@ -241,13 +242,13 @@ Licences read from the pip metadata of an environment the requirements were inst
 
 | Package | Declared | Inspected version | Licence (declared) | Read from |
 |---|---|---|---|---|
-| grpcio | ==1.86.0 | 1.86.0 | Apache-2.0 | License-Expression |
-| grpcio-tools | ==1.86.0 | 1.86.0 | Apache-2.0 | License-Expression |
-| fastapi | ==0.166.0 | 0.166.0 | MIT | License-Expression |
+| grpcio | ==1.86.1 | 1.86.1 | Apache-2.0 | License-Expression |
+| grpcio-tools | ==1.86.1 | 1.86.1 | Apache-2.0 | License-Expression |
+| fastapi | ==0.168.0 | 0.168.0 | MIT | License-Expression |
 | uvicorn | ==0.56.0 | 0.56.0 | BSD-3-Clause | License-Expression |
 | pydantic | ==2.14.4 | 2.14.4 | MIT | License-Expression |
 | pydantic-settings | ==2.16.4 | 2.16.4 | MIT | License-Expression |
-| anthropic | ==2.19.0 | 2.19.0 | Apache-2.0 | License field |
+| anthropic | ==2.20.0 | 2.20.0 | Apache-2.0 | License field |
 | presidio-analyzer | ==2.2.364 | 2.2.364 | MIT | License-Expression |
 | spacy | >=3.8.18,<4.0 | 3.8.21 | MIT | License field |
 | asyncpg | ==0.32.0 | 0.32.0 | Apache-2.0 | License-Expression |
@@ -255,7 +256,7 @@ Licences read from the pip metadata of an environment the requirements were inst
 | httpx | ==0.29.0 | 0.29.0 | BSD-3-Clause | License-Expression |
 | structlog | ==26.1.0 | 26.1.0 | MIT OR Apache-2.0 | License-Expression |
 | jinja2 | ==3.1.6 | 3.1.6 | BSD-3-Clause | licence file in dist-info (detected; metadata says only "BSD (unspecified)") |
-| pypdf | ==7.2.0 | 7.2.0 | BSD-3-Clause | License-Expression |
+| pypdf | ==7.4.1 | 7.4.1 | BSD-3-Clause | License-Expression |
 | pdfminer.six | ==20260107 | 20260107 | MIT | License-Expression |
 | python-docx | ==1.2.0 | 1.2.0 | MIT | License field |
 | openpyxl | ==3.1.5 | 3.1.5 | MIT | License field |
@@ -302,7 +303,7 @@ Licences read from the pip metadata of an environment the requirements were inst
 
 | Package | Declared | Inspected version | Licence (declared) | Read from |
 |---|---|---|---|---|
-| grpcio | ==1.86.0 | 1.86.0 | Apache-2.0 | License-Expression |
+| grpcio | ==1.86.1 | 1.86.1 | Apache-2.0 | License-Expression |
 | protobuf | >=7.36.2,<8 | 7.37.0 | BSD-3-Clause | License field |
 | onnxruntime | >=1.31.0,<2 | 1.32.0 | MIT | License field |
 | tokenizers | >=0.21,<1 | 0.23.3 | Apache-2.0 | Trove classifier |
@@ -326,16 +327,13 @@ None outside the permissive set.
 
 ## Python: SDK (`sdk/python/pyproject.toml`)
 
-Licences read from the pip metadata of the interpreter that ran the generator, NOT from an
-environment built from this requirements file: versions may differ from the pins, and
-packages that are not installed are marked NOT-INSPECTED unless
-`scripts/third-party-licence-data.json` records them ("recorded wheel metadata").
+Licences read from the pip metadata of an environment the requirements were installed into (`--pip sdk-python=...`, Python 3.11.18).
 
 ### Direct
 
 | Package | Declared | Inspected version | Licence (declared) | Read from |
 |---|---|---|---|---|
-| httpx | >=0.27 | 0.28.1 | BSD-3-Clause | License field |
+| httpx | >=0.27 | 0.29.0 | BSD-3-Clause | License-Expression |
 
 ### Transitive
 

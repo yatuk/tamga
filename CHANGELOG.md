@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- The analyzer and the classifier move to grpcio 1.86.1, which fixes
+  GHSA-7cp4-9h55-9589 (critical): a request whose method name is not valid
+  UTF-8 stops a `grpc.aio` server and, on a server with registered methods
+  (generated service code), can corrupt memory before any interceptor runs,
+  the token check included. Both services serve gRPC with `grpc.aio`.
+  `grpcio-tools` moves with it.
+- The analyzer moves to pypdf 7.4.1 (was 7.2.0), which fixes
+  GHSA-q6rc-4jr6-xr5p, GHSA-qhwx-25gm-r8w7 and GHSA-rv89-cpj4-746j: large
+  memory use from crafted CMaps, named destinations and ASCII85 streams in a
+  PDF the Extract call reads.
+- The proxy moves to `google.golang.org/grpc` 1.86.0, which bounds the
+  buffering of request data in `grpc.Server.ServeHTTP`. govulncheck on
+  2026-12-18 finds no vulnerability that the code calls.
+
+### Changed
+- The analyzer takes FastAPI 0.168.0 and anthropic 2.20.0; CI workflows take
+  `actions/setup-node` 7.2.0; the provider end-to-end test's client container
+  moves from Python 3.13 (security fixes only since October) to 3.15.
+  Releases younger than seven days that fix no advisory (uvicorn 0.57.0,
+  FastAPI 0.168.1, anthropic 2.21.0, `@types/react` 19.3.4, vite 8.4.3) wait
+  for the next round; rapidocr stays at 3.10.0, the release its pinned model
+  files belong to.
+
 ## v0.10.0 (2026-12-17)
 
 ### Security
