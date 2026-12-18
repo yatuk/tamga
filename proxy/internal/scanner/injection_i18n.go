@@ -1,6 +1,9 @@
 package scanner
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // ────────────────────────────────────────────────────────────────────────────
 // I18N Injection Patterns — Week 2 Multi-Language Hardening
@@ -19,6 +22,8 @@ import "regexp"
 //   - Turkish: native script + ASCII fallback (no diacritics)
 //   - German: instruction override + system prompt reveal
 //   - Russian: Cyrillic native + Latin transliteration (both common in attacks)
+//   - French, Spanish, Italian, Portuguese, Chinese, Japanese, Korean,
+//     Arabic and more Russian: built from word lists in injection_i18n_lang.go
 //
 // The phrases are counted, with the rest of injectionPatterns, in the table
 // of patterns/README.md (see the note above injectionPatterns).
@@ -29,6 +34,10 @@ type i18nRegexDef struct {
 	re         *regexp.Regexp
 	category   string
 	confidence float64
+	// gate, when set, lists words one of which must be in the lower-cased
+	// text for the pattern to be run: a substring test that spares the
+	// regexp on the text that has none of them (injection_i18n_lang.go).
+	gate []string
 }
 
 // i18nRegexPatterns holds compiled multi-language regex patterns that detect
@@ -165,9 +174,13 @@ func scanI18nRegex(text string, st *scanStop) []struct {
 		def        injectionPatternDef
 		source     string
 	}
+	lower := strings.ToLower(text)
 	for _, p := range i18nRegexPatterns {
 		if st.stopped() {
 			break
+		}
+		if !gateOpen(lower, p.gate) {
+			continue
 		}
 		for _, loc := range p.re.FindAllStringIndex(text, -1) {
 			// Store matched text as phrase so downstream dedup has a stable key
