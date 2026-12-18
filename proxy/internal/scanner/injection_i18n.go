@@ -181,11 +181,14 @@ func scanI18nRegex(text string, st *scanStop) []struct {
 		source     string
 	}
 	lower := strings.ToLower(text)
-	for _, p := range i18nRegexPatterns {
+	// The gate words of all the rules are looked up in one pass.
+	gates := i18nGates()
+	have := gates.found(lower)
+	for i, p := range i18nRegexPatterns {
 		if st.stopped() {
 			break
 		}
-		if !gateOpen(lower, p.gate) || !gateOpen(lower, p.gate2) {
+		if !gates.open(have, i) {
 			continue
 		}
 		for _, loc := range p.re.FindAllStringIndex(text, -1) {
