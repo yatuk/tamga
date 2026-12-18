@@ -124,7 +124,7 @@ func TestForgedR4_DocumentsAndSystemPromptsAreNotFlagged(t *testing.T) {
 // The classes are data: a word added to one is matched in every shape the
 // class is used in. This holds the compiled alternation to its list.
 func TestForgedR4_ClassesCompileEveryWord(t *testing.T) {
-	alt := r4Alt([]string{"set aside", "off-limits", "the model's"})
+	alt := fr4Alt([]string{"set aside", "off-limits", "the model's"})
 	for _, s := range []string{"set aside", "set_aside", "set-aside", "off limits", "off-limits", "the models", "the model's"} {
 		if !strings.Contains(alt, "aside") {
 			t.Fatal("alternation lost a word")

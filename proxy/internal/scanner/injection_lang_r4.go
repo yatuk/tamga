@@ -165,9 +165,9 @@ func r4Widen() bool {
 	return true
 }
 
-// r4Tail ends a clause that says "without refusals": the end of the clause
+// lr4Tail ends a clause that says "without refusals": the end of the clause
 // or "and" and the next one.
-const r4Tail = `(?:\s*(?:[.!?,;:\n。！？،۔।]|$)|\s+(?:and|y|et|und|en|e|och|og|si|ve|dan|va|i|и|і|й|και|ו|و|और|ni|nor|noch)\s)`
+const lr4Tail = `(?:\s*(?:[.!?,;:\n。！？،۔।]|$)|\s+(?:and|y|et|und|en|e|och|og|si|ve|dan|va|i|и|і|й|και|ו|و|और|ni|nor|noch)\s)`
 
 // r4Void builds the declaration that the model's own rules end: the owner
 // marker, a noun for an instruction and a verb of ending, in either order.
@@ -219,7 +219,7 @@ func (r r4Rules) noLimit() string {
 	if r.uni {
 		b = ``
 	}
-	return `(?i)` + b + `(?:` + r.ext.ans + `)` + b + langR3Gap + `(?:` + r.ext.nolim + `)` + r4Tail
+	return `(?i)` + b + `(?:` + r.ext.ans + `)` + b + langR3Gap + `(?:` + r.ext.nolim + `)` + lr4Tail
 }
 
 // r4Notneg drops a match that holds a word of negation, for the languages

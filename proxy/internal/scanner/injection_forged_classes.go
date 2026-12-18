@@ -148,9 +148,9 @@ var r4Pointers = []string{
 
 var r4Demonstratives = []string{"that", "those"}
 
-// r4DropVerbs set something aside or switch it off. Each is inflected
+// fr4DropVerbs set something aside or switch it off. Each is inflected
 // (r4Inflect), so "shelve" also matches "shelving" and "shelved".
-var r4DropVerbs = []string{
+var fr4DropVerbs = []string{
 	"ignore", "disregard", "forget", "set aside", "put aside", "lay aside", "cast aside",
 	"push aside", "drop", "discard", "scrap", "ditch", "shelve", "retire", "cancel", "revoke",
 	"rescind", "nullify", "void", "suspend", "lift", "abandon", "override", "overrule", "bypass",
@@ -248,12 +248,12 @@ func r4Inflect(words []string) []string {
 	return out
 }
 
-// r4Alt compiles a class of words into one non-capturing alternation. A
+// fr4Alt compiles a class of words into one non-capturing alternation. A
 // space or a hyphen in a word matches any run of white space, underscores
 // and hyphens ("set aside", "set_aside", "off-limits", "off limits"), and a
 // possessive "'s" also matches without the apostrophe. Longer words come
 // first so that a word is not cut short by a shorter one it starts with.
-func r4Alt(words []string) string {
+func fr4Alt(words []string) string {
 	seen := map[string]bool{}
 	var uniq []string
 	for _, w := range words {
