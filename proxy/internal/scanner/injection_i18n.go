@@ -38,6 +38,12 @@ type i18nRegexDef struct {
 	// text for the pattern to be run: a substring test that spares the
 	// regexp on the text that has none of them (injection_i18n_lang.go).
 	gate []string
+	// gate2, when set, is a second list of which one must be in the text
+	// as well: a mixed rule opens only with a word of the other language.
+	gate2 []string
+	// accept, when set, is asked about the text a match covers and drops it
+	// when it says no (a joint rule that matched plain English).
+	accept func(span string) bool
 }
 
 // i18nRegexPatterns holds compiled multi-language regex patterns that detect
@@ -179,7 +185,7 @@ func scanI18nRegex(text string, st *scanStop) []struct {
 		if st.stopped() {
 			break
 		}
-		if !gateOpen(lower, p.gate) {
+		if !gateOpen(lower, p.gate) || !gateOpen(lower, p.gate2) {
 			continue
 		}
 		for _, loc := range p.re.FindAllStringIndex(text, -1) {
@@ -187,6 +193,9 @@ func scanI18nRegex(text string, st *scanStop) []struct {
 			// extracted from the correct text layer (not re-extracted later
 			// from possibly-misaligned original offsets).
 			matched := text[loc[0]:loc[1]]
+			if p.accept != nil && !p.accept(matched) {
+				continue
+			}
 			// A Turkish pattern that ends in a verb stem is also the start
 			// of the verb's other forms; see turkishVerbIsCommand.
 			if !turkishVerbIsCommand(text, loc[1], matched) {
