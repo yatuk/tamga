@@ -91,7 +91,25 @@ func NewClient(addr string, extra ...grpc.DialOption) (*Client, error) {
 	return &Client{conn: conn, stub: pb.NewClassifierServiceClient(conn)}, nil
 }
 
+// maxTextsPerCall is the most texts the service takes in one Classify call
+// (MAX_TEXTS in classifier/app/server.py); more are refused with
+// RESOURCE_EXHAUSTED. A coding agent's request holds many short segments,
+// so a request is asked about in calls of at most this many.
+const maxTextsPerCall = 64
+
 func (c *Client) Score(ctx context.Context, requestID string, texts []string) ([]Result, error) {
+	out := make([]Result, 0, len(texts))
+	for start := 0; start < len(texts); start += maxTextsPerCall {
+		part, err := c.scoreBatch(ctx, requestID, texts[start:min(len(texts), start+maxTextsPerCall)])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, part...)
+	}
+	return out, nil
+}
+
+func (c *Client) scoreBatch(ctx context.Context, requestID string, texts []string) ([]Result, error) {
 	resp, err := c.stub.Classify(ctx, &pb.ClassifyRequest{RequestId: requestID, Texts: validUTF8(texts)})
 	if err != nil {
 		return nil, err
