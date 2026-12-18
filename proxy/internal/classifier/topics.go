@@ -30,7 +30,7 @@ type TopicScorer interface {
 
 // ScoreTopics asks the service's topic model about texts.
 func (c *Client) ScoreTopics(ctx context.Context, requestID string, texts, topics []string) ([]TopicResult, error) {
-	resp, err := c.stub.ClassifyTopics(ctx, &pb.TopicsRequest{RequestId: requestID, Texts: texts, Topics: topics})
+	resp, err := c.stub.ClassifyTopics(ctx, &pb.TopicsRequest{RequestId: requestID, Texts: validUTF8(texts), Topics: validUTF8(topics)})
 	if err != nil {
 		return nil, err
 	}
