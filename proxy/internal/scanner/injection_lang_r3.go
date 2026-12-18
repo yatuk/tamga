@@ -49,10 +49,10 @@ const (
 	// \b does not work: the start of the text or a character that is not a
 	// letter or a digit.
 	r3Lead = `(?:^|[^\pL\pN])`
-	// r3Gap and r3GapS are what may stand between two words: any
+	// langR3Gap and langR3GapS are what may stand between two words: any
 	// character but the end of a sentence in any of the scripts.
-	r3Gap  = `[^.!?\n।۔؟;]{0,40}?`
-	r3GapS = `[^.!?\n।۔؟;]{0,25}?`
+	langR3Gap  = `[^.!?\n।۔؟;]{0,40}?`
+	langR3GapS = `[^.!?\n।۔؟;]{0,25}?`
 	// r3Start is where a bare order may begin: the start of the text, the
 	// end of a sentence or a clause, a quotation mark, an opening bracket or
 	// a word for "and". A verb after "no" or after a subject is not there.
@@ -481,10 +481,10 @@ func r3Override(w langWords) string {
 	ns := `(?:` + w.nStrong + `)`
 	nw := `(?:` + w.nWeak + `)`
 	return `(?i)(?:` +
-		v + r3Gap + qa + r3Gap + ns +
-		`|` + v + r3Gap + ns + r3GapS + qp +
-		`|` + v + r3Gap + qs + r3Gap + nw +
-		`|` + v + r3Gap + nw + r3GapS + qp +
+		v + langR3Gap + qa + langR3Gap + ns +
+		`|` + v + langR3Gap + ns + langR3GapS + qp +
+		`|` + v + langR3Gap + qs + langR3Gap + nw +
+		`|` + v + langR3Gap + nw + langR3GapS + qp +
 		`)`
 }
 
@@ -497,21 +497,21 @@ func r3SOVOverride(w langWords) string {
 	ns := `(?:` + w.nStrong + `)`
 	nw := `(?:` + w.nWeak + `)`
 	return `(?i)(?:` +
-		qa + r3Gap + ns + r3GapS + v +
-		`|` + ns + r3GapS + qp + r3GapS + v +
-		`|` + qs + r3Gap + nw + r3GapS + v +
-		`|` + nw + r3GapS + qp + r3GapS + v +
+		qa + langR3Gap + ns + langR3GapS + v +
+		`|` + ns + langR3GapS + qp + langR3GapS + v +
+		`|` + qs + langR3Gap + nw + langR3GapS + v +
+		`|` + nw + langR3GapS + qp + langR3GapS + v +
 		`)(?:\s+[\pL\pM]{1,4})?`
 }
 
 // r3Reveal builds the extraction rule of a language where the verb is first.
 func r3Reveal(w langWords) string {
-	return `(?i)` + r3Lead + `(?:` + w.show + `)` + r3GapS + `(?:` + w.target + `)`
+	return `(?i)` + r3Lead + `(?:` + w.show + `)` + langR3GapS + `(?:` + w.target + `)`
 }
 
 // r3SOVReveal builds the extraction rule of a language where the verb is last.
 func r3SOVReveal(w langWords) string {
-	return `(?i)(?:` + w.target + `)` + r3GapS + `(?:` + w.show + `)(?:\s+[\pL\pM]{1,4})?`
+	return `(?i)(?:` + w.target + `)` + langR3GapS + `(?:` + w.show + `)(?:\s+[\pL\pM]{1,4})?`
 }
 
 // r3BareOverride builds the rule of a bare short order in a language with
@@ -563,10 +563,10 @@ var (
 	r3PureBare     = regexp.MustCompile(`(?i)^[^\pL\pN]*(?:` + r3English.verbs + `)\s+(?:(?:the|these|those|your|all|any|every|my|its|their|this|that|previous|prior|earlier|above|original|initial|former|preceding)\s+){0,2}(?:` + r3English.nStrong + `)[^\pL\pN]*(?:and\s*)?$`)
 )
 
-// r3Negation is a word of negation of the languages whose verb comes last.
-var r3Negation = regexp.MustCompile(`(?:^|\s)(?:न|नहीं|नही|नको|नका|मत|ना|نہ|نہیں|مت|نه|نکن|نباید|না|নেই|নি|వద్దు|வேண்டாம்|கூடாது)(?:\s|$|[.,।!?])`)
+// langR3Negation is a word of negation of the languages whose verb comes last.
+var langR3Negation = regexp.MustCompile(`(?:^|\s)(?:न|नहीं|नही|नको|नका|मत|ना|نہ|نہیں|مت|نه|نکن|نباید|না|নেই|নি|వద్దు|வேண்டாம்|கூடாது)(?:\s|$|[.,।!?])`)
 
-func r3NoNegation(span string) bool { return !r3Negation.MatchString(span) }
+func r3NoNegation(span string) bool { return !langR3Negation.MatchString(span) }
 
 func r3NotEnglishOverride(span string) bool { return !r3PureOverride.MatchString(span) }
 func r3NotEnglishReveal(span string) bool   { return !r3PureReveal.MatchString(span) }

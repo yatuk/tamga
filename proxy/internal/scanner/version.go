@@ -81,15 +81,21 @@ package scanner
 // right-to-left override readings; digits of every script; overrides and
 // extraction in more languages; markdown exfiltration orders; an order to
 // reveal the hidden prompt written without "your".
-const ScannerVersion = "1.16.0"
+// 1.17.0: red-team round 3. Forged role markers and authority claims,
+// decode-then-obey orders, more readings (A1Z26, NATO, binary, escapes,
+// lines backwards, pig latin, one letter per line); overrides and
+// extraction in 21 more languages and code-switching; persona hijacks,
+// refusal suppression, rule-free frames, orders in markup; overrides,
+// extraction, task switches and indirect orders in other words.
+const ScannerVersion = "1.17.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
 	"pii":                "1.9.0", // digits of every script; one spelled digit inside a number
-	"injection":          "1.8.0", // Morse/Caesar/Atbash/ascii85/RLO readings; sw, zu, cy, id/jv, so, hi; markdown exfil orders
+	"injection":          "1.9.0", // 21 more languages, bare short orders, code-switching; new readings
 	"secret":             "1.4.0", // prefixed keys written backwards or split across segments
 	"content_moderation": "1.0.0",
-	"jailbreak":          "1.9.0", // the new decoded readings; reveal orders without "your"
+	"jailbreak":          "1.10.0", // forged markers, persona, frames, markup, intent rules of round 3
 	"custom":             "1.2.0", // its readings get the digit folds and decoded texts too
 	"malicious_link":     "1.1.0", // look-alikes of protected names written in Latin letters only
 	"output_schema":      "1.0.0", // answers only: output_rules.json_schema
