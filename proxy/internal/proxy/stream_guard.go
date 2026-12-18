@@ -128,6 +128,11 @@ type streamGuard struct {
 	// be scanned whole: what a buffered answer may be (buffer_bytes). A
 	// longer one cannot be scanned as a document, and fail_open decides.
 	argsMax int
+	// sameLength makes a mask as long in bytes as what it covers
+	// (extract.FitMask), so released text keeps the length of the text that
+	// came. The Connect guard needs it to put the text back in the messages
+	// it came in (connect_output.go).
+	sameLength bool
 
 	// schema judges the whole text of a channel when it ends; nil means no
 	// schema applies. bad is true for a text that was not accepted.
@@ -1020,8 +1025,12 @@ func (g *streamGuard) release(ch *streamChannel, final bool) (released string, s
 		if m.to > holdFrom {
 			continue // in the held part
 		}
-		window = window[:m.from] + m.with + window[m.to:]
-		holdFrom += len(m.with) - (m.to - m.from)
+		with := m.with
+		if g.sameLength {
+			with = extract.FitMask(with, m.to-m.from)
+		}
+		window = window[:m.from] + with + window[m.to:]
+		holdFrom += len(with) - (m.to - m.from)
 		g.redacted++
 	}
 	pending := window[ctxLen:]

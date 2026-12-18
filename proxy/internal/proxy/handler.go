@@ -1336,7 +1336,10 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			// the stream guard does the same work as the text goes by.
 			streamScan := pol != nil && pol.OutputRules != nil && pol.OutputRules.Enabled &&
 				pol.OutputRules.Streaming != nil && pol.OutputRules.Streaming.Enabled
-			guardStream := containsCI(ct, "text/event-stream") && resp.StatusCode < 300 &&
+			// A Connect stream (Cursor's agent) is read by envelope, by the
+			// same guard (connect_output.go).
+			connectStream := isConnectStream(r.Header.Get("Content-Type"), ct) && resp.StatusCode < 300
+			guardStream := (containsCI(ct, "text/event-stream") || connectStream) && resp.StatusCode < 300 &&
 				(streamScan || vaultActive || canaryToken != "" || taint != nil)
 			outputOn := pol != nil && pol.OutputRules != nil && pol.OutputRules.Enabled
 			// Bedrock's streamed answers are AWS event streams: binary
@@ -1369,10 +1372,15 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			// The answer to a tainted request is read for its tool calls
 			// even when output_rules does not read answers; only for them.
 			forceBuffer := vaultActive && !guardStream
-			provenanceOnly := taint != nil && !outputOn && !forceBuffer && !isStreamContentType(ct)
-			respBody, respBuffered, errWrap := wrapResponseForOutputScan(resp, pol, forceBuffer || provenanceOnly)
-			if errWrap != nil {
-				return errWrap
+			provenanceOnly := taint != nil && !outputOn && !forceBuffer && !isStreamContentType(ct) && !connectStream
+			var respBody []byte
+			var respBuffered bool
+			if !connectStream {
+				var errWrap error
+				respBody, respBuffered, errWrap = wrapResponseForOutputScan(resp, pol, forceBuffer || provenanceOnly)
+				if errWrap != nil {
+					return errWrap
+				}
 			}
 			if provenanceOnly && !respBuffered {
 				// Larger than an answer is read whole: it goes out unread,
@@ -1482,7 +1490,7 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 				// for it (streamDone), so it has what the guard found.
 				done := make(chan struct{})
 				streamDone = done
-				attachStreamGuard(resp, g, func(g *streamGuard) {
+				finished := func(g *streamGuard) {
 					defer close(done)
 					if streamScan && g.recognised == 0 {
 						// An event stream in a shape the guard has no rule
@@ -1520,7 +1528,14 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 					}
 					recordOutput(ctx, g.findings, act, streamScan)
 					publishOutputEvent(ctx, cfg, requestID, provider, g.findings, act, time.Since(streamStart))
-				})
+				}
+				if connectStream {
+					c := newConnectGuard(g, resp.Header.Get("Connect-Content-Encoding"))
+					c.failSafe(pol, taint, streamScan)
+					attachConnectGuard(resp, c, finished)
+					return nil
+				}
+				attachStreamGuard(resp, g, finished)
 				return nil
 			}
 			if !respBuffered && pol != nil && pol.OutputRules != nil && pol.OutputRules.Enabled &&

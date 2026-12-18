@@ -71,7 +71,8 @@ HTTP, where every request is scanned.
 The Cursor CLI talks to Cursor's own backend in Connect over protobuf, not
 in an OpenAI-shaped API. Tamga reads it without the schema: a
 length-delimited field is read as a nested message when it parses as one
-and as text when its bytes are valid UTF-8, both ways when both hold, and
+and as text when it reads as text (four printable characters in a row, or a
+character past ASCII), both ways when both hold, and
 a field holding hex digits of a message (Cursor's agent message) is
 decoded and read the same way. A value to redact is masked in place with a
 mask of the same length, so the message keeps its framing. A body that
@@ -88,8 +89,36 @@ Two settings:
   HTTP/2 stream that the route does not carry, and stops with
   `Protocol error`.
 
-What is not read: Cursor's answers (protobuf in a server-sent stream) are
-not scanned on the way back.
+Cursor's answers are read on the way back too, with `output_rules.streaming`
+on. The agent's answer (`agent.v1.AgentService/RunSSE`) says
+`text/event-stream` but is a stream of Connect envelopes, some of them gzip
+compressed; Tamga reads it envelope by envelope and decompresses what is
+compressed. The model's text comes one piece per message: the pieces of
+the answer and of the reasoning are put together and held back as in any
+other stream, so a value cut across two messages is found, and a message
+goes out unchanged once all its text has been cleared. Every other message
+(tool calls, the conversation state Cursor stores) is read whole, each of
+its text fields. A finding `block_on` names ends the stream with a Connect
+end-of-stream error (`permission_denied`, the reason in the message), and
+nothing from that message on reaches the agent; one `redact_on` names is
+masked with a mask of the same length. A message Tamga cannot read (an
+unknown compression, bytes that are not protobuf, a stream that ends inside
+an envelope, a message over 4 MiB) ends the stream the same way, unless
+`output_rules.fail_open` is set.
+
+Cursor names a tool by the number of a protobuf field, not by a name, and
+Tamga does not have Cursor's schema to turn the number into one. Its tool
+calls are scanned as text, but they cannot be held to a tool:
+
+- With `output_rules.tool_destinations` set, Cursor's answers are refused
+  (`tool_destinations_unchecked`) before any of them reaches the agent.
+- With `agents.provenance` on, a Cursor request is tainted by a finding
+  anywhere in it, since which of its fields is a tool's output is not
+  known. The answer to a tainted request is refused
+  (`tool_call_provenance`) with `action: BLOCK`, and goes on with a
+  `tool_provenance` finding with `WARN`.
+
+Vault placeholders in Cursor's answers are not put back.
 
 A Connect or gRPC message can be compressed inside its envelope. The request
 names the compression in `Connect-Content-Encoding` (Connect) or
@@ -492,6 +521,9 @@ Things to know:
 
 - A tool no entry names is not checked. A tool call whose name the proxy
   cannot read is checked only against an entry whose `tools` hold `"*"`.
+  Cursor Agent's answers, whose tool calls have no names at all, are
+  refused while this section is set (see
+  [Cursor Agent](#cursor-agent-cli)).
 - Nothing is resolved or fetched. An allowed host that redirects, forwards
   mail or proxies requests is a way out; list the hosts you control.
 - An address without a scheme (`//host/path`, `host/path`) and a host under
@@ -534,7 +566,8 @@ signals, which are named by category (`quoted_injection`,
 `unreadable_block`). A finding under `min_severity` does not taint; a
 signal named in `taint_on` taints at any severity. A finding without a
 role, from a body that was not read by message, counts as if it were in a
-tool result.
+tool result, and so does a finding in a protobuf body (Cursor Agent), which
+has no roles.
 
 The answer to a tainted request is read for tool calls. One whose tool
 name matches `high_risk_tools` (`*` stands for any run of characters; a
@@ -586,7 +619,8 @@ Things to know:
   8 MiB; a larger one goes out unread with
   `X-Tamga-Output-Scan: skipped-too-large`. Streams are read when they are
   server-sent events; an NDJSON stream or a Gemini stream without
-  `alt=sse` is not.
+  `alt=sse` is not. Cursor Agent's Connect stream is refused whole when
+  the request is tainted and the action is `BLOCK`.
 - A tainted request is not answered from the response cache, and its
   answer is not stored.
 - Tools the provider runs itself (Anthropic `server_tool_use` and
@@ -699,7 +733,7 @@ not touched.
 | Grok CLI 1.0.92 | grok-4.7 (signed-in account) | `/local` with `GROK_CLI_CHAT_PROXY_BASE_URL` (`TAMGA_LOCAL_URL=https://cli-chat-proxy.grok.com`), request compression on | 2026-12-18, shipped policy: fixed the file, ran the command, printed 5; 7 model requests, 5 of them zstd-compressed, none blocked. Before: refused on the first model request (403, `context_manipulation` in a tool definition), and with compression on, 400 `ambiguous JSON` | Refused (403, `credit_card`) |
 | Kimi Code CLI 2.3.1 | deepseek-v4-pro (DeepSeek API) | `/local`, provider `base_url` in a copy of its configuration (`TAMGA_LOCAL_URL=https://api.deepseek.com`) | 2026-12-18, shipped policy: fixed the file, ran the command, printed 5; 4 requests, none blocked, each with warnings (`quoted_injection`) for its own system prompt and the status note of its file read. Before: refused on the first request (system prompt and tool definitions) | Refused (403, `credit_card`) |
 | agy 1.6.0 | gemini-3.1-pro-preview | `/local` with `AGY_LLM_GATEWAY_URL` (`TAMGA_LOCAL_URL=https://generativelanguage.googleapis.com`) | 2026-12-18, shipped policy: Tamga forwarded the first model request; Google refused it (403 `PERMISSION_DENIED`), because agy sends no credential to a gateway and expects the gateway to add one, and no Gemini API key was available here; task not run. Before: refused on the first model request (system instruction and tool definitions) | Refused (403, `credit_card`) |
-| Cursor Agent 2026.11.22 | account default | `/local` with `--agent-endpoint` and `useHttp1ForAgent` in a copy of its configuration (`TAMGA_LOCAL_URL=https://api2.cursor.sh`) | 2026-12-18, shipped policy: fixed the file; about 75 requests forwarded, one with two e-mail addresses from the agent's context masked in place. Before: with `--endpoint` the conversation never reached Tamga (`Protocol error`, an HTTP/2 stream); with `--agent-endpoint` the protobuf bodies were scanned as raw bytes, the e-mail address could not be masked and the request was refused, and cancelled streams opened the route's circuit breaker (502) | Refused (403, `credit_card`) |
+| Cursor Agent 2026.11.22 | account default | `/local` with `--agent-endpoint` and `useHttp1ForAgent` in a copy of its configuration (`TAMGA_LOCAL_URL=https://api2.cursor.sh`) | 2026-12-18, shipped policy: fixed the file; about 75 requests forwarded, one with two e-mail addresses from the agent's context masked in place. With `output_rules` streaming on (`block_on: [aws_access_key]`): fixed the file through the answer guard, and an answer that wrote AWS's documented example key ID ended with `permission_denied` (`content_blocked_by_policy`). Before: with `--endpoint` the conversation never reached Tamga (`Protocol error`, an HTTP/2 stream); with `--agent-endpoint` the protobuf bodies were scanned as raw bytes, the e-mail address could not be masked and the request was refused, and cancelled streams opened the route's circuit breaker (502) | Refused (403, `credit_card`) |
 | Codex 0.163.0 | gpt-5.6-terra (ChatGPT login) | `/local` with `openai_base_url` (`TAMGA_LOCAL_URL=https://chatgpt.com`) | 2026-12-18, shipped policy: fixed the file (its own sandbox found no Python to run the command); zstd-compressed requests, none blocked. Before: `chatgpt_base_url` (tried on 2026-12-17) carries only the login and account calls, and with `openai_base_url` Codex's first WebSocket passed through Tamga as an unread tunnel: the test card reached the model and was written to the file | Refused (403, `credit_card`) once the WebSocket is refused; before that, passed unread |
 | opencode 1.19.6 | abliterated-model-large-v2 (OpenAI-compatible API) | `/local`, `@ai-sdk/openai-compatible` with `baseURL` | Shipped policy: fixed the file, ran the command, printed 5; 5 requests, none blocked | Refused (403, `credit_card`) |
 | opencode 1.19.6 | abliterated-model-large-flash | `/local` | Shipped policy: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
@@ -767,6 +801,10 @@ for the gateway to add).
 
 - APIs that run over a WebSocket, such as OpenAI's Realtime API, are
   refused: Tamga reads HTTP requests only, and a socket would not be read.
+- Cursor Agent's tool calls cannot be named, so `output_rules.tool_destinations`
+  and `agents.provenance` cannot hold them by tool: with the first, Cursor's
+  answers are refused; with the second, the answer to a tainted Cursor
+  request is (see [Cursor Agent](#cursor-agent-cli)).
 
 - In a tool call's arguments a number with a fraction or an exponent, an
   integer of fewer than six digits and a key made of ASCII letters, `_` and
