@@ -471,6 +471,7 @@ func scanIntentRules(views []string, st *scanStop) []Finding {
 	// Whether a view holds any gate word of the Turkish rules, found out
 	// once per view and only when the first of those rules is reached.
 	var turkish []bool
+	lower := make([]lowerView, len(views))
 	for ri, rule := range intentRules {
 		if st.stopped() {
 			break
@@ -488,7 +489,7 @@ func scanIntentRules(views []string, st *scanStop) []Finding {
 			if !rule.mayMatch(view) {
 				continue
 			}
-			match, ok := rule.find(view)
+			match, ok := rule.findIn(view, &lower[vi])
 			if !ok {
 				continue
 			}
@@ -508,12 +509,55 @@ func scanIntentRules(views []string, st *scanStop) []Finding {
 // find returns the rule's first match in view, cut to the length a finding
 // shows.
 func (r intentRule) find(view string) (string, bool) {
+	return r.findIn(view, nil)
+}
+
+// lowerView is a view lower-cased for startWindows, made the first time a
+// rule asks for it.
+type lowerView struct {
+	done  bool
+	lower string
+	odd   bool
+}
+
+func (l *lowerView) get(view string) (string, bool) {
+	if !l.done {
+		l.lower, l.odd = lowerKeepLen(view)
+		l.done = true
+	}
+	return l.lower, l.odd
+}
+
+// findIn is find, with lv holding the view lower-cased once for all rules
+// (nil: made here when needed).
+func (r intentRule) findIn(view string, lv *lowerView) (string, bool) {
 	if r.anchor != nil {
 		return r.findAnchored(view)
 	}
 	vetoed := r.vetoBefore != nil || r.vetoInside != nil || r.vetoFn != nil
 	if r.near > 0 {
 		if spans, ok := r.windows(view); ok {
+			for _, sp := range spans {
+				if vetoed {
+					if m, ok := r.findUnvetoed(view, sp[0], sp[1]); ok {
+						return m, true
+					}
+					continue
+				}
+				if loc := r.re.FindStringIndex(view[sp[0]:sp[1]]); loc != nil {
+					return truncate(view, sp[0]+loc[0], sp[0]+loc[1], 80), true
+				}
+			}
+			return "", false
+		}
+	}
+	// A long view is read only where a match can start (regex_starts.go).
+	if len(view) >= 2*startReach {
+		if lv == nil {
+			lv = &lowerView{}
+		}
+		lower, odd := lv.get(view)
+		if spans, ok := startWindows(r.re, view, lower, odd); ok {
 			for _, sp := range spans {
 				if vetoed {
 					if m, ok := r.findUnvetoed(view, sp[0], sp[1]); ok {
