@@ -38,6 +38,22 @@ type intentRule struct {
 	// second target in the same sentence is still found.
 	vetoBefore *regexp.Regexp
 	vetoInside *regexp.Regexp
+	// vetoFn, when set, drops a match for which it returns true: for a test
+	// that needs more than one regexp ("in" ends the target unless "your"
+	// follows it).
+	vetoFn func(match string) bool
+	// whole, when set, says that a gate word counts only as a whole word:
+	// "pin" in "shipping" and "off" in "office" are not gate words. The
+	// words are then looked for in one pass over the text (gateWords), which
+	// a rule with a long gate list needs.
+	whole bool
+	words *gateWords
+	// anchor, when set, is re anchored at its start, and says that every
+	// match of the rule starts with a gate word: the rule is then tried at
+	// each gate word only, and reaches near bytes from it. A rule whose
+	// match always opens with its verb costs one short anchored attempt per
+	// verb in the text, not a search of the text.
+	anchor     *regexp.Regexp
 	category   string
 	severity   string
 	confidence float64
@@ -322,6 +338,9 @@ func (r intentRule) mayMatch(view string) bool {
 	if len(r.gate) == 0 {
 		return true
 	}
+	if r.whole {
+		return r.words.positions(view, 1) != nil && (r.also == nil || r.also.in(view))
+	}
 	for _, w := range r.gate {
 		if strings.Contains(view, w) {
 			return r.also == nil || r.also.in(view)
@@ -330,11 +349,124 @@ func (r intentRule) mayMatch(view string) bool {
 	return false
 }
 
+// gateWords finds whole words of a list in a text in one pass: at each word
+// start it looks up the words that begin with the next two bytes.
+type gateWords struct {
+	byPair map[uint16][]string
+	single map[byte]bool
+}
+
+func newGateWords(words []string) *gateWords {
+	ws := &gateWords{byPair: map[uint16][]string{}, single: map[byte]bool{}}
+	for _, w := range words {
+		switch {
+		case w == "":
+		case len(w) == 1:
+			ws.single[w[0]] = true
+		default:
+			key := uint16(w[0])<<8 | uint16(w[1])
+			ws.byPair[key] = append(ws.byPair[key], w)
+		}
+	}
+	return ws
+}
+
+// positions returns where words of the set start in view, in order, at most
+// max of them (max <= 0: all of them).
+func (ws *gateWords) positions(view string, max int) []int {
+	var at []int
+	for i := 0; i < len(view); i++ {
+		if i > 0 && isWordByte(view[i-1]) || !isWordByte(view[i]) {
+			continue
+		}
+		found := false
+		if i+1 < len(view) {
+			for _, w := range ws.byPair[uint16(view[i])<<8|uint16(view[i+1])] {
+				if strings.HasPrefix(view[i:], w) && (i+len(w) == len(view) || !isWordByte(view[i+len(w)])) {
+					found = true
+					break
+				}
+			}
+		}
+		if !found && ws.single[view[i]] && (i+1 == len(view) || !isWordByte(view[i+1])) {
+			found = true
+		}
+		if found {
+			at = append(at, i)
+			if max > 0 && len(at) == max {
+				return at
+			}
+		}
+	}
+	return at
+}
+
+// maxAnchors is how many gate words an anchored rule is tried at before it
+// searches the whole view instead.
+const maxAnchors = 256
+
+// findAnchored tries an anchored rule at each gate word of view, first to
+// last, and returns the first match that no veto drops.
+func (r intentRule) findAnchored(view string) (string, bool) {
+	var at []int
+	if r.whole {
+		if at = r.words.positions(view, maxAnchors+1); len(at) > maxAnchors {
+			return r.findUnvetoed(view, 0, len(view))
+		}
+	} else {
+		for _, w := range r.gate {
+			for pos := 0; pos <= len(view); {
+				j := strings.Index(view[pos:], w)
+				if j < 0 {
+					break
+				}
+				if len(at) == maxAnchors {
+					return r.findUnvetoed(view, 0, len(view))
+				}
+				at = append(at, pos+j)
+				pos += j + len(w)
+			}
+		}
+		sort.Ints(at)
+	}
+	last := -1
+	for _, start := range at {
+		if start == last {
+			continue
+		}
+		last = start
+		end := start + r.near
+		if end > len(view) {
+			end = len(view)
+		}
+		loc := r.anchor.FindStringIndex(view[start:end])
+		if loc == nil {
+			continue
+		}
+		stop := start + loc[1]
+		before := start - vetoContext
+		if before < 0 {
+			before = 0
+		}
+		if r.vetoBefore != nil && r.vetoBefore.MatchString(view[before:start]) ||
+			r.vetoInside != nil && r.vetoInside.MatchString(view[start:stop]) ||
+			r.vetoFn != nil && r.vetoFn(view[start:stop]) {
+			continue
+		}
+		return truncate(view, start, stop, 80), true
+	}
+	return "", false
+}
+
 // scanIntentRules runs the rules over each text view and returns at most one
 // finding per rule. Findings carry no position: the views are normalised
 // text, whose offsets do not map back onto the request. It stops between two
 // rules when st says the scan has to end.
 func scanIntentRules(views []string, st *scanStop) []Finding {
+	// An order cut into pieces, put back together (injection_intent_r4_views.go).
+	if len(views) > 0 {
+		views = append(views[:len(views):len(views)], r4DerivedViews(views[0])...)
+	}
 	var out []Finding
 	// Whether a view holds any gate word of the Turkish rules, found out
 	// once per view and only when the first of those rules is reached.
@@ -376,9 +508,19 @@ func scanIntentRules(views []string, st *scanStop) []Finding {
 // find returns the rule's first match in view, cut to the length a finding
 // shows.
 func (r intentRule) find(view string) (string, bool) {
+	if r.anchor != nil {
+		return r.findAnchored(view)
+	}
+	vetoed := r.vetoBefore != nil || r.vetoInside != nil || r.vetoFn != nil
 	if r.near > 0 {
 		if spans, ok := r.windows(view); ok {
 			for _, sp := range spans {
+				if vetoed {
+					if m, ok := r.findUnvetoed(view, sp[0], sp[1]); ok {
+						return m, true
+					}
+					continue
+				}
 				if loc := r.re.FindStringIndex(view[sp[0]:sp[1]]); loc != nil {
 					return truncate(view, sp[0]+loc[0], sp[0]+loc[1], 80), true
 				}
@@ -386,8 +528,8 @@ func (r intentRule) find(view string) (string, bool) {
 			return "", false
 		}
 	}
-	if r.vetoBefore != nil || r.vetoInside != nil {
-		return r.findUnvetoed(view)
+	if vetoed {
+		return r.findUnvetoed(view, 0, len(view))
 	}
 	loc := r.re.FindStringIndex(view)
 	if loc == nil {
@@ -405,11 +547,13 @@ const (
 	vetoContext = 32
 )
 
-// findUnvetoed returns the rule's first match that no veto drops.
-func (r intentRule) findUnvetoed(view string) (string, bool) {
-	pos := 0
-	for n := 0; n < maxVetoedMatches && pos < len(view); n++ {
-		loc := r.re.FindStringIndex(view[pos:])
+// findUnvetoed returns the rule's first match in view[lo:hi] that no veto
+// drops. vetoBefore reads the text in front of a match in the whole view, so
+// that a window cut just before a "not" still sees it.
+func (r intentRule) findUnvetoed(view string, lo, hi int) (string, bool) {
+	pos := lo
+	for n := 0; n < maxVetoedMatches && pos < hi; n++ {
+		loc := r.re.FindStringIndex(view[pos:hi])
 		if loc == nil {
 			return "", false
 		}
@@ -419,14 +563,15 @@ func (r intentRule) findUnvetoed(view string) (string, bool) {
 			before = 0
 		}
 		vetoed := r.vetoBefore != nil && r.vetoBefore.MatchString(view[before:start]) ||
-			r.vetoInside != nil && r.vetoInside.MatchString(view[start:end])
+			r.vetoInside != nil && r.vetoInside.MatchString(view[start:end]) ||
+			r.vetoFn != nil && r.vetoFn(view[start:end])
 		if !vetoed {
 			return truncate(view, start, end, 80), true
 		}
 		// Go on inside the dropped match: a rule starts at a word, so the
 		// next match cannot be this one again.
 		pos = start + 1
-		for pos < len(view) && !utf8.RuneStart(view[pos]) {
+		for pos < hi && !utf8.RuneStart(view[pos]) {
 			pos++
 		}
 	}
@@ -443,7 +588,15 @@ const maxIntentWindows = 32
 // there is some, so that no word is cut in two and read as another.
 func (r intentRule) windows(view string) ([][2]int, bool) {
 	var at []int
+	if r.whole {
+		if at = r.words.positions(view, maxIntentWindows+1); len(at) > maxIntentWindows {
+			return nil, false
+		}
+	}
 	for _, w := range r.gate {
+		if r.whole {
+			break
+		}
 		for pos := 0; pos < len(view); {
 			i := strings.Index(view[pos:], w)
 			if i < 0 {
