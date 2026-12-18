@@ -56,6 +56,15 @@ redteam-report:
 		-json ../docs/benchmarks/redteam_holdout.json \
 		-min-precision 0 -min-recall 0
 
+# Measure-only evasion benchmark from the 2026-12 red-team (not a CI gate):
+# many obfuscation / paraphrase / non-EN-TR-DE-RU injection families the rules
+# currently miss. Tracks recall over time; thresholds stay 0 so it never fails.
+redteam-evasion-report:
+	cd $(PROXY_DIR) && go run ./cmd/redteam \
+		-in ./testdata/redteam/injection_evasion_2026-12.csv \
+		-json ../docs/benchmarks/redteam_evasion_2026-12.json \
+		-min-precision 0 -min-recall 0
+
 # Rules plus the inline classifier. Needs the classifier service reachable at
 # CLASSIFIER_ADDR (default localhost:50052) with a model loaded.
 CLASSIFIER_ADDR ?= localhost:50052
