@@ -125,7 +125,14 @@ func (s *JailbreakScanner) scan(ctx context.Context, content []byte) ([]Finding,
 	// What the text holds in quotation marks, joined, is one more view: an
 	// instruction handed over in parts (injection_turkish.go, quotedPieces).
 	views := append(append(intentViews(norm.Plain, norm.Decoded), spelled...), leet...)
-	out = append(out, scanIntentRules(append(views, quotedPieces(norm.Plain)...), st)...)
+	views = append(views, quotedPieces(norm.Plain)...)
+	out = append(out, scanIntentRules(views, st)...)
+	if st.stopped() {
+		return out, st.err
+	}
+	// Forged role markers, authority claims and orders to carry out what
+	// a decoding gives (injection_forged.go).
+	out = append(out, scanForgedText(views, st)...)
 	if st.stopped() {
 		return out, st.err
 	}
