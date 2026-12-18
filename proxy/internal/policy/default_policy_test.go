@@ -209,6 +209,17 @@ func TestDefaultPolicy_FailsClosedOnScanError(t *testing.T) {
 	}
 }
 
+// The shipped policy refuses a request body it cannot read any text in.
+func TestDefaultPolicy_BlocksUnreadableRequests(t *testing.T) {
+	pol, err := LoadFromFile(defaultPolicyPath)
+	if err != nil {
+		t.Fatalf("default policy must load: %v", err)
+	}
+	if act, set := pol.RequestUnreadableAction(); !set || act != ActionBlock {
+		t.Errorf("scan.unreadable_request = %v (set %v), want BLOCK", act, set)
+	}
+}
+
 // The shipped policy allows the /local route so TAMGA_LOCAL_URL works out of
 // the box as documented in README.md.
 func TestDefaultPolicy_LocalRouteAllowed(t *testing.T) {

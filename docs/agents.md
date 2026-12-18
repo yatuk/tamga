@@ -78,7 +78,7 @@ decoded and read the same way. A value to redact is masked in place with a
 mask of the same length, so the message keeps its framing. A body that
 does not parse, an end-of-stream envelope from the client, or more than
 50,000 text fields cannot be read field by field: it is a
-`request_unreadable` finding, which `scan.unreadable_request: BLOCK` refuses (see below).
+`request_unreadable` finding, which the shipped policy blocks (see below).
 Two settings:
 
 - `--agent-endpoint https://tamga.internal/local` (not `--endpoint`, which

@@ -361,6 +361,12 @@ scan:
   on_malformed: block
   on_error: block
   default_action: WARN
+  # A body with content that no scanner can read any text in (a protobuf
+  # that does not parse, or data that is mostly not printable text) would
+  # otherwise go on with nothing found. BLOCK refuses it; WARN lets it
+  # through with a finding; PASS records it only. Left out, no finding is
+  # made. See docs/operations.md, "Request bodies that cannot be read".
+  unreadable_request: BLOCK
 
 # topics: subjects you do not want requests about, written in free text in
 # Turkish or English and matched by meaning, by a second, optional model in
