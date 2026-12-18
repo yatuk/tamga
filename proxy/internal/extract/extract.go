@@ -81,6 +81,10 @@ type Segment struct {
 	// carries (tool_call_id, tool_use_id, call_id) or, in Gemini, the name
 	// on the function response. Like Tool, it is the client's word.
 	ResultOf string
+	// HexLevels is set for text read out of a protobuf body (EncodingProto)
+	// from inside a field that holds the message as hex digits: Start and
+	// End then delimit the hex digits, 2^HexLevels of them a byte.
+	HexLevels int
 	// Literal is set for text in a tool call's arguments that is not a
 	// JSON string: LiteralNumber for a number, LiteralKey for an object's
 	// key (see payload). Only findings of a value (PII, secrets, custom

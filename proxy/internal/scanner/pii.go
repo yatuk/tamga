@@ -154,7 +154,11 @@ func compilePIIPatterns() {
 			validate: func(m string) bool {
 				return validTRPhone(m)
 			},
-			confidence: 0.88,
+			// The reversed reading is for an identity number written
+			// backwards. Turned round, eleven digits of a version string
+			// ("26.1215.22330") read as a landline number.
+			forwardOnly: true,
+			confidence:  0.88,
 		},
 		{
 			Name: "phone",

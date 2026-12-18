@@ -183,3 +183,35 @@ func writeInvalidContentEncoding(w http.ResponseWriter, requestID string) {
 		},
 	})
 }
+
+// isUpgradeRequest reports whether r asks to switch protocols: an Upgrade
+// header, or "upgrade" among the Connection tokens.
+func isUpgradeRequest(r *http.Request) bool {
+	if r.Header.Get("Upgrade") != "" {
+		return true
+	}
+	for _, v := range r.Header.Values("Connection") {
+		for _, tok := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(tok), "upgrade") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writeUpgradeRefused answers a protocol upgrade with 426: the proxy reads
+// HTTP requests only.
+func writeUpgradeRefused(w http.ResponseWriter, requestID string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Tamga-Request-Id", requestID)
+	w.WriteHeader(http.StatusUpgradeRequired)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"error": map[string]interface{}{
+			"code":       "tamga_upgrade_not_supported",
+			"message":    "Tamga scans HTTP requests only; WebSocket and other protocol upgrades are refused. Send the request over HTTP.",
+			"type":       "invalid_request_error",
+			"request_id": requestID,
+		},
+	})
+}
