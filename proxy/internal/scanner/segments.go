@@ -64,12 +64,34 @@ func (r *Registry) ScanSegments(ctx context.Context, segs []extract.Segment, cfg
 	if firstErr == nil {
 		firstErr = wholeErr
 	}
-	// What only the place of a text in the conversation shows. It belongs
-	// to the jailbreak scanner's rules and is left out with it.
-	if r.has("jailbreak") {
-		all = append(all, reindex(ConversationFindings(text, toCompact(all, at)), at)...)
+	// A value cut in pieces over neighbouring segments (cross_values.go).
+	// Literals are read with the text: half a value is as well put in a
+	// number field.
+	values, valuesErr := r.scanValuesAcrossSegments(ctx, segs)
+	all = append(all, values...)
+	if firstErr == nil {
+		firstErr = valuesErr
 	}
+	all = append(all, r.conversationFindings(text, at, all)...)
 	return all, firstErr
+}
+
+// conversationFindings returns what only the place of a text in the
+// conversation shows (ConversationFindings, and the turns read together in
+// cross_turns.go), for the text segments text, whose indexes in the request
+// are at. It belongs to the jailbreak and injection scanners' rules and is
+// left out with them.
+func (r *Registry) conversationFindings(text []extract.Segment, at []int, all []Finding) []Finding {
+	var out []Finding
+	if r.has("jailbreak") {
+		known := toCompact(all, at)
+		out = append(out, ConversationFindings(text, known)...)
+		out = append(out, manyShotTurns(text, known)...)
+	}
+	if r.has("injection") {
+		out = append(out, plantedDirectives(text, toCompact(all, at))...)
+	}
+	return reindex(out, at)
 }
 
 // A number or a key in a tool call's arguments (extract.Segment.Literal) is
@@ -258,11 +280,17 @@ func (r *Registry) ScanSegmentsRemote(ctx context.Context, segs []extract.Segmen
 	text, at := textSegments(segs)
 	across, err := r.scanAcrossSegments(ctx, text, compactPerSeg(perSeg, at))
 	all = append(all, reindex(across, at)...)
-	if r.has("jailbreak") {
-		all = append(all, reindex(ConversationFindings(text, toCompact(all, at)), at)...)
-	}
+	// A value cut over neighbouring segments, with r's own PII and secret
+	// scanners when it has them: the remote scanner sees one text at a
+	// time.
+	values, valuesErr := r.scanValuesAcrossSegments(ctx, segs)
+	all = append(all, values...)
+	all = append(all, r.conversationFindings(text, at, all)...)
 	if err == nil {
 		err = jsonErr
+	}
+	if err == nil {
+		err = valuesErr
 	}
 	return all, err
 }
@@ -637,7 +665,8 @@ var crossSegmentScanners = map[string]bool{"injection": true, "jailbreak": true}
 // of the same role — "ignore all previous" in one content part and
 // "instructions" in the next. Each run of such segments is joined and given
 // to the injection scanners; a category already found inside one of the
-// segments is not reported again.
+// segments is not reported again. Neighbours of different roles, and a word
+// cut in two between neighbours, are read by scanNeighbours (cross_roles.go).
 //
 // A scanner that stops here (the context ended) makes the whole scan
 // incomplete, as it would inside a segment: what it found is kept and the
@@ -651,10 +680,15 @@ func (r *Registry) scanAcrossSegments(ctx context.Context, segs []extract.Segmen
 		}
 	}
 	r.mu.RUnlock()
-	if len(scanners) == 0 {
+	if len(scanners) == 0 || len(segs) < 2 {
 		return nil, nil
 	}
 
+	parts := make([]string, len(segs))
+	segKnown := make([]map[string]bool, len(segs))
+	for i := range segs {
+		parts[i] = joinPart(segs[i], perSeg[i])
+	}
 	var out []Finding
 	var deg degradation
 	for start := 0; start < len(segs); {
@@ -662,19 +696,18 @@ func (r *Registry) scanAcrossSegments(ctx context.Context, segs []extract.Segmen
 		for end < len(segs) && segs[end].Role == segs[start].Role {
 			end++
 		}
-		if end-start >= 2 {
-			known := map[string]bool{}
-			parts := make([]string, 0, end-start)
-			for i := start; i < end; i++ {
-				parts = append(parts, joinPart(segs[i], perSeg[i]))
-				for _, f := range perSeg[i] {
-					known[f.Type+"/"+f.Category] = true
-					if c := mentionedCategory(f); c != "" {
-						known[f.Type+"/"+c] = true
-					}
+		known := map[string]bool{}
+		for i := start; i < end; i++ {
+			segKnown[i] = known
+			for _, f := range perSeg[i] {
+				known[f.Type+"/"+f.Category] = true
+				if c := mentionedCategory(f); c != "" {
+					known[f.Type+"/"+c] = true
 				}
 			}
-			joined := []byte(strings.Join(parts, "\n"))
+		}
+		if end-start >= 2 {
+			joined := []byte(strings.Join(parts[start:end], "\n"))
 			for _, s := range scanners {
 				found, err := s.Scan(ctx, joined)
 				if err != nil {
@@ -703,6 +736,7 @@ func (r *Registry) scanAcrossSegments(ctx context.Context, segs []extract.Segmen
 		}
 		start = end
 	}
+	out = append(out, scanNeighbours(ctx, scanners, segs, parts, segKnown, &deg)...)
 	return out, deg.result()
 }
 
