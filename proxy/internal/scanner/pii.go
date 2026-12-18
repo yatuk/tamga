@@ -29,6 +29,14 @@ type piiPattern struct {
 	needsContext []string
 	// forwardOnly keeps the pattern off the reversed-digits variant.
 	forwardOnly bool
+	// checked, when set, runs the pattern on the checked readings too:
+	// groups of digits joined across slashes, underscores, commas and line
+	// breaks (normalize.JoinDigitGroups), and runs of letters and digits
+	// turned round (normalize.ReverseRuns). Those readings make a number
+	// out of what may be several, or a word out of one read backwards, so
+	// only a pattern whose matches carry a check digit is run there, and
+	// checked is a further test of the match on top of validate or refine.
+	checked func(matched string) bool
 	// skip, when set, rejects a match for where it stands in the text: it
 	// is something else there than what the pattern is looking for.
 	skip func(text string, loc []int) bool
@@ -94,7 +102,10 @@ func compilePIIPatterns() {
 			},
 			// An IMEI or a MERSİS number that the text names as one
 			// (pii_tr_ids.go).
-			skip:       labelledNotACard,
+			skip: labelledNotACard,
+			// Luhn passes one number in ten. In a checked reading the
+			// number must also start the way a card of its length does.
+			checked:    cardIssuerShape,
 			confidence: 0.95,
 		},
 		{
@@ -115,6 +126,8 @@ func compilePIIPatterns() {
 				}
 				return validTCKN(d)
 			},
+			// Two check digits: one number in a hundred passes.
+			checked:    func(string) bool { return true },
 			confidence: 0.95,
 		},
 		{
@@ -125,7 +138,9 @@ func compilePIIPatterns() {
 			Severity: "critical",
 			// The pattern runs on into the words after the number
 			// ("TR33… hesabıma"); the country's length says where it ends.
-			refine:     ibanSpan,
+			refine: ibanSpan,
+			// The country's length and the mod-97 check.
+			checked:    func(string) bool { return true },
 			confidence: 0.95,
 		},
 		{
@@ -262,7 +277,7 @@ func (s *PIIScanner) Scan(ctx context.Context, content []byte) ([]Finding, error
 	views := readingsFor(ctx, contentStr, normOpts)
 
 	// The text as written.
-	if !scanPIIView(st, &findings, normalize.SourceView(contentStr), "", false) {
+	if !scanPIIView(st, &findings, normalize.SourceView(contentStr), "", readAll) {
 		return findings, st.err
 	}
 	findings = append(findings, scanIPv4(content)...)
@@ -272,52 +287,81 @@ func (s *PIIScanner) Scan(ctx context.Context, content []byte) ([]Finding, error
 	// number words). A match there is put back on the bytes it was read
 	// from, so it can be masked like any other.
 	if views.Canonical.Text != contentStr {
-		if !scanPIIView(st, &findings, views.Canonical, viaNormalized, false) {
+		if !scanPIIView(st, &findings, views.Canonical, viaNormalized, readAll) {
 			return findings, st.err
 		}
 	}
 	if views.Rot13.Text != "" {
-		if !scanPIIView(st, &findings, views.Rot13, viaNormalized, false) {
+		if !scanPIIView(st, &findings, views.Rot13, viaNormalized, readAll) {
 			return findings, st.err
 		}
 	}
-	// Digits with the separators between them removed, and eleven-digit
-	// runs read backwards (a TCKN written in reverse). Reversing is an
-	// evasion for checksummed identifiers; any number read backwards looks
-	// like some phone number, so the forward-only patterns stay off it.
-	stripped := normalize.StripDigitSeparators(views.Canonical)
-	if stripped.Text != views.Canonical.Text {
-		if !scanPIIView(st, &findings, stripped, viaDigitSeparators, false) {
-			return findings, st.err
-		}
-	}
-	if reversed := normalize.ReverseDigitRuns(stripped); reversed.Text != stripped.Text {
-		if !scanPIIView(st, &findings, reversed, viaReversedDigits, true) {
-			return findings, st.err
-		}
+	if !scanDigitReadings(st, &findings, views.Canonical) {
+		return findings, st.err
 	}
 
 	// What the text decodes to (base64, hex, hidden characters) is another
 	// text. A value found only there has no place in this one.
 	if len(views.Decoded) > 0 {
-		decoded := strings.Join(views.Decoded, "\n")
-		if !scanPIIView(st, &findings, normalize.View{Text: decoded}, viaNormalized, false) {
+		decoded := normalize.View{Text: strings.Join(views.Decoded, "\n")}
+		if !scanPIIView(st, &findings, decoded, viaNormalized, readAll) {
 			return findings, st.err
 		}
-		strippedText := normalize.StripDigitSeparators(normalize.View{Text: decoded}).Text
-		if strippedText != decoded {
-			if !scanPIIView(st, &findings, normalize.View{Text: strippedText}, viaDigitSeparators, false) {
-				return findings, st.err
-			}
-		}
-		if reversedText := normalize.ReverseDigitRuns(normalize.View{Text: strippedText}).Text; reversedText != strippedText {
-			if !scanPIIView(st, &findings, normalize.View{Text: reversedText}, viaReversedDigits, true) {
-				return findings, st.err
-			}
+		if !scanDigitReadings(st, &findings, decoded) {
+			return findings, st.err
 		}
 	}
 
 	return findings, nil
+}
+
+// Bounds of the runs the reversed-text reading turns round: from the
+// shortest card number to the longest IBAN with room to spare. Eleven
+// digits, a TCKN, are the reversed-digits reading's.
+const (
+	minReversedRun = 13
+	maxReversedRun = 64
+)
+
+// scanDigitReadings runs the patterns over the readings of v that move the
+// digits of a number about, each made from the one before:
+//
+//   - the separators between digits removed (dots, spaces, dashes);
+//   - eleven-digit runs read backwards, a TCKN written in reverse.
+//     Reversing is an evasion for checksummed identifiers; any number read
+//     backwards looks like some phone number, so the forward-only patterns
+//     stay off it;
+//   - groups of digits joined across slashes, underscores, commas, tabs
+//     and line breaks, and runs of 13 to 64 letters and digits turned
+//     round: a card, an IBAN or a TCKN written "4111/1111/1111/1111" or
+//     "623148754687915001600033RT". These two readings are checked: only
+//     the patterns with a check digit are run on them.
+//
+// It returns false when the scan was stopped.
+func scanDigitReadings(st *scanStop, findings *[]Finding, v normalize.View) bool {
+	stripped := normalize.StripDigitSeparators(v)
+	if stripped.Text != v.Text {
+		if !scanPIIView(st, findings, stripped, viaDigitSeparators, readAll) {
+			return false
+		}
+	}
+	if reversed := normalize.ReverseDigitRuns(stripped); reversed.Text != stripped.Text {
+		if !scanPIIView(st, findings, reversed, viaReversedDigits, readReversed) {
+			return false
+		}
+	}
+	joined := normalize.JoinDigitGroups(stripped)
+	if joined.Text != stripped.Text {
+		if !scanPIIView(st, findings, joined, viaDigitSeparators, readChecked) {
+			return false
+		}
+	}
+	if turned := normalize.ReverseRuns(joined, "", minReversedRun, maxReversedRun); turned.Text != joined.Text {
+		if !scanPIIView(st, findings, turned, viaReversedText, readChecked) {
+			return false
+		}
+	}
+	return true
 }
 
 // How a finding says the reading it was made in (Metadata["detected_via"]).
@@ -325,22 +369,37 @@ const (
 	viaNormalized      = "unicode_normalization"
 	viaDigitSeparators = "digit_separators_removed"
 	viaReversedDigits  = "reversed_digits"
+	viaReversedText    = "reversed_text"
+)
+
+// Which of the patterns scanPIIView runs on a reading.
+type piiReading int
+
+const (
+	// readAll runs every pattern.
+	readAll piiReading = iota
+	// readReversed keeps the forward-only patterns off a reading whose
+	// digits were turned round.
+	readReversed
+	// readChecked runs only the patterns that have a checked test, and
+	// that test as well.
+	readChecked
 )
 
 // scanPIIView runs the patterns over one reading of the text and appends
 // what they find. via names the reading and is empty for the text as
-// written. reversed keeps the forward-only patterns off a reading whose
-// digits were turned round. It returns false when the scan was stopped.
+// written. mode says which of the patterns run on it. It returns false when
+// the scan was stopped.
 //
 // A match in a reading that knows where its bytes came from (a located
 // view) is reported at the span of the text it was read from. One in a
 // reading that does not keeps the offsets of the reading, which
 // placeFinding discards: the value is known to be there, not where.
-func scanPIIView(st *scanStop, findings *[]Finding, view normalize.View, via string, reversed bool) bool {
+func scanPIIView(st *scanStop, findings *[]Finding, view normalize.View, via string, mode piiReading) bool {
 	text := view.Text
 	raw := []byte(text)
 	for _, p := range piiPatterns {
-		if reversed && p.forwardOnly {
+		if (mode == readReversed && p.forwardOnly) || (mode == readChecked && p.checked == nil) {
 			continue
 		}
 		if len(p.gate) > 0 && !anyStemFold(text, p.gate) {
@@ -355,6 +414,9 @@ func scanPIIView(st *scanStop, findings *[]Finding, view normalize.View, via str
 				continue
 			}
 			matched := text[loc[0]:loc[1]]
+			if mode == readChecked && !p.checked(matched) {
+				continue
+			}
 			masked := maskContent(matched)
 			if p.Name == "credit_card" {
 				masked = maskPAN(matched)
@@ -619,9 +681,17 @@ func validTCKN(d string) bool {
 }
 
 // validIBAN validates IBAN (ISO 13616) check digits (mod 97).
+//
+// White space anywhere in raw is dropped: ibanSpan counts past spaces, tabs
+// and line breaks, and an IBAN written one group to a line is the same
+// IBAN.
 func validIBAN(raw string) bool {
-	s := strings.ReplaceAll(raw, " ", "")
-	s = strings.ToUpper(s)
+	s := strings.ToUpper(strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		return r
+	}, raw))
 	if len(s) < 15 || len(s) > 34 {
 		return false
 	}
@@ -850,6 +920,43 @@ func ibanSpan(m string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// cardIssuerShape reports whether a card number's digits start the way the
+// numbers of a network of that length do (the issuer ranges the networks
+// publish): Visa, Mastercard, American Express, Discover, JCB, Diners Club,
+// UnionPay and Troy. It is the further test of the checked readings, where
+// Luhn alone would take one number in ten.
+func cardIssuerShape(m string) bool {
+	d := digitsOnly(m)
+	n := len(d)
+	if n < 13 || n > 19 {
+		return false
+	}
+	prefix := func(k int) int {
+		v, _ := strconv.Atoi(d[:k])
+		return v
+	}
+	p2, p3, p4 := prefix(2), prefix(3), prefix(4)
+	switch {
+	case d[0] == '4': // Visa
+		return n == 13 || n == 16 || n == 19
+	case p2 >= 51 && p2 <= 55, p4 >= 2221 && p4 <= 2720: // Mastercard
+		return n == 16
+	case p2 == 34, p2 == 37: // American Express
+		return n == 15
+	case p4 == 6011, p3 >= 644 && p3 <= 649, p2 == 65: // Discover
+		return n >= 16
+	case p4 >= 3528 && p4 <= 3589: // JCB
+		return n >= 16
+	case p3 >= 300 && p3 <= 305, p2 == 36, p2 == 38, p2 == 39: // Diners Club
+		return n >= 14
+	case p2 == 62: // UnionPay
+		return n >= 16
+	case p4 == 9792: // Troy
+		return n == 16
+	}
+	return false
 }
 
 func isASCIIAlnum(c byte) bool {

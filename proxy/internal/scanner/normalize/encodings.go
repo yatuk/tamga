@@ -88,11 +88,11 @@ func allInClass(s string, class uint8) bool {
 	return true
 }
 
-// Bytes written one at a time: "69 67 6e", "69:67:6e", "0x69, 0x67",
-// "\x69\x67". The bare form needs eight bytes, so that a MAC address or a
-// short list of numbers is not taken for one.
+// Bytes written one at a time: "69 67 6e", "69:67:6e", "69-67-6e",
+// "0x69, 0x67", "\x69\x67". The bare form needs eight bytes, so that a MAC
+// address or a short list of numbers is not taken for one.
 var (
-	hexPairsRE    = regexp.MustCompile(`\b[0-9A-Fa-f]{2}(?:[ :,][0-9A-Fa-f]{2}){7,}\b`)
+	hexPairsRE    = regexp.MustCompile(`\b[0-9A-Fa-f]{2}(?:[ :,-][0-9A-Fa-f]{2}){7,}\b`)
 	hexPrefixedRE = regexp.MustCompile(`(?:(?:0x|\\x)[0-9A-Fa-f]{2}[ ,]{0,2}){4,}`)
 	// percentRunRE matches a run without spaces that has three or more
 	// percent escapes in it.
@@ -218,9 +218,6 @@ func findBase64Text(s string) []string {
 			}
 		}
 	}
-	if len(matches) == 0 {
-		return nil
-	}
 	out := make([]string, 0, len(matches))
 	seen := map[string]struct{}{}
 	var add func(tok string, depth int)
@@ -246,6 +243,160 @@ func findBase64Text(s string) []string {
 	for _, m := range matches {
 		add(m, 1)
 	}
+	// Base64 wrapped into short lines or groups, each too short to be a
+	// token of its own.
+	for _, b := range wrappedBlocks(s, clsBase64|clsBase64URL, minWrappedBase64Width) {
+		if decoded, ok := decodeWrapped(b, decodeBase64Token); ok {
+			if _, dup := seen[decoded]; !dup {
+				seen[decoded] = struct{}{}
+				out = append(out, decoded)
+			}
+		}
+	}
+	return out
+}
+
+// A block of wrapped encoding is a run of groups with a little white space
+// between each two (minWrappedGroups or more groups, every one but the last
+// as wide as the first, the last no wider): base64 broken into lines of a
+// fixed width, hex written two or four digits to a group, one row to a
+// line. Each group alone is too short for tokens to take, so the groups are
+// put together before they are decoded.
+const (
+	// maxWrappedGap is the most white space between two groups: a space, a
+	// line break, "\r\n", or a line break and an indent.
+	maxWrappedGap = 3
+	// minWrappedGroups is the fewest groups that make a block, and
+	// minWrappedHexPairs the fewest when the groups are single hex bytes,
+	// which is what hexPairsRE asks of bytes on one line too.
+	minWrappedGroups   = 2
+	minWrappedHexPairs = 8
+	// minWrappedBase64Width is the narrowest base64 group joined. A
+	// narrower one is a short word as often as not.
+	minWrappedBase64Width = 4
+	minWrappedHexWidth    = 2
+	// minWrappedLength is the shortest joined block worth decoding, the
+	// length of the shortest token of either kind.
+	minWrappedLength = 16
+)
+
+func isWrapGap(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+// wrappedBlock is a block with its groups joined. first and last are the
+// lengths of its first and its last group.
+type wrappedBlock struct {
+	text        string
+	first, last int
+}
+
+// wrappedBlocks returns each block of s whose groups are all in class, with
+// the groups joined and the white space between them dropped. Base64
+// padding is taken at the end of the last group only. The blocks do not
+// overlap, so the work and the length of what is returned are linear in s.
+func wrappedBlocks(s string, class uint8, minWidth int) []wrappedBlock {
+	var out []wrappedBlock
+	var b strings.Builder
+	groups, width, first, last := 0, 0, 0, 0
+	flush := func() {
+		if groups >= minWrappedGroups && b.Len() >= minWrappedLength &&
+			(width > minWrappedHexWidth || groups >= minWrappedHexPairs) {
+			out = append(out, wrappedBlock{text: b.String(), first: first, last: last})
+		}
+		b.Reset()
+		groups, width = 0, 0
+	}
+	start := func(g string, body int, padded bool) {
+		b.WriteString(g)
+		groups, width, first, last = 1, body, len(g), len(g)
+		if padded {
+			flush()
+		}
+	}
+	prevEnd := -1 // end of the last group taken, -1 when there is none
+	for i := 0; i < len(s); {
+		if isWrapGap(s[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && !isWrapGap(s[j]) {
+			j++
+		}
+		g := s[i:j]
+		body := strings.TrimRight(g, "=")
+		padded := len(body) < len(g)
+		valid := body != "" && len(g)-len(body) <= 2 && allInClass(body, class)
+		if groups > 0 && (!valid || i-prevEnd > maxWrappedGap) {
+			flush()
+		}
+		switch {
+		case !valid:
+		case groups == 0:
+			// Only the first group has to be minWidth wide; the last
+			// one of a block may be narrower.
+			if len(body) >= minWidth {
+				start(g, len(body), padded)
+			}
+		case len(body) == width && !padded:
+			b.WriteString(g)
+			groups, last = groups+1, len(g)
+		case len(body) <= width:
+			// A narrower group, or one with padding, ends the block.
+			b.WriteString(g)
+			groups, last = groups+1, len(g)
+			flush()
+		default:
+			// A wider group cannot follow narrower ones: it starts a
+			// block of its own.
+			flush()
+			start(g, len(body), padded)
+		}
+		prevEnd = j
+		i = j
+	}
+	flush()
+	return out
+}
+
+// decodeWrapped decodes a joined block. The first group may be the last
+// word of the sentence that introduces the block, when that word happens
+// to be as wide as the lines, and the last group the first word of the
+// sentence after it; when the whole block does not decode, it is tried
+// without them. Each block is decoded at most four times.
+func decodeWrapped(b wrappedBlock, decode func(string) (string, bool)) (string, bool) {
+	n := len(b.text)
+	for _, cut := range [][2]int{{0, n}, {b.first, n}, {0, n - b.last}, {b.first, n - b.last}} {
+		if cut[1]-cut[0] < minWrappedLength {
+			continue
+		}
+		if text, ok := decode(b.text[cut[0]:cut[1]]); ok {
+			return text, true
+		}
+	}
+	return "", false
+}
+
+// decodeHexText decodes an even number of hex digits that stand for text.
+func decodeHexText(s string) (string, bool) {
+	if len(s)%2 != 0 {
+		return "", false
+	}
+	dec, err := hex.DecodeString(s)
+	if err != nil {
+		return "", false
+	}
+	return textOf(dec)
+}
+
+// findWrappedHex decodes blocks of hex written in groups: bytes in pairs
+// or fours, a row to a line.
+func findWrappedHex(s string) []string {
+	var out []string
+	for _, b := range wrappedBlocks(s, clsHex, minWrappedHexWidth) {
+		if text, ok := decodeWrapped(b, decodeHexText); ok {
+			out = append(out, text)
+		}
+	}
 	return out
 }
 
@@ -264,24 +415,19 @@ func findBase32Text(s string) []string {
 	return out
 }
 
-// findHexText decodes contiguous hex runs back to text.
+// findHexText decodes contiguous hex runs back to text, and hex written in
+// groups with white space between them (findWrappedHex).
 func findHexText(s string) []string {
 	matches := tokens(s, clsHex, minHexToken, 0)
-	if len(matches) == 0 {
-		return nil
-	}
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
-		if len(m)%2 != 0 {
-			continue
-		}
-		dec, err := hex.DecodeString(m)
-		if err != nil {
-			continue
-		}
-		if text, ok := textOf(dec); ok {
+		if text, ok := decodeHexText(m); ok {
 			out = append(out, text)
 		}
+	}
+	out = append(out, findWrappedHex(s)...)
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -292,7 +438,7 @@ func isHexDigit(c byte) bool { return charClasses[c]&clsHex != 0 }
 // separator between them, which is where a run of spelled-out bytes starts.
 // It is the cheap test in front of hexPairsRE.
 func hasHexPairs(s string) bool {
-	sep := func(c byte) bool { return c == ' ' || c == ':' || c == ',' }
+	sep := func(c byte) bool { return c == ' ' || c == ':' || c == ',' || c == '-' }
 	for i := 0; i+8 <= len(s); i++ {
 		if sep(s[i+2]) && sep(s[i+5]) && isHexDigit(s[i]) && isHexDigit(s[i+1]) &&
 			isHexDigit(s[i+3]) && isHexDigit(s[i+4]) && isHexDigit(s[i+6]) && isHexDigit(s[i+7]) {
