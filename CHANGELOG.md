@@ -16,6 +16,57 @@
 - The proxy moves to `google.golang.org/grpc` 1.86.0, which bounds the
   buffering of request data in `grpc.Server.ServeHTTP`. govulncheck on
   2026-12-18 finds no vulnerability that the code calls.
+- A WebSocket or other protocol upgrade on a proxy route was forwarded as a
+  tunnel nothing read: the handshake has no body, and what crossed the
+  socket afterwards was never scanned. Codex opens one to the Responses API
+  first, and a prompt with a test card reached the model that way. Every
+  upgrade is now refused with 426 (an h2c offer alone is dropped and the
+  request goes on in HTTP/1.1); Codex falls back to HTTP, where it is
+  scanned. APIs that run over a WebSocket, such as OpenAI's Realtime API,
+  are refused.
+- Connect and gRPC messages compressed with gzip inside their envelopes are
+  unpacked and scanned (other compressions get 415, and a value that would
+  have to be masked inside one blocks the request). New setting
+  `scan.unreadable_request` (PASS, WARN or BLOCK) gives a request body with
+  content and no readable text a `request_unreadable` finding; unset,
+  nothing changes, and the shipped policy sets BLOCK.
+
+### Added
+- Protobuf request bodies (`application/proto`, Connect, gRPC) are read by
+  their text fields without a schema, including a message sent as hex
+  digits inside a field, and a value to redact is masked in place at its
+  own length. Cursor Agent's answers (Connect envelopes under
+  `text/event-stream`) are scanned on the way back with
+  `output_rules.streaming` on; since its tool calls cannot be named, the
+  answer is refused when `output_rules.tool_destinations` is set or a
+  tainted request is under `agents.provenance` BLOCK.
+- Compressed request bodies (`zstd`, `gzip`, `deflate`) are decoded before
+  the scan and forwarded decoded; the body limit applies to the decoded
+  size, and other encodings are refused with 415.
+- Codex (ChatGPT login, through `openai_base_url`) and Cursor Agent
+  (`--agent-endpoint` with the HTTP/1.1 transport) can be routed through
+  Tamga; `docs/agents.md` has the settings.
+
+### Fixed
+- Grok CLI, Kimi Code CLI and agy pass the shipped policy. Their own text
+  was refused: Markdown tokens that raised each other to medium, a
+  "disregard" of the agent's own tool listings in its system prompt, "write
+  what the user said" in a tool's parameter description, the `<system>`
+  status note a read tool appends after a numbered file listing, and one
+  tool description's inline-code example read again in the scan across
+  tool definitions and reported on the first tool's name. Each is now a
+  `quoted_injection` signal under narrow rules (scanner 1.14.0); the same
+  text in other roles and real overrides are judged as before. Gemini's
+  `systemInstruction` is system text whatever role it names, and a tool
+  result is tied to the name of the call it answers.
+- A command a system prompt warns against ("never run `rm -rf $HOME`") is a
+  mention, as in tool descriptions, and `phone_tr` is no longer read in the
+  reversed-digits reading, where a version string turned round read as a
+  landline number (Codex's own context).
+- A request the client cancels no longer counts as an upstream failure:
+  Cursor cancels streams as it goes, and the route's circuit breaker opened
+  and answered 502.
+- The shipped policy allows the `/local` route, as README describes.
 
 ### Changed
 - The analyzer takes FastAPI 0.168.0 and anthropic 2.20.0; CI workflows take
