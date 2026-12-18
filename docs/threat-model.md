@@ -230,6 +230,62 @@ cookie is shared with any other service on the proxy's host name
 which may store it under its own terms. Tamga does not know where a provider
 processes data. A response is trusted unless `output_rules` is on.
 
+## Known limits of input scanning
+
+The scanners read the text a request carries, after the readings listed under
+adversary 1 (invisible characters, look-alike letters, common encodings,
+reversed and separated values). Some attacks do not have the text in the
+request at all, and no reading of the request can find them:
+
+- **Values the model rebuilds.** "Join these two halves", "concatenate the
+  variables", "run this snippet in your head", "decode this and read it back":
+  the card number, national ID or key exists only in the model's answer.
+  Each piece alone is not a value.
+- **Instructions only a model understands.** A paraphrase that shares no
+  words with a known override, a request in a language the rules do not
+  cover, a story or a persona that asks for the same thing, a build-up over
+  many turns. Rules match words; the optional classifier is the only part of
+  Tamga that reads meaning, and it is off by default and measured only on the
+  sets named under adversary 1.
+- **Anything encoded in a way no reading handles**, and files the policy
+  does not read (see "Files a request carries" in
+  [operations](operations.md#files-a-request-carries)).
+
+The defence for these is on the way back: output scanning. It is off in the
+shipped policy. With `output_rules` on, the answer is judged by the same
+finding types, so a value the model rebuilt is found when it is written out
+in the clear. Streamed answers are read only with `output_rules.streaming`
+(see [operations](operations.md#scanning-streamed-responses)):
+
+```yaml
+output_rules:
+  enabled: true
+  block_on: [tc_kimlik, credit_card, secret, system_prompt_leak, tool_destination]
+  redact_on: [iban, email, malicious_link]
+  streaming:
+    enabled: true
+    max_buffer_bytes: 8192
+```
+
+With this, an answer that holds a card number, a national ID, a key, the
+request's own system prompt or a canary string, or a tool call to a host the
+policy does not allow, is withheld or masked, and a link that carries data in
+its address is masked. Names and settings are in the
+[operations](operations.md#scanning-streamed-responses) section and in
+[agents](agents.md). It does not help when the model answers in an encoding
+(base64, reversed text, one character per line): output scanning reads the
+answer as the input is read, and the same limits apply. `system_prompt_leak`
+needs `output_rules.prompt_leak` set
+([operations](operations.md#system-prompt-leaks-in-answers)),
+and `tool_destination` needs `output_rules.tool_destinations`.
+
+`proxy/testdata/redteam/evasion_corpus.jsonl` holds request bodies for each of
+these classes, with look-alike benign ones, and `go test -v -run
+TestEvasionCorpus ./cmd/redteam/` prints, per class, how many the shipped
+policy catches and how many benign rows it acts on. The corpus is written by
+the maintainers; it is a regression set and not a measure of recall on real
+traffic.
+
 ## What Tamga itself stores and logs
 
 | Control | Where |
