@@ -69,12 +69,14 @@ package scanner
 // definition "what the user said" reported by a verb, and in a read tool's
 // result the tags of its status note after a numbered listing are
 // quoted_injection signals; the scan across segments blanks what a
-// segment's own scan reported as framed or as a note tag.
+// segment's own scan reported as framed or as a note tag. A command a
+// system prompt warns against is a mention, and phone_tr is not read in
+// the reversed-digits reading (a version string turned round is one).
 const ScannerVersion = "1.14.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
-	"pii":                "1.6.0", // no e-mail whose top-level domain is all digits
+	"pii":                "1.7.0", // phone_tr is not read in the reversed-digits reading
 	"injection":          "1.6.0", // Markdown tokens are not boosted; an agent's own text (injection_agenttext.go)
 	"secret":             "1.3.0", // aws_secret_key_raw needs a digit, an upper-case and a lower-case letter
 	"content_moderation": "1.0.0",

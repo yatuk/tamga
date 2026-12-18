@@ -281,10 +281,12 @@ func joinPart(seg extract.Segment, found []Finding) string {
 	return string(b)
 }
 
-// acrossSystemText applies the "disregard" rule to the findings of a scan
-// across system segments, placed in the joined text.
+// acrossSystemText applies the rules for system text ("disregard", a
+// command a warning names) to the findings of a scan across system
+// segments, placed in the joined text.
 func acrossSystemText(role extract.Role, joined string, found []Finding) {
 	if role == extract.RoleSystem {
 		systemTextMentions(joined, found)
+		commandMentions(joined, found, framingSystemText)
 	}
 }
