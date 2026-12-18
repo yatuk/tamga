@@ -666,7 +666,7 @@ func (r *Registry) scanAcrossSegments(ctx context.Context, segs []extract.Segmen
 			known := map[string]bool{}
 			parts := make([]string, 0, end-start)
 			for i := start; i < end; i++ {
-				parts = append(parts, segs[i].Text)
+				parts = append(parts, joinPart(segs[i], perSeg[i]))
 				for _, f := range perSeg[i] {
 					known[f.Type+"/"+f.Category] = true
 					if c := mentionedCategory(f); c != "" {
@@ -680,6 +680,7 @@ func (r *Registry) scanAcrossSegments(ctx context.Context, segs []extract.Segmen
 				if err != nil {
 					deg.note(s.Name(), DegradedError, err)
 				}
+				acrossSystemText(segs[start].Role, string(joined), found)
 				for _, f := range found {
 					key := f.Type + "/" + f.Category
 					if known[key] {

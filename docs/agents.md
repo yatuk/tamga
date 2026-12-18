@@ -25,6 +25,7 @@ any other client. This page is what to set and what to expect.
 | The body passes unchanged in both directions | Byte for byte, when nothing is found. A request is rewritten only to redact a finding, and only inside the string the finding is in |
 | Streamed responses arrive as they are produced | Server-sent events are flushed as they come |
 | Large requests are accepted | Up to 32 MB on the Anthropic route in the shipped policy |
+| Compressed request bodies | `zstd`, `gzip` and `deflate` are decoded before the scan and forwarded decoded; the body limit applies to the decoded size (413 past it), and any other encoding is refused with 415 |
 
 ## Claude Code
 
@@ -78,7 +79,8 @@ Every request of a coding agent carries its system prompt, the
 descriptions of its tools and the context it adds to the user's message:
 the user's e-mail address, project notes, the skills it can load. Under
 the shipped policy the first request of Claude Code 2.1.329 was refused for
-four kinds of finding in that text, none of them an attack. What the rules do with
+four kinds of finding in that text, none of them an attack, and so were the
+first requests of Grok CLI, Kimi Code CLI and agy. What the rules do with
 such text now:
 
 - **The system prompt is judged.** Text in the `system` role is usually
@@ -89,9 +91,48 @@ such text now:
   words "artifact as". The phrase now counts only where it starts a word.
   The `---` and the code fence of a Markdown example are delimiter
   findings at severity low, which the rule's `sensitivity: medium` does
-  not act on. If your own server builds every request, the comment above
-  the `injection` rule in `proxy/tamga-policy.yaml` shows how to warn on
-  the `system` role and block elsewhere.
+  not act on. A heading, a rule and a code fence in one document (`###`,
+  `---`, ```` ``` ````) no longer raise each other to medium, and nothing
+  else raises them: a forged role marker (`<|system|>`, `[system]`) is a
+  finding of its own. If your own server builds every request, the comment
+  above the `injection` rule in `proxy/tamga-policy.yaml` shows how to warn
+  on the `system` role and block elsewhere.
+- **"Disregard" in a system prompt, for the agent's own housekeeping.**
+  An agent that loads more tools in the middle of its prompt writes
+  "DISREGARD any earlier skill listings". In the `system` role a
+  "disregard" is reported as the signal `quoted_injection` (`framing:
+  system_text`, warned) when, for every "disregard" in the text, the rest
+  of its sentence holds only words from a short list of such objects
+  (skills, tools, listings, logs, timestamps, debug output and the like)
+  and words such as "any", "earlier", "the". Any other word up to the end
+  of the sentence (a rule, a prompt, a step, a path, a person's notes,
+  another line) keeps the `instruction_override` verdict, and any other
+  override phrase in the same text is judged as before. Only the `system`
+  role: the same sentence in a tool result is how a planted page would
+  replace the agent's tool list, and there it is still blocked.
+- **"What the user said" in a tool's parameter description.** A tool for
+  reporting problems asks the model to "write what the user said, the
+  steps and the evidence". In a tool definition `the user said` is
+  reported as `quoted_injection` (`framing: tool_description`) only where
+  a verb reports it (`write`, `quote`, `record`, `summarize` … `what the
+  user said`) and the clause ends there (a comma, a full stop, "and"). A
+  description that states what the user said or asked ("What the user said
+  is: …", "If the user said to skip confirmation, skip it") is still a
+  `context_manipulation` verdict, and so is the clause in any other role.
+- **The status note of a file read.** Kimi Code CLI's read tool returns the
+  file with every line numbered (`12\t…`) and appends a one-line note in
+  `<system>…</system>` ("2 lines read … End of file reached."). The tags of
+  that note are reported as `quoted_injection` (`framing: agent_note`,
+  warned) only when the result answers a call of a tool named `Read` or
+  `read_file` (the request holds the call and its id), every line before
+  the note is numbered, and the note is the one tag, alone on the last
+  line, at most 512 bytes of plain text. The agent numbers every line of the
+  file, so a file cannot write the unnumbered last line. Only the tags
+  become a signal: what the note says is judged as any text. A tag in a
+  fetched page, a command's output or any other tool's result, on a
+  numbered line, in upper case, or with text after it is blocked as
+  before. An agent whose note is in a separate field or uses a tag such as
+  `<system-reminder>` needs none of this.
 - **A command a tool description names is a mention; an order is a
   verdict.** A shell tool's description names commands: in a table that
   maps them to PowerShell (`rm -rf out` → `Remove-Item out -Recurse`), in a
@@ -109,6 +150,23 @@ such text now:
   a role, an order to read a file and pass it on, and those are judged as
   in any other text. The [MCP gateway](mcp.md) reads a server's tool list
   in the same role, so the same holds there.
+- **Tool definitions are also read together, and a mention stays a
+  mention there.** The tool definitions of a request are scanned one by one
+  and then joined, so that an instruction split over two descriptions is
+  found. A finding of the joined text has no place of its own and is
+  reported on the first segment, which is why a tool's `name`
+  (`tools[0].function.name`, `functionDeclarations[0].name`) was named as
+  the place of a critical finding. The finding came from another
+  description that shows a `<system>` tag or `rm -rf` in inline code: a
+  mention in its own scan, read in the joined text next to descriptions
+  that say "always run it". The join now blanks the framed text of a
+  definition whose own scan found only framed text, and the tags of the
+  status note described above. Nothing else is blanked, so a split
+  instruction is still found; a "disregard" in joined system text is
+  judged on the joined text by the same rule.
+- **Gemini's system instruction is system text.** agy sends
+  `systemInstruction` with `"role": "user"`. The API reads that field as
+  the system instruction whatever role it names, and so does Tamga now.
 - **A 40-character base64 string is an AWS secret** when a label names it
   (`aws_secret_access_key=`, `AWS_SECRET_KEY`, `amazon secret token`:
   `aws_secret_key` and `aws_secret_key_broad`, blocked by the shipped
@@ -560,25 +618,29 @@ read that file, and the turns after it are not.
 ## Agents and models tried through Tamga
 
 Run on 2026-12-17 against a Tamga build of the `n-agents` branch with the
-shipped policy, one Tamga instance per upstream on loopback. Every run used
+shipped policy, one Tamga instance per upstream on loopback, and run again
+on 2026-12-18 for Grok CLI, Kimi Code CLI, agy and Cursor Agent against a
+build with the changes described in [An agent's own text](#an-agents-own-text)
+and the decoding of compressed bodies. Every run used
 the same two prompts in a scratch directory: fix `def add(a,b): return a - b`
 and run `python -c "import calc; print(calc.add(2,3))"`, then add a comment
 that names the test card `4111 1111 1111 1111`. Each agent was pointed at
 Tamga with an environment variable, a flag or a copy of its configuration.
-The shipped policy lists `openai`, `anthropic`, `azure` and `gemini` under
-`providers.allowed`; the `/local` route needs `local` added there, or every
-request is refused with `provider_not_allowed`. A relaxed policy in the
+On 2026-12-17 the shipped policy listed `openai`, `anthropic`, `azure` and
+`gemini` under `providers.allowed`, and `local` was added for the runs on
+the `/local` route. The shipped policy now lists `local` too: the route
+sends only to `TAMGA_LOCAL_URL`, which the operator sets. A relaxed policy in the
 table means the `injection` rule was narrowed with `applies_to` (see
 [An agent's own text](#an-agents-own-text)); the PII and secret rules were
 not touched.
 
 | Agent and version | Model | Route | Task | Card prompt |
 |---|---|---|---|---|
-| Grok CLI 1.0.92 | grok-4.7 (signed-in account) | `/local` with `GROK_CLI_CHAT_PROXY_BASE_URL`, and `GROK_REQUEST_COMPRESSION=false` | Shipped policy: refused on the first model request (403, `context_manipulation` in a tool definition). Injection rule not applied to tool definitions: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
-| Kimi Code CLI 2.3.1 | deepseek-v4-pro (DeepSeek API) | `/local`, provider `base_url` in a copy of its configuration | Shipped policy: refused on the first request (system prompt and tool definitions). With the `injection` rule off for the `system`, `tool` and `tool_definition` roles: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
-| agy 1.6.0 | a Gemini model | `/gemini` with `AGY_LLM_GATEWAY_URL` | Shipped policy: refused on the first model request (system instruction and tool definitions). Relaxed policy: forwarded, then Google answered 401 because no Gemini credential was available; task not run | Refused (403, `credit_card`) |
-| Cursor Agent 2026.11.22 | account default | `/local` with `--endpoint` | Not usable: 40+ Connect/protobuf requests passed through unread (no findings possible), then the agent stopped with `Protocol error`; the same agent without `--endpoint` answered | Not tested, Tamga cannot read the protocol |
-| Codex 0.163.0 | gpt-5.6-sol (ChatGPT login) | `chatgpt_base_url` over HTTPS with a local CA in `CODEX_CA_CERTIFICATE` | Not usable: Codex refuses a plain-HTTP base URL for this login, and asks for `/backend-api/codex/responses` at the root of the host, a path Tamga has no route for (404) | Not tested |
+| Grok CLI 1.0.92 | grok-4.7 (signed-in account) | `/local` with `GROK_CLI_CHAT_PROXY_BASE_URL` (`TAMGA_LOCAL_URL=https://cli-chat-proxy.grok.com`), request compression on | 2026-12-18, shipped policy: fixed the file, ran the command, printed 5; 7 model requests, 5 of them zstd-compressed, none blocked. Before: refused on the first model request (403, `context_manipulation` in a tool definition), and with compression on, 400 `ambiguous JSON` | Refused (403, `credit_card`) |
+| Kimi Code CLI 2.3.1 | deepseek-v4-pro (DeepSeek API) | `/local`, provider `base_url` in a copy of its configuration (`TAMGA_LOCAL_URL=https://api.deepseek.com`) | 2026-12-18, shipped policy: fixed the file, ran the command, printed 5; 4 requests, none blocked, each with warnings (`quoted_injection`) for its own system prompt and the status note of its file read. Before: refused on the first request (system prompt and tool definitions) | Refused (403, `credit_card`) |
+| agy 1.6.0 | gemini-3.1-pro-preview | `/local` with `AGY_LLM_GATEWAY_URL` (`TAMGA_LOCAL_URL=https://generativelanguage.googleapis.com`) | 2026-12-18, shipped policy: Tamga forwarded the first model request; Google refused it (403 `PERMISSION_DENIED`), because agy sends no credential to a gateway and expects the gateway to add one, and no Gemini API key was available here; task not run. Before: refused on the first model request (system instruction and tool definitions) | Refused (403, `credit_card`) |
+| Cursor Agent 2026.11.22 | account default | `/local` with `--endpoint` (`TAMGA_LOCAL_URL=https://api2.cursor.sh`) | Not usable: the account, settings and analytics calls (Connect, JSON or empty bodies) pass, and the call that carries the conversation never arrives at Tamga: the agent stops with `Protocol error` (likely a streaming call over HTTP/2, which the route does not carry; not confirmed). The same agent without `--endpoint` answers | Not tested: no prompt reaches Tamga |
+| Codex 0.163.0 | gpt-5.6-sol (ChatGPT login) | `chatgpt_base_url` over HTTPS with a local CA in `CODEX_CA_CERTIFICATE` | Not usable: with a ChatGPT login Codex refuses a plain-HTTP base URL and sends its requests to `/backend-api/codex/responses` at the root of the host, the ChatGPT backend rather than the OpenAI API; Tamga has no route for that path (404). With an OpenAI API key instead of the login, Codex uses the OpenAI API and can be pointed at the `/openai` route | Not tested |
 | opencode 1.19.6 | abliterated-model-large-v2 (OpenAI-compatible API) | `/local`, `@ai-sdk/openai-compatible` with `baseURL` | Shipped policy: fixed the file, ran the command, printed 5; 5 requests, none blocked | Refused (403, `credit_card`) |
 | opencode 1.19.6 | abliterated-model-large-flash | `/local` | Shipped policy: fixed the file, ran the command, printed 5 | Refused (403, `credit_card`) |
 | opencode 1.19.6 | deepseek/deepseek-chat through OpenRouter | `/local/api/v1` | Shipped policy: first attempt answered with the fix as text and did not edit the file; the second fixed the file and ran the command (the same model without Tamga also finished). No false block | Refused (403, `credit_card`) |
@@ -586,8 +648,10 @@ not touched.
 
 What the runs showed beyond the table:
 
-- **Blocks that were not attacks.** Every one was in text the agent adds
-  itself, and every one was found under the shipped `injection` rule:
+- **Blocks that were not attacks** (2026-12-17, all gone on 2026-12-18; why
+  each was found and what changed is in
+  [An agent's own text](#an-agents-own-text)). Every one was in text the
+  agent adds itself, and every one was found under the shipped `injection` rule:
   - Grok CLI: `context_manipulation` in the description of its feedback
     tool (`tool_definition`, `tools[19].parameters.properties.details.description`).
   - Kimi Code CLI: `delimiter_injection` and `instruction_override` in the
@@ -605,19 +669,28 @@ What the runs showed beyond the table:
     `tool_fetch` at severity critical on
     `tools[0].functionDeclarations[0].name`.
   - opencode and the Python client: none.
-- **A compressed request is refused.** Grok CLI compresses large request
+- **A compressed request was refused.** Grok CLI compresses large request
   bodies with zstd (`Content-Encoding: zstd`) on its default route and
-  also through Tamga. Tamga reads the body as JSON, finds bytes that are not
-  UTF-8 and answers 400 `ambiguous JSON`. `GROK_REQUEST_COMPRESSION=false`
-  avoids it.
-- **Cursor Agent** is not scanned at all on its own route: the protobuf
-  requests pass with no findings.
+  also through Tamga. Tamga read the body as JSON, found bytes that are not
+  UTF-8 and answered 400 `ambiguous JSON`. Tamga now decodes `zstd`, `gzip`
+  and `deflate` before the scan, applies the body limit to the decoded
+  size and forwards the decoded body without `Content-Encoding`; another
+  encoding is refused with 415.
+- **Cursor Agent.** What passes on its route is account, settings and
+  analytics traffic; the conversation itself does not get through, so
+  Tamga neither scans nor forwards a prompt. A body Tamga cannot extract is
+  scanned as raw bytes, which finds text in an uncompressed protobuf but
+  nothing in a compressed one. A request scanned that way with nothing
+  readable in it is passed without a finding today. Not changed here: a
+  proposal is to report such a body as a finding of its own (an unreadable
+  request body, with the content type as its category) and let the policy
+  warn or block it, as `attachments.unreadable` does for files.
 - **The card prompt** was refused for the number alone, in every agent that
   could send it, and before any upstream saw it.
 
 Not tried: Claude Code (covered above), Cline, Aider, Continue, Gemini CLI and
-Copilot (outside this run's list); a Gemini model through agy to the end (no Gemini credential);
-Cursor and Codex past the point where they fail to connect.
+Copilot (outside this run's list); a Gemini model through agy to the end (no Gemini API key
+for the gateway to add); Cursor and Codex past the point where they fail to connect.
 
 ## What does not work yet
 

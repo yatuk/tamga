@@ -277,6 +277,7 @@ func TestExtract_Roles(t *testing.T) {
 		{"gemini model is assistant", "gemini", `{"contents":[{"role":"model","parts":[{"text":"t"}]}]}`, "contents[0].parts[0].text", RoleAssistant, KindText},
 		{"gemini function response", "gemini", `{"contents":[{"role":"function","parts":[{"functionResponse":{"name":"f","response":{"a":"b"}}}]}]}`, "contents[0].parts[0].functionResponse.response.a", RoleTool, KindToolResult},
 		{"gemini body on any route", "openai", `{"contents":[{"parts":[{"text":"t"}]}]}`, "contents[0].parts[0].text", RoleUser, KindText},
+		{"gemini system instruction that names role user", "gemini", `{"systemInstruction":{"role":"user","parts":[{"text":"t"}]},"contents":[]}`, "systemInstruction.parts[0].text", RoleSystem, KindText},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -517,5 +518,27 @@ func TestExtract_BedrockConverse(t *testing.T) {
 		if res, ok := ExtractResponse("bedrock", []byte(body)); ok {
 			t.Errorf("%q recognised as a %s response", body, res.Format)
 		}
+	}
+}
+
+// A tool result is tied to the name of the call it answers, when the body
+// holds that call.
+func TestExtract_ResultOfNamesTheCall(t *testing.T) {
+	for _, tc := range []struct{ name, provider, body, path, want string }{
+		{"openai chat", "openai", `{"messages":[{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"Read","arguments":"{}"}}]},{"role":"tool","tool_call_id":"c1","content":"r"}]}`, "messages[1].content", "Read"},
+		{"openai chat, unknown id", "openai", `{"messages":[{"role":"assistant","tool_calls":[{"id":"c1","type":"function","function":{"name":"Read","arguments":"{}"}}]},{"role":"tool","tool_call_id":"c2","content":"r"}]}`, "messages[1].content", ""},
+		{"responses", "openai", `{"input":[{"type":"function_call","call_id":"c1","name":"read_file","arguments":"{}"},{"type":"function_call_output","call_id":"c1","output":"r"}]}`, "input[1].output", "read_file"},
+		{"anthropic", "anthropic", `{"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"r"}]}]}`, "messages[1].content[0].content", "Read"},
+		{"gemini", "gemini", `{"contents":[{"role":"function","parts":[{"functionResponse":{"name":"read_file","response":{"c":"r"}}}]}]}`, "contents[0].parts[0].functionResponse.response.c", "read_file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, ok := Extract(tc.provider, []byte(tc.body))
+			if !ok {
+				t.Fatal("not extracted")
+			}
+			if got := segment(t, res, tc.path).ResultOf; got != tc.want {
+				t.Errorf("ResultOf = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

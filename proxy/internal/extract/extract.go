@@ -76,6 +76,11 @@ type Segment struct {
 	// of, when the body names it. It is the model's or the client's word
 	// for the tool, as written.
 	Tool string
+	// ResultOf is the name of the tool a KindToolResult segment answers,
+	// when the body names it: the name of the call whose id the result
+	// carries (tool_call_id, tool_use_id, call_id) or, in Gemini, the name
+	// on the function response. Like Tool, it is the client's word.
+	ResultOf string
 	// Literal is set for text in a tool call's arguments that is not a
 	// JSON string: LiteralNumber for a number, LiteralKey for an object's
 	// key (see payload). Only findings of a value (PII, secrets, custom
@@ -182,6 +187,7 @@ func Extract(provider string, body []byte) (*Result, bool) {
 	default:
 		return nil, false
 	}
+	x.nameResults()
 	return x.res, true
 }
 
@@ -196,6 +202,48 @@ func isAnthropic(provider string, root *node) bool {
 type extractor struct {
 	src []byte
 	res *Result
+	// callNames maps a tool call's id to its name; results holds the tool
+	// result segments that name a call by id, settled at the end.
+	callNames map[string]string
+	results   []resultRange
+}
+
+// resultRange is the segments [from, to) of a tool result that answers the
+// call with id.
+type resultRange struct {
+	from, to int
+	id       string
+}
+
+func (x *extractor) callName(id, name string) {
+	if id == "" || name == "" {
+		return
+	}
+	if x.callNames == nil {
+		x.callNames = map[string]string{}
+	}
+	x.callNames[id] = name
+}
+
+// resultFor records that the segments emitted since from answer the call
+// with id.
+func (x *extractor) resultFor(from int, id string) {
+	if id != "" && from < len(x.res.Segments) {
+		x.results = append(x.results, resultRange{from, len(x.res.Segments), id})
+	}
+}
+
+// nameResults sets ResultOf on the tool result segments whose call is in
+// the body.
+func (x *extractor) nameResults() {
+	for _, r := range x.results {
+		name := x.callNames[r.id]
+		for i := r.from; i < r.to && name != ""; i++ {
+			if x.res.Segments[i].Kind == KindToolResult && x.res.Segments[i].ResultOf == "" {
+				x.res.Segments[i].ResultOf = name
+			}
+		}
+	}
 }
 
 // ── emitting ────────────────────────────────────────────────────────────
@@ -559,6 +607,7 @@ func (x *extractor) openAIMessage(m *node, path string) {
 	kind := KindText
 	if role == RoleTool {
 		kind = KindToolResult
+		defer x.resultFor(len(x.res.Segments), m.get("tool_call_id").text(x.src))
 	}
 	done := map[string]bool{}
 	for i, k := range m.keys {
@@ -596,6 +645,8 @@ func (x *extractor) openAIToolCall(tc *node, path string) {
 		}
 	}
 	x.res.ToolCalls = append(x.res.ToolCalls, ToolCall{Name: name, Path: path})
+	x.callName(tc.get("id").text(x.src), name)
+	x.callName(tc.get("call_id").text(x.src), name)
 	defer x.nameTool(len(x.res.Segments), name)
 	done := map[string]bool{}
 	if fn := tc.get("function"); fn != nil && fn.kind == 'o' {
@@ -683,11 +734,13 @@ func (x *extractor) openAIInput(v *node, path string) {
 		case t == "function_call" || t == "custom_tool_call":
 			x.openAIToolCall(item, p)
 		case strings.HasSuffix(t, "_output"):
+			from := len(x.res.Segments)
 			done := map[string]bool{"output": true}
 			if out := item.get("output"); out != nil {
 				x.openAIContent(out, RoleTool, KindToolResult, p+".output")
 			}
 			x.rest(item, done, RoleTool, KindToolResult, p)
+			x.resultFor(from, item.get("call_id").text(x.src))
 		case t == "reasoning":
 			done := map[string]bool{"summary": true, "content": true}
 			for _, key := range []string{"summary", "content"} {
@@ -785,11 +838,13 @@ func (x *extractor) anthropicBlock(b *node, role Role, kind, p string) {
 	case t == "tool_use" || t == "server_tool_use" || t == "mcp_tool_use":
 		if t == "tool_use" {
 			x.res.ToolCalls = append(x.res.ToolCalls, ToolCall{Name: b.get("name").text(x.src), Path: p})
+			x.callName(b.get("id").text(x.src), b.get("name").text(x.src))
 		}
 		defer x.nameTool(len(x.res.Segments), b.get("name").text(x.src))
 		x.payload(b.get("input"), RoleAssistant, KindToolArgs, p+".input")
 		x.rest(b, map[string]bool{"input": true}, RoleAssistant, KindToolArgs, p)
 	case strings.HasSuffix(t, "tool_result"):
+		defer x.resultFor(len(x.res.Segments), b.get("tool_use_id").text(x.src))
 		if c := b.get("content"); c != nil {
 			x.anthropicContent(c, RoleTool, KindToolResult, p+".content")
 		}
@@ -846,7 +901,9 @@ func (x *extractor) gemini(root *node) {
 		v := root.vals[i]
 		switch k {
 		case "systemInstruction", "system_instruction":
-			x.geminiContent(v, RoleSystem, k)
+			// The API reads this as the system instruction whatever role
+			// it names; some clients write "user" there.
+			x.geminiContentAs(v, RoleSystem, k)
 		case "contents":
 			if v.kind != 'a' {
 				x.geminiContent(v, RoleUser, k)
@@ -877,6 +934,16 @@ func (x *extractor) geminiContent(c *node, fallback Role, path string) {
 		role = RoleAssistant
 	case "function", "tool":
 		role = RoleTool
+	}
+	x.geminiContentAs(c, role, path)
+}
+
+// geminiContentAs handles {role, parts} as text of role, whatever role the
+// content names.
+func (x *extractor) geminiContentAs(c *node, role Role, path string) {
+	if c.kind != 'o' {
+		x.payload(c, role, KindText, path)
+		return
 	}
 	done := map[string]bool{}
 	if parts := c.get("parts"); parts != nil {
@@ -916,7 +983,14 @@ func (x *extractor) geminiPart(part *node, role Role, path string) {
 			x.res.ToolCalls = append(x.res.ToolCalls, call)
 		case "functionResponse", "function_response":
 			done[k] = true
+			from := len(x.res.Segments)
 			x.payloadOf(v, "response", RoleTool, KindToolResult, p)
+			if v.kind == 'o' {
+				name := v.get("name").text(x.src)
+				for i := from; i < len(x.res.Segments) && name != ""; i++ {
+					x.res.Segments[i].ResultOf = name
+				}
+			}
 		case "executableCode", "executable_code":
 			done[k] = true
 			x.payloadOf(v, "code", RoleAssistant, KindToolArgs, p)
@@ -1037,3 +1111,4 @@ func isAnthropicResponse(provider string, root *node) bool {
 	// An Anthropic-shaped message served on another route.
 	return root.get("stop_reason") != nil
 }
+

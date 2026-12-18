@@ -482,6 +482,35 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 		return
 	}
 
+	bodyDecoded := false
+	if len(r.Header.Values("Content-Encoding")) > 0 {
+		decoded, wasDecoded, decErr := decodeRequestBody(r.Header, body, maxBodyBytes)
+		if decErr != nil {
+			var tooLarge decodedTooLargeError
+			switch {
+			case errors.As(decErr, &tooLarge):
+				logger.Warn().
+					Int("max_body_bytes", maxBodyBytes).
+					Int("decoded_body_bytes", tooLarge.actual).
+					Msg("decoded payload too large")
+				writeBodyTooLarge(w, requestID, tooLarge.actual, maxBodyBytes)
+			case errors.Is(decErr, errUnsupportedContentEncoding):
+				logger.Warn().
+					Str("content_encoding", r.Header.Get("Content-Encoding")).
+					Msg("unsupported request Content-Encoding")
+				writeUnsupportedContentEncoding(w, requestID)
+			default:
+				logger.Warn().
+					Str("content_encoding", r.Header.Get("Content-Encoding")).
+					Msg("invalid compressed request body")
+				writeInvalidContentEncoding(w, requestID)
+			}
+			return
+		}
+		body = decoded
+		bodyDecoded = wasDecoded
+	}
+
 	w.Header().Set("X-Tamga-Max-Body-Bytes", strconv.Itoa(maxBodyBytes))
 	w.Header().Set("X-Tamga-Body-Bytes", strconv.Itoa(len(body)))
 
@@ -1184,6 +1213,9 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			req.Body = io.NopCloser(bytes.NewReader(body))
 			req.ContentLength = int64(len(body))
 			req.Header.Del("Transfer-Encoding")
+			if bodyDecoded {
+				req.Header.Del("Content-Encoding")
+			}
 			// The answer has to be readable here: the output scan, the vault
 			// and the canary all look inside it. The caller's Accept-Encoding
 			// is not passed on, so the transport asks for gzip on its own
