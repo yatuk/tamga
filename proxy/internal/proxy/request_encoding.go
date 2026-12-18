@@ -185,8 +185,11 @@ func writeInvalidContentEncoding(w http.ResponseWriter, requestID string) {
 }
 
 // isUpgradeRequest reports whether r asks to switch protocols: an Upgrade
-// header, or "upgrade" among the Connection tokens.
+// header, or "upgrade" among the Connection tokens. An offer of HTTP/2 over
+// cleartext (h2c) alone is not one: a server may ignore it and answer in
+// HTTP/1.1, which dropH2CUpgrade does.
 func isUpgradeRequest(r *http.Request) bool {
+	dropH2CUpgrade(r)
 	if r.Header.Get("Upgrade") != "" {
 		return true
 	}
@@ -214,4 +217,27 @@ func writeUpgradeRefused(w http.ResponseWriter, requestID string) {
 			"request_id": requestID,
 		},
 	})
+}
+
+// dropH2CUpgrade removes an h2c upgrade offer (Upgrade: h2c, HTTP2-Settings
+// and their Connection tokens), so the request goes on in HTTP/1.1.
+func dropH2CUpgrade(r *http.Request) {
+	if !strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "h2c") || len(r.Header.Values("Upgrade")) != 1 {
+		return
+	}
+	r.Header.Del("Upgrade")
+	r.Header.Del("HTTP2-Settings")
+	var keep []string
+	for _, v := range r.Header.Values("Connection") {
+		for _, tok := range strings.Split(v, ",") {
+			t := strings.TrimSpace(tok)
+			if t != "" && !strings.EqualFold(t, "upgrade") && !strings.EqualFold(t, "http2-settings") {
+				keep = append(keep, t)
+			}
+		}
+	}
+	r.Header.Del("Connection")
+	if len(keep) > 0 {
+		r.Header.Set("Connection", strings.Join(keep, ", "))
+	}
 }
