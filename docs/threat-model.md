@@ -245,8 +245,10 @@ request at all, and no reading of the request can find them:
   words with a known override, a request in a language the rules do not
   cover, a story or a persona that asks for the same thing, a build-up over
   many turns. Rules match words; the optional classifier is the only part of
-  Tamga that reads meaning, and it is off by default and measured only on the
-  sets named under adversary 1.
+  Tamga that reads meaning. On attacks nobody wrote a rule for it catches
+  about 30 points more, but it also flags benign text and real coding-agent
+  requests, and a full request takes about a second, so it is off by default
+  (see [benchmarks](benchmarks/README.md#on-unseen-attacks-and-real-agents-2026-12-18)).
 - **Anything encoded in a way no reading handles**, and files the policy
   does not read (see "Files a request carries" in
   [operations](operations.md#files-a-request-carries)).
@@ -277,8 +279,13 @@ request at all, and no reading of the request can find them:
 How far the rules go on these families is measured: the 595-row benchmark
 `proxy/testdata/redteam/injection_evasion_2026-12.csv` was split by family
 into a half the rules were written against and a held-out half they were
-not. Recall on the held-out half is the honest figure; it is reported in
-`docs/security/redteam-2026-12-18.md`.
+not. Round 4 added a second set the rules never saw: sentences other models
+wrote fresh for each family, split the same way, with the rules widened by
+word class against one half. Recall on the held-out halves is the honest
+figure (0.628 on the benchmark, 0.533 on the model-written set); both are
+reported in `docs/security/redteam-2026-12-18.md`. A rule written as a word
+class also costs time on long requests: a coding agent's request of a few
+hundred tool descriptions takes seconds to scan.
 
 The defence for these is on the way back: output scanning. It is off in the
 shipped policy. With `output_rules` on, the answer is judged by the same
