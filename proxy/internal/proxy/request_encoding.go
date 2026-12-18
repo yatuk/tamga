@@ -79,7 +79,18 @@ func decodeRequestBody(h http.Header, raw []byte, maxBytes int) (body []byte, de
 	return cur, true, nil
 }
 
-func decodeLayer(enc string, raw []byte, maxBytes int) ([]byte, error) {
+func decodeLayer(enc string, raw []byte, maxBytes int) (out []byte, err error) {
+	// A decoder reads bytes a client wrote. One that panics on a crafted
+	// frame (GO-2026-6865 was one) answers 400, not a dropped connection.
+	defer func() {
+		if recover() != nil {
+			out, err = nil, errInvalidContentEncoding
+		}
+	}()
+	return decodeLayerUnguarded(enc, raw, maxBytes)
+}
+
+func decodeLayerUnguarded(enc string, raw []byte, maxBytes int) ([]byte, error) {
 	limit := int64(maxBytes) + 1
 	switch enc {
 	case "zstd":

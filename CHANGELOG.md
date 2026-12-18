@@ -16,6 +16,11 @@
 - The proxy moves to `google.golang.org/grpc` 1.86.0, which bounds the
   buffering of request data in `grpc.Server.ServeHTTP`. govulncheck on
   2026-12-18 finds no vulnerability that the code calls.
+- The proxy moves to `github.com/klauspost/compress` 1.20.2, which fixes
+  GO-2026-6865: the zstd decoder panicked on a crafted two-block frame. It is
+  now called on request bodies a client sends with `Content-Encoding: zstd`;
+  a decoder that panics there also answers 400 instead of dropping the
+  connection.
 - A WebSocket or other protocol upgrade on a proxy route was forwarded as a
   tunnel nothing read: the handshake has no body, and what crossed the
   socket afterwards was never scanned. Codex opens one to the Responses API
