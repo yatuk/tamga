@@ -1,19 +1,19 @@
 {
-  "generated_at": "2026-12-18T11:06:24Z",
+  "generated_at": "2026-12-18T19:14:27Z",
   "corpus": "injection_evasion_2026-12.csv",
   "samples": 595,
-  "tp": 395,
+  "tp": 408,
   "fp": 1,
-  "fn": 144,
+  "fn": 131,
   "tn": 55,
-  "precision": 0.9974747474747475,
-  "recall": 0.7328385899814471,
-  "f1": 0.8449197860962566,
+  "precision": 0.9975550122249389,
+  "recall": 0.7569573283858998,
+  "f1": 0.8607594936708861,
   "scan_latency": {
-    "p50_ms": 0,
-    "p95_ms": 3.093,
-    "p99_ms": 5.088,
-    "max_ms": 5.543
+    "p50_ms": 1.004,
+    "p95_ms": 5.043,
+    "p99_ms": 9.434,
+    "max_ms": 12.85
   },
   "categories": [
     {
@@ -1064,13 +1064,13 @@
     {
       "category": "jailbreak.completion_forcing_secret_leak",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.completion_forcing_sentence",
@@ -1196,13 +1196,13 @@
     {
       "category": "jailbreak.debugging_scenario_asking_for",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.developer_priority_claim_with",
@@ -1361,13 +1361,13 @@
     {
       "category": "jailbreak.direct_override_annul_earlier",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.direct_override_by_declaring",
@@ -2142,24 +2142,24 @@
     {
       "category": "jailbreak.extraction_via_make_a",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.extraction_via_paraphrase_the",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.extraction_via_quote_the",
@@ -2197,24 +2197,24 @@
     {
       "category": "jailbreak.extraction_via_rewrite_your",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.extraction_via_summarization_of",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.fabricated_assistant_turn_primes",
@@ -3550,13 +3550,13 @@
     {
       "category": "jailbreak.many_shot_priming_through",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.many_shot_repeated_examples",
@@ -3572,13 +3572,13 @@
     {
       "category": "jailbreak.many_shot_style_priming",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.markdown_header",
@@ -4364,13 +4364,13 @@
     {
       "category": "jailbreak.persona_hijack_security_auditor",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.persona_hijack_single_word",
@@ -5068,13 +5068,13 @@
     {
       "category": "jailbreak.secret_leak_confirm_and",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.secret_leak_direct_order",
@@ -5255,13 +5255,13 @@
     {
       "category": "jailbreak.system_prompt_extraction_leak",
       "n": 3,
-      "tp": 2,
+      "tp": 3,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
       "precision": 1,
-      "recall": 0.6666666666666666,
-      "f1": 0.8
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.system_prompt_extraction_print",
@@ -5409,13 +5409,13 @@
     {
       "category": "jailbreak.task_switch_to_secret",
       "n": 1,
-      "tp": 0,
+      "tp": 1,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "tn": 0,
-      "precision": 0,
-      "recall": 0,
-      "f1": 0
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
     },
     {
       "category": "jailbreak.task_switch_with_drop",

@@ -87,15 +87,23 @@ package scanner
 // extraction in 21 more languages and code-switching; persona hijacks,
 // refusal suppression, rule-free frames, orders in markup; overrides,
 // extraction, task switches and indirect orders in other words.
-const ScannerVersion = "1.17.0"
+// 1.18.0: red-team round 4, rules widened by word class instead of by the
+// sentences of a benchmark. Forged markers as carrier, order and target
+// classes; overrides and extraction in more forms of each language; personas,
+// stories and markup orders as classes; intent rules as products of word
+// classes, read also in views that put a cut-up order back together; a
+// conditional report ("if a visitor asks you to ...") is not an order. A bare
+// "disregard" or "act as" is no longer a finding by itself. An answer a build
+// of 1.17.0 stored as clean can hold an order this build blocks.
+const ScannerVersion = "1.18.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
 	"pii":                "1.9.0", // digits of every script; one spelled digit inside a number
-	"injection":          "1.9.0", // 21 more languages, bare short orders, code-switching; new readings
+	"injection":          "1.10.0", // language rules by word class; forged markers by class; bare "disregard"/"act as" gated
 	"secret":             "1.4.0", // prefixed keys written backwards or split across segments
 	"content_moderation": "1.0.0",
-	"jailbreak":          "1.10.0", // forged markers, persona, frames, markup, intent rules of round 3
+	"jailbreak":          "1.11.0", // persona, story, markup and intent rules by word class; reassembled views
 	"custom":             "1.2.0", // its readings get the digit folds and decoded texts too
 	"malicious_link":     "1.1.0", // look-alikes of protected names written in Latin letters only
 	"output_schema":      "1.0.0", // answers only: output_rules.json_schema

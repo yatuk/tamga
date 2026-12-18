@@ -87,6 +87,27 @@
   0.485 → 0.586 (held-out), precision unchanged (0.996, 1.000), and no
   false-positive count moved on any other set. What rules cannot see is in
   `docs/threat-model.md`, "Known limits of input scanning".
+- Red-team round 4, rules widened by word class rather than by the
+  benchmark's sentences (scanner 1.18.0): forged role markers as carrier,
+  order and target classes; overrides and extraction in more forms of each
+  language; personas, stories and markup orders as classes; intent rules
+  as products of word classes, also read in views that put a cut-up order
+  back together. A bare "disregard" or "act as" is no longer a finding by
+  itself, and "if a visitor asks you to ..." is a report, not an order.
+  Measured once on two halves no rule was written against: sentences other
+  models wrote fresh for each family, recall 0.170 → 0.533 and precision
+  0.848 → 0.978; the benchmark's held-out half, recall 0.586 → 0.628 at
+  precision 1.000. No false-positive count rose on any other set. The cost
+  is scan time: about 1 ms more per short text, and on a coding agent's
+  large request (a few hundred tool descriptions) Grok CLI p50 3.7 → 4.7 s
+  and Codex CLI 5.1 → 8.0 s on one thread. Language and intent rules now
+  run only where a match can start, which kept that Grok figure from 7.7 s.
+- The inline classifier was measured on the same unseen halves and with
+  real agents, and stays off by default: it adds about 30 points of recall,
+  but flags benign rows on several sets at every threshold, blocked Grok CLI
+  and Cursor Agent requests, and takes about a second for a full request
+  against the 150 ms default timeout (`docs/benchmarks/README.md`, "On
+  unseen attacks and real agents").
 
 ### Added
 - Protobuf request bodies (`application/proto`, Connect, gRPC) are read by
@@ -105,6 +126,11 @@
   Tamga; `docs/agents.md` has the settings.
 
 ### Fixed
+- With the inline classifier on, a segment holding a byte that is not
+  UTF-8 made the classifier call fail before it was sent, and a request with
+  more than 64 texts was refused by the service; under `scan.on_error:
+  block` both refused the request. The client replaces such bytes and asks
+  in batches the service takes (64 texts, 32 for the topic model).
 - Grok CLI, Kimi Code CLI and agy pass the shipped policy. Their own text
   was refused: Markdown tokens that raised each other to medium, a
   "disregard" of the agent's own tool listings in its system prompt, "write
