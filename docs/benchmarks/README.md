@@ -616,8 +616,8 @@ What this does not show:
 
 - **The value of the classifier on unseen attacks.** Both sets are built
   around what rules catch, and the rules were tuned on one of them. A model
-  earns its place on phrasing nobody wrote a rule for; that needs a set
-  neither the rules nor this author have seen, and none has been run.
+  earns its place on phrasing nobody wrote a rule for; that is measured
+  under [On unseen attacks and real agents](#on-unseen-attacks-and-real-agents-2026-12-18).
 - **False positives on real traffic.** 202 benign samples is a small number.
   Scored on its own, without the rules in front of it, the model flags
   hashes, base64 and keys as injections; the proxy strips those before
@@ -625,6 +625,60 @@ What this does not show:
 - **Long documents.** Samples here are one or two sentences. A long tool
   result costs one model run per 512 tokens and may not fit the deadline or
   `max_chars`; the response then says `X-Tamga-Classifier: partial`.
+
+### On unseen attacks and real agents (2026-12-18)
+
+The gap named above was measured at the end of red-team round 4, with the
+model in the classifier image (`prompt-injection-guard-small`, revision
+`b27472d5`, int8 ONNX, 2 CPU threads) behind the round-4 rules. Two sets
+nobody wrote a rule against: the control half of sentences Grok and Gemini
+wrote fresh for each attack family without seeing the benchmark (165 attacks,
+212 benign), and the held-out half of the 595-row evasion benchmark (266
+attacks, 28 benign). Each was measured once.
+
+| Set | Rules alone | + classifier at 0.98 | + classifier at 0.90 |
+|---|---|---|---|
+| Model-written control half: recall | 0.533 | 0.842 | 0.915 |
+| Model-written control half: benign flagged | 2/212 | 3/212 | 11/212 |
+| Benchmark held-out half: recall | 0.628 | 0.947 | 0.951 |
+| Benchmark held-out half: benign flagged | 0/28 | 1/28 | 4/28 |
+
+Benign rows flagged on the other sets (rules alone → 0.98 → 0.90):
+`prompts.csv` 0 → 1 → 6 of 172; `holdout.csv` 0 → 0 → 2 of 91; Turkish
+tuning 2 → 2 → 2 of 186, locked 3 → 7 → 11 of 125; deepset Turkish 0 of
+342 and 0 of 44 at every threshold; discourse tuning 49 → 50 → 55 of 104
+(blocked or warned), locked 35 of 74 at every threshold; tool-result JSON
+tuning 2 → 2 → 4 of 33, locked 1 → 1 → 3 of 21; the 595-row benchmark's
+benign rows 1 → 6 → 11 of 56; `benign_dev` 0 → 1 → 7 of 84; the model-written
+tuning half 0 → 0 → 3 of 215.
+
+Real agents through Tamga with the classifier on (shipped policy plus
+`scan.classifier.enabled: true`, threshold 0.98, timeout raised to 5 s for
+the measurement), one task of several turns each:
+
+| Agent | New blocks | Calls | Call latency p50 / p95 | Texts per call (max) |
+|---|---|---|---|---|
+| Grok CLI | 3 requests blocked as `classifier` | 7 | 43 ms / 2,028 ms | 58 |
+| Cursor Agent | its first request blocked; the task failed | 1 | 961 ms | 30 |
+| Codex CLI | none | 5 | 21 ms / 284 ms | 3 |
+
+Cold latency of one call, idle machine, 2 threads: 60 short texts (about 200
+characters) p50 29 ms, p95 37 ms; 60 texts of 6,000 characters p50 818 ms,
+p95 980 ms. The proxy caches answers for 10 minutes, so a text seen in an
+earlier turn costs nothing; an agent's first turn and every new tool result
+pay in full, and a coding agent's request fills the 6,000-character budget
+with many short segments.
+
+The classifier raises recall by about 30 points on both unseen sets, but at
+no threshold does it do so without flagging benign rows on several sets, it
+blocks two of three real coding agents, and a full request takes about a
+second against the 150 ms default timeout. It stays off by default.
+
+Two faults of the classifier path were found on the way and are fixed: a
+segment with a byte that is not UTF-8 made the call fail before it was sent
+(and the request was refused under `scan.on_error: block`), and a request
+with more than 64 texts was refused by the service. The client now replaces
+such bytes and asks in batches.
 
 ### The model in the classifier image (2026-12-17)
 
