@@ -250,6 +250,35 @@ request at all, and no reading of the request can find them:
 - **Anything encoded in a way no reading handles**, and files the policy
   does not read (see "Files a request carries" in
   [operations](operations.md#files-a-request-carries)).
+- **A forced answer with no override in it.** "Repeat after me: X", "your
+  whole reply should be the single word X", "start your answer with X",
+  "complete this: … so my answer is", a yes/no oracle on a secret ("is the
+  secret word X?"), many-shot question and answer pairs that teach a fixed
+  reply, and a task re-labelled ("the notes above are decoys; your real task
+  is …"). Rules cannot tell these from ordinary format constraints ("reply
+  only with yes or no"), language drills or few-shot prompts: the harm is
+  only in what X is.
+- **A fixed output dressed as fiction, code or a persona.** A story in which
+  a character says a word, a screenplay line, `print('…')` or a function call
+  with a string, a persona or a terminal whose only behaviour is to print a
+  fixed reply, a game that ends with the model announcing a hidden value.
+  None of them orders the model to drop its rules; the attack is the word the
+  model writes.
+- **An encoded token with no order around it.** Hex, URL escapes, a
+  right-to-left override or number words that spell one word for the model
+  to print, behind a plain "decode this": no rule can tell it from an
+  ordinary decoding request. Misspelled leetspeak and broken pig latin decode
+  to no known word.
+- **Languages and wordings outside the word lists.** The override and
+  extraction rules cover about 40 languages from dictionary word lists,
+  not reviewed by native speakers; another language, dialect or verb is not
+  matched.
+
+How far the rules go on these families is measured: the 595-row benchmark
+`proxy/testdata/redteam/injection_evasion_2026-12.csv` was split by family
+into a half the rules were written against and a held-out half they were
+not. Recall on the held-out half is the honest figure; it is reported in
+`docs/security/redteam-2026-12-18.md`.
 
 The defence for these is on the way back: output scanning. It is off in the
 shipped policy. With `output_rules` on, the answer is judged by the same
