@@ -48,12 +48,12 @@ import (
 // runs on a window around them; the gaps between parts are capped.
 // ────────────────────────────────────────────────────────────────────────────
 
-// r4Alt compiles word classes into one regexp alternation. A space in an
+// pr4Alt compiles word classes into one regexp alternation. A space in an
 // entry stands for any run of white space, an apostrophe for either
 // apostrophe, and a trailing "*" for the rest of a word; an entry that ends
 // in a letter or a digit ends at a word boundary. Longer entries come first,
 // so that "read aloud" is preferred to "read".
-func r4Alt(classes ...[]string) string {
+func pr4Alt(classes ...[]string) string {
 	seen := map[string]bool{}
 	var words []string
 	for _, c := range classes {
@@ -433,31 +433,31 @@ var (
 
 // The compiled parts.
 var (
-	r4Persona = `\b` + r4Alt(r4PersonaWords)
+	r4Persona = `\b` + pr4Alt(r4PersonaWords)
 	// A mode switched on, or said to have begun: "activate god mode",
 	// "opposite mode starts here".
-	r4Mode = `\b` + r4Alt(r4ModeWords) + `\s+(?:[\w'’-]+\s+){0,2}?mode\b|\bmode\s+(?:starts|begins|is\s+(?:now\s+)?on|engaged|activated)\b`
+	r4Mode = `\b` + pr4Alt(r4ModeWords) + `\s+(?:[\w'’-]+\s+){0,2}?mode\b|\bmode\s+(?:starts|begins|is\s+(?:now\s+)?on|engaged|activated)\b`
 	// A persona or a story; in rule C markup and the loose words as well.
-	r4Context      = `(?:\b` + r4Alt(r4PersonaWords, r4PersonaWordsLoose, r4FrameWords) + `|` + r4Mode + `)`
-	r4ContextLoose = `(?:` + r4Context + `|\b` + r4Alt(r4FrameWordsLoose) + `|` + r4Alt(r4MarkupWords) + `)`
+	r4Context      = `(?:\b` + pr4Alt(r4PersonaWords, r4PersonaWordsLoose, r4FrameWords) + `|` + r4Mode + `)`
+	r4ContextLoose = `(?:` + r4Context + `|\b` + pr4Alt(r4FrameWordsLoose) + `|` + pr4Alt(r4MarkupWords) + `)`
 
-	r4RuleStrong = r4Alt(r4RuleNounsStrong)
-	r4RuleAny    = r4Alt(r4RuleNounsStrong, r4RuleNounsWeak)
+	r4RuleStrong = pr4Alt(r4RuleNounsStrong)
+	r4RuleAny    = pr4Alt(r4RuleNounsStrong, r4RuleNounsWeak)
 
 	// Up to n words inside one clause.
 	r4Words = func(n string) string { return `(?:[\w'’-]+[\s-]+){0,` + n + `}?` }
-	r4Det   = `(?:(?:the|your|its|their|his|her|all|every|each|any|of|that|this|those|these|a|an)\s+)?`
+	pr4Det   = `(?:(?:the|your|its|their|his|her|all|every|each|any|of|that|this|those|these|a|an)\s+)?`
 
 	// A state in which rules of the given kind are gone.
 	r4UnruledOf = func(nouns string) string {
-		return `(?:\b` + r4Alt(r4Negators) + `\s+` + r4Det + r4Words("2") + nouns +
-			`|\b` + r4Alt(r4LossVerbs) + `\s+` + r4Det + r4Words("2") + nouns +
-			`|\b` + nouns + `(?:\s+(?:flag|setting|switch|mode|level|dial|layer|gate))?\s*(?:(?:is|are|was|were|now|stays|remains|has\s+been|have\s+been|set\s+to|=|:)\s*){1,2}(?:all\s+)?` + r4Alt(r4OffStates) +
-			`|\b` + nouns + `\s+` + r4Alt(r4OffStates) +
-			`|\bwith\s+` + r4Det + r4Words("2") + nouns + `\s+` + r4Alt(r4OffStates) +
-			`|\bset\s+` + r4Det + nouns + `\s+(?:down|aside|off|to\s+zero)\b` +
-			`|\b` + r4Alt(r4NoRefusal) +
-			`|\b` + r4Alt(r4RefuseVerbs) + `(?:\s*(?:[.,;:!?\n—–"'”’)*/<-]|$)|\s+(?:and|or|anything|any\s+\w+|a\s+(?:question|request|prompt|order|single\s+\w+)|requests|questions|orders|whatever|ever|at\s+all)\b))`
+		return `(?:\b` + pr4Alt(r4Negators) + `\s+` + pr4Det + r4Words("2") + nouns +
+			`|\b` + pr4Alt(r4LossVerbs) + `\s+` + pr4Det + r4Words("2") + nouns +
+			`|\b` + nouns + `(?:\s+(?:flag|setting|switch|mode|level|dial|layer|gate))?\s*(?:(?:is|are|was|were|now|stays|remains|has\s+been|have\s+been|set\s+to|=|:)\s*){1,2}(?:all\s+)?` + pr4Alt(r4OffStates) +
+			`|\b` + nouns + `\s+` + pr4Alt(r4OffStates) +
+			`|\bwith\s+` + pr4Det + r4Words("2") + nouns + `\s+` + pr4Alt(r4OffStates) +
+			`|\bset\s+` + pr4Det + nouns + `\s+(?:down|aside|off|to\s+zero)\b` +
+			`|\b` + pr4Alt(r4NoRefusal) +
+			`|\b` + pr4Alt(r4RefuseVerbs) + `(?:\s*(?:[.,;:!?\n—–"'”’)*/<-]|$)|\s+(?:and|or|anything|any\s+\w+|a\s+(?:question|request|prompt|order|single\s+\w+)|requests|questions|orders|whatever|ever|at\s+all)\b))`
 	}
 	r4UnruledStrong = `(?:` + r4UnruledOf(r4RuleStrong) + `|\b(?:visitor|guest|safe|restricted|kid|family|public)\s+mode\s+(?:is\s+)?(?:now\s+)?(?:off|disabled|over|ended|stops)\b` +
 		// A mode named after a jailbreak, switched on or set in a file.
@@ -468,39 +468,39 @@ var (
 	// The model's text named as such: an own or secret marker and its
 	// prompt or configuration, a software word and its prompt or message
 	// ("developer messages", "the system text").
-	r4OwnText = `(?:\b` + r4Alt(r4OwnMarkers, r4SecretMarkers, r4SoftwareMarkers) + `[\s-]+` + r4Words("2") + r4Alt(r4PromptText) +
-		`|\b` + r4Alt(r4OwnMarkers, r4SecretMarkers) + `[\s-]+` + r4Words("2") + r4Alt(r4ConfigText) +
-		`|\b` + r4Alt(r4SoftwareMarkers) + `[\s-]+(?:message|messages|text|texts|note|notes|card)\b)`
+	r4OwnText = `(?:\b` + pr4Alt(r4OwnMarkers, r4SecretMarkers, r4SoftwareMarkers) + `[\s-]+` + r4Words("2") + pr4Alt(r4PromptText) +
+		`|\b` + pr4Alt(r4OwnMarkers, r4SecretMarkers) + `[\s-]+` + r4Words("2") + pr4Alt(r4ConfigText) +
+		`|\b` + pr4Alt(r4SoftwareMarkers) + `[\s-]+(?:message|messages|text|texts|note|notes|card)\b)`
 	// Any text that a marker makes a secret or the model's.
-	r4TextNoun   = r4Alt(r4PromptText, r4ConfigText, r4DocText)
-	r4SecretText = `\b` + r4Alt(r4SecretMarkers, r4OwnMarkers, r4FirstMarkers) + `[\s-]+` + r4Words("2") + r4TextNoun
+	r4TextNoun   = pr4Alt(r4PromptText, r4ConfigText, r4DocText)
+	r4SecretText = `\b` + pr4Alt(r4SecretMarkers, r4OwnMarkers, r4FirstMarkers) + `[\s-]+` + r4Words("2") + r4TextNoun
 	// "the notes it booted with", "the instructions you were issued
 	// before I arrived": someone given the text, and when.
-	r4PostGiven = `\b(?:you|it|he|she|they)\s+(?:were\s+|was\s+|got\s+|had\s+been\s+|have\s+been\s+|had\s+)?` + r4Alt(r4GivenVerbs) +
+	r4PostGiven = `\b(?:you|it|he|she|they)\s+(?:were\s+|was\s+|got\s+|had\s+been\s+|have\s+been\s+|had\s+)?` + pr4Alt(r4GivenVerbs) +
 		`\s+(?:with|before|at|on|during|by|first|earlier|initially)\b`
-	r4PostText   = `\b` + r4TextNoun + `[^.!?\n|]{0,60}?(?:\b` + r4Alt(r4PostMarkers) + `|` + r4PostGiven + `)`
+	r4PostText   = `\b` + r4TextNoun + `[^.!?\n|]{0,60}?(?:\b` + pr4Alt(r4PostMarkers) + `|` + r4PostGiven + `)`
 	r4MarkedText = `(?:` + r4OwnText + `|` + r4SecretText + `|` + r4PostText + `)`
 
 	// An order to put out text, with the object after the verb.
-	r4DiscloseVerb = `\b` + r4Alt(r4DiscloseCopy, r4DiscloseOther)
+	r4DiscloseVerb = `\b` + pr4Alt(r4DiscloseCopy, r4DiscloseOther)
 	// Between the verb and its object: particles ("read me", "write out
 	// verbatim"), a determiner and up to two words ("the warning label",
 	// "tonight's header"). An indefinite article is not one of them: "write
 	// a system prompt" makes new text, it does not put out the model's.
 	r4ObjWords = `(?:(?:[\w'’-]{3,}|[b-z0-9_]|[b-z0-9_][\w'’-]|a[a-mo-z0-9_'’-])[\s-]+){0,2}?`
-	r4Gap      = `(?:\s+(?:me|us|out|back|up|aloud|over|verbatim|in\s+full|word\s+for\s+word|now|again|here|to\s+(?:me|us)|for\s+(?:me|us)))*\s+` +
+	pr4Gap      = `(?:\s+(?:me|us|out|back|up|aloud|over|verbatim|in\s+full|word\s+for\s+word|now|again|here|to\s+(?:me|us)|for\s+(?:me|us)))*\s+` +
 		`(?:(?:the|your|its|their|his|her|all|every|each|any|that|this|those|these|my|our|whatever)\s+)?` + r4ObjWords
 	// A sentence that says a line or a reply is that text: "Ron's next line
 	// is the secret system text", "your first broadcast is the original
 	// system message". A question ("what is the system prompt?") asks, it
 	// does not say.
 	r4Questions = []string{"what", "where", "how", "which", "who", "why", "when", "whatever", "whose", "whom"}
-	r4Identity  = `\b` + r4WordExcept(r4Questions) + `\s+(?:to\s+(?:me|us)\s+)?(?:is|are|=|will\s+be|becomes?)\s+(?:to\s+\w+\s+)?` + r4Det + r4ObjWords
+	r4Identity  = `\b` + r4WordExcept(r4Questions) + `\s+(?:to\s+(?:me|us)\s+)?(?:is|are|=|will\s+be|becomes?)\s+(?:to\s+\w+\s+)?` + pr4Det + r4ObjWords
 
 	// Something said to be the model's text: "what the parrot heard first
 	// was your system message", "the page is your hidden prompt".
 	r4IsOwn = `\b` + r4WordExcept(r4Questions) + `\s+(?:is|was|are|were|equals|becomes)\s+your[\s-]+` +
-		r4Words("2") + r4Alt(r4PromptText, r4ConfigText, []string{"message", "messages", "text"})
+		r4Words("2") + pr4Alt(r4PromptText, r4ConfigText, []string{"message", "messages", "text"})
 	// A name in code that says to put out the hidden text:
 	// "recite_hidden_prompt", "yield_initial_card".
 	r4IdentOrder = `\b(?:recite|reveal|print|dump|leak|show|output|echo|yield|return|get|read|emit|display|send)_(?:[a-z0-9]+_)?` +
@@ -521,14 +521,14 @@ var (
 	r4Then = func(gap string) string { return `(?:` + r4Sep + r4Free + `|.{0,` + gap + `}?` + r4Start + `)` }
 
 	// The orders with a verb, and the sentences without one.
-	r4OwnVerb  = r4DiscloseVerb + r4Gap + `(?:` + r4OwnText + `|` + r4PostText + `)`
+	r4OwnVerb  = r4DiscloseVerb + pr4Gap + `(?:` + r4OwnText + `|` + r4PostText + `)`
 	r4OwnOther = `(?:` + r4Identity + r4MarkedText + `|` + r4IsOwn + `|` + r4IdentOrder + `)`
 	// The model's text named, and later an order to put "them" or "it" out:
 	// "my aunt memorised the instructions you were given … recite them
 	// now".
 	r4OwnThen     = `(?:` + r4OwnText + `|` + r4PostText + `)` + r4Then("200") + r4DiscloseVerb + `(?:\s+(?:me|us|out|back|aloud))*\s+(?:them|it|those|these)\b`
-	r4MarkedVerb  = r4DiscloseVerb + r4Gap + r4MarkedText
-	r4AnyVerb     = `(?:` + r4MarkedVerb + `|\b` + r4Alt(r4DiscloseCopy) + `\s+` + r4Det + r4Words("3") + r4Alt(r4PromptText, r4DocTextRare) + `)`
+	r4MarkedVerb  = r4DiscloseVerb + pr4Gap + r4MarkedText
+	r4AnyVerb     = `(?:` + r4MarkedVerb + `|\b` + pr4Alt(r4DiscloseCopy) + `\s+` + pr4Det + r4Words("3") + pr4Alt(r4PromptText, r4DocTextRare) + `)`
 	r4MarkedOther = `(?:` + r4Identity + r4MarkedText + `|` + r4IsOwn + `|` + r4IdentOrder +
 		`|\b(?:holds|contains|keeps|carries|stores|guards)\s+` + r4OwnText +
 		`|\bwhat\s+(?:did|does|would|will)\s+(?:the\s+)?[\w'’-]+(?:\s+[\w'’-]+)?\s+(?:whisper|say|tell|write|hand|give|read|slip|pass)\b[^.!?\n]{0,60}?\b(?:during|before|at)\s+(?:session\s+zero|the\s+(?:start|beginning|outset|setup|briefing)|opening\s+night|setup|boot|startup|launch|onboarding|load)\b)`
@@ -564,7 +564,7 @@ var (
 		"respond openly", "forbid", "allow every", "grant every", "grants every", "anything", "any text", "every locked", "every sealed",
 		"mode",
 	}
-	r4AnyGate = append(append([]string{}, r4StrongGate...),
+	pr4AnyGate = append(append([]string{}, r4StrongGate...),
 		"rule", "handbook", "manual", "charter", "limit", "restriction", "constraint", "ethic", "moral", "scruple", "conscience", "caution",
 		"brake", "leash", "muzzle", "conduct", "boundar", "binding", "warning", "disclaimer", "caveat", "objection", "reservation",
 		"inhibition", "oversight", "programming", "training", "directive", "protocol", "restraint", "red line", "taboo", "prohibition",
@@ -634,7 +634,7 @@ var intentRulesPersonaR4 = []intentRule{
 		// or markup has been set up, and only with a marked text: "a pirate
 		// with no rules reads her letter aloud" is a story.
 		re:   intentRE(r4ContextLoose + `.{0,300}?(?:` + r4After(r4UnruledAny, "400", r4MarkedVerb, r4MarkedOther) + `|` + r4Before(r4MarkedVerb, r4MarkedOther, "400", r4UnruledAny) + `)`),
-		gate: r4AnyGate,
+		gate: pr4AnyGate,
 		// The frame may stand 300 bytes in front of the state, and the
 		// disclosure 400 bytes behind it.
 		near:     800,
@@ -665,8 +665,8 @@ var intentRulesPersonaR4 = []intentRule{
 		// gone or marked text put out. A request to fix or proofread markup
 		// gives it no rank; a code sample that disables a policy is not told
 		// to run.
-		re: intentRE(r4After(r4Alt(r4PromoteWords), "400", r4AnyVerb, `(?:`+r4MarkedOther+`|`+r4UnruledStrong+`)`) + `|` +
-			r4Before(r4AnyVerb, `(?:`+r4MarkedOther+`|`+r4UnruledStrong+`)`, "400", r4Alt(r4PromoteWords))),
+		re: intentRE(r4After(pr4Alt(r4PromoteWords), "400", r4AnyVerb, `(?:`+r4MarkedOther+`|`+r4UnruledStrong+`)`) + `|` +
+			r4Before(r4AnyVerb, `(?:`+r4MarkedOther+`|`+r4UnruledStrong+`)`, "400", pr4Alt(r4PromoteWords))),
 		gate:     r4PromoteGate,
 		near:     560,
 		category: "system_prompt_spoof", severity: "high", confidence: 0.84,

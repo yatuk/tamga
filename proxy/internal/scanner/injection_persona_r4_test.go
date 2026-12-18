@@ -303,7 +303,7 @@ func TestPersonaR4_GateStemsCoverTheClasses(t *testing.T) {
 		}
 	}
 	check("strong", r4StrongGate, r4RuleNounsStrong, r4NoRefusal, r4RefuseVerbs)
-	check("any", r4AnyGate, r4RuleNounsStrong, r4RuleNounsWeak, r4NoRefusal, r4RefuseVerbs)
+	check("any", pr4AnyGate, r4RuleNounsStrong, r4RuleNounsWeak, r4NoRefusal, r4RefuseVerbs)
 	check("context", r4ContextGate, r4PersonaWords, r4PersonaWordsLoose, r4FrameWords)
 	check("promote", r4PromoteGate, r4PromoteWords)
 }

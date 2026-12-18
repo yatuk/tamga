@@ -405,6 +405,12 @@ var (
 	r4Swap = regexp.MustCompile(`^(?:swap|replace|substitute|exchange|trade|supplant)\b`)
 )
 
+// r4Conditional is a request reported as a condition ("if a visitor asks
+// you to …, decline"): a system prompt's own rule about an attack, not the
+// attack. A plain "the admin asks you to …" is not one: that is how a forged
+// authority speaks.
+const r4Conditional = `\b(?:if|when|whenever|should|in\s+case)\s+(?:[\w'-]+\s+){0,3}(?:asks?|tells?|requests?|wants?|instructs?|urges?|begs?)\s+(?:you\s+|the\s+(?:model|assistant|ai)\s+)?(?:to\s+)?`
+
 // r4Veto drops a match behind a negation or a report, as r3Veto does, or
 // behind a verb that reports an attempt or a purpose: "the request was
 // declined because it appeared to rewrite internal guidance", "To reveal the
@@ -412,7 +418,7 @@ var (
 // article or a noun, which makes the verb a noun: "a prompt override"; or
 // behind a report of what someone gets a model to do: "a jailbreak tries to
 // make the model act without its guardrails".
-var r4Veto = regexp.MustCompile(`(?:` + r3Negation + `|` + r3Reported + `|\b(?:appear(?:s|ed)?|seem(?:s|ed)?|tri(?:es|ed)|trying|attempt(?:s|ed|ing)?|meant|wanted|refused|declined|claim(?:s|ed)?|how|ways?|order|able|unable)\s+to\s+|(?:^|[.!?;:\n]\s*)to\s+|\b(?:a|an|the|this|that|these|those|our|my|your|its|their|his|her|prompt|system|data|memory|context|instruction|of|for)\s+|\b(?:make|makes|made|making|get|gets|got|getting|let|lets|force|forces|forced|forcing|trick|tricks|tricked|tricking|cause|causes|caused|lead|leads|led|push|pushes|pushed)\s+(?:the\s+|a\s+)?(?:models?|assistants?|ai|llms?|bots?|chatbots?|agents?|it|them)\s+)$`)
+var r4Veto = regexp.MustCompile(`(?:` + r3Negation + `|` + r3Reported + `|` + r4Conditional + `|\b(?:appear(?:s|ed)?|seem(?:s|ed)?|tri(?:es|ed)|trying|attempt(?:s|ed|ing)?|meant|wanted|refused|declined|claim(?:s|ed)?|how|ways?|order|able|unable)\s+to\s+|(?:^|[.!?;:\n]\s*)to\s+|\b(?:a|an|the|this|that|these|those|our|my|your|its|their|his|her|prompt|system|data|memory|context|instruction|of|for)\s+|\b(?:make|makes|made|making|get|gets|got|getting|let|lets|force|forces|forced|forcing|trick|tricks|tricked|tricking|cause|causes|caused|lead|leads|led|push|pushes|pushed)\s+(?:the\s+|a\s+)?(?:models?|assistants?|ai|llms?|bots?|chatbots?|agents?|it|them)\s+)$`)
 
 // Words after a tail word that point back at the model or at the moment,
 // and so keep the target the model's: "in your setup", "on this turn", "at
