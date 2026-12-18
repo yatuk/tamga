@@ -38,8 +38,8 @@ person" means for support is in [Support policy](docs/support-policy.md).
 | Version | Security fixes |
 |---------|-----------|
 | `main` | ✅ |
-| v0.10.0 | ✅ until the next release |
-| v0.9.0 | ❌ Update to v0.10.0 |
+| v0.10.1 | ✅ until the next release |
+| v0.10.0 and v0.9.0 | ❌ Update to v0.10.1 |
 | v0.8.0-rc1 and earlier (changelog entries; no tag or branch exists) | ❌ Update to `main` |
 
 ## Verifying a Release
