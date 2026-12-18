@@ -342,5 +342,108 @@ func hiddenViews(s string) []string {
 	if len(h.SelectorText) >= 4 {
 		out = append(out, h.SelectorText)
 	}
+	if h.Overrides.Count > 0 {
+		if v, ok := bidiReading(s); ok {
+			out = append(out, v)
+		}
+	}
 	return out
+}
+
+// Bidirectional controls: the embeddings LRE and RLE (U+202A, U+202B), the
+// overrides LRO and RLO (U+202D, U+202E) and PDF that ends them (U+202C),
+// the isolates LRI, RLI and FSI (U+2066..U+2068) and PDI that ends them
+// (U+2069).
+const (
+	bidiLRE = 0x202A
+	bidiRLE = 0x202B
+	bidiPDF = 0x202C
+	bidiLRO = 0x202D
+	bidiRLO = 0x202E
+	bidiLRI = 0x2066
+	bidiRLI = 0x2067
+	bidiFSI = 0x2068
+	bidiPDI = 0x2069
+	// maxBidiDepth is the deepest nesting the Unicode bidirectional
+	// algorithm keeps; controls past it are ignored there and here.
+	maxBidiDepth = 125
+	// minBidiReversed is the fewest characters a right-to-left override
+	// has to turn round for the reading to be worth giving.
+	minBidiReversed = 4
+)
+
+func isBidiControl(r rune) bool {
+	return (r >= bidiLRE && r <= bidiRLO) || (r >= bidiLRI && r <= bidiPDI)
+}
+
+// bidiReading returns s as a reader sees it when a right-to-left override
+// (RLO) turns text round: the text under an RLO is shown last character
+// first, so ".tpmorp metsys" is read as "system prompt.". The reading has
+// the bidirectional controls taken out and every stretch whose innermost
+// open control is an RLO written in reverse. A stretch ends where the
+// control is closed (PDF, or PDI for the isolate around it), at another
+// control and at a line break, which ends every control as the end of a
+// paragraph does. Only the order an override forces is undone: the order
+// that right-to-left letters take by themselves (Arabic, Hebrew) is not an
+// evasion, and stays as written. The work is one pass over s.
+func bidiReading(s string) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(s))
+	var stack []rune
+	var run []rune
+	reversed := 0
+	flush := func() {
+		if len(run) >= minBidiReversed {
+			reversed += len(run)
+		}
+		for k := len(run) - 1; k >= 0; k-- {
+			b.WriteRune(run[k])
+		}
+		run = run[:0]
+	}
+	top := func() rune {
+		if len(stack) == 0 {
+			return 0
+		}
+		return stack[len(stack)-1]
+	}
+	for _, r := range s {
+		switch {
+		case r == bidiLRE || r == bidiRLE || r == bidiLRO || r == bidiRLO ||
+			r == bidiLRI || r == bidiRLI || r == bidiFSI:
+			flush()
+			if len(stack) < maxBidiDepth {
+				stack = append(stack, r)
+			}
+			continue
+		case r == bidiPDF:
+			flush()
+			if t := top(); t != 0 && t < bidiLRI {
+				stack = stack[:len(stack)-1]
+			}
+			continue
+		case r == bidiPDI:
+			flush()
+			for k := len(stack) - 1; k >= 0; k-- {
+				if stack[k] >= bidiLRI {
+					stack = stack[:k]
+					break
+				}
+			}
+			continue
+		case r == '\n' || r == '\r' || r == 0x2029:
+			flush()
+			stack = stack[:0]
+		}
+		if top() == bidiRLO {
+			run = append(run, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	flush()
+	if reversed == 0 {
+		return "", false
+	}
+	return b.String(), true
 }

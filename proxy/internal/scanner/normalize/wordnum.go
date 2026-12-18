@@ -104,10 +104,64 @@ func expandWordsToNumbers(s string) string {
 				continue
 			}
 		}
+		if run == 1 {
+			if d, ok := loneDigitWord(tokens, i); ok {
+				out.WriteByte(d)
+				i++
+				continue
+			}
+		}
 		out.WriteString(tokens[i])
 		i++
 	}
 	return out.String()
+}
+
+// minLoneDigitNumber is how many digits a number needs before one digit
+// word standing alone inside it is read as a digit: the length of a phone
+// number, shorter than a TCKN, a card or an IBAN.
+const minLoneDigitNumber = 10
+
+// loneDigitWord reads tokens[i] as a digit when it is the one spelled digit
+// of a number written in figures ("1 zero 000000146"): a word for 0 to 9,
+// white space on either side, a run of figures beyond each, and the three
+// together minLoneDigitNumber digits or more. A number word alone in prose
+// ("I have one dog", "page 3 of 10") is not inside a run of figures, and
+// one between two short figures ("2 one 3") does not make a number that
+// long. Words for ten and up are never read alone: "10 on 5" is Turkish
+// for nothing, and "on" is an English word first.
+func loneDigitWord(tokens []string, i int) (byte, bool) {
+	if i < 2 || i+2 >= len(tokens) {
+		return 0, false
+	}
+	k := strings.ToLower(tokens[i])
+	v, ok := wordNumEN[k]
+	if !ok {
+		v, ok = wordNumTR[k]
+	}
+	if !ok || v > 9 {
+		return 0, false
+	}
+	if strings.TrimSpace(tokens[i-1]) != "" || strings.TrimSpace(tokens[i+1]) != "" {
+		return 0, false
+	}
+	left, right := tokens[i-2], tokens[i+2]
+	if !asciiDigits(left) || !asciiDigits(right) || len(left)+1+len(right) < minLoneDigitNumber {
+		return 0, false
+	}
+	return '0' + byte(v), true
+}
+
+func asciiDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // tokenize splits s while keeping whitespace tokens so we can rebuild the
@@ -305,13 +359,16 @@ var numberWordMaxLen = func() int {
 }()
 
 // mayHoldNumberRun reports whether s has two number words with nothing but
-// white space between them, which is the least expandWordsToNumbers
-// rewrites. It reads the tokens tokenize would make without making them, so
-// that text without spelled-out numbers, which is nearly all text, costs one
-// pass and no allocation.
+// white space between them, or a number word between two runs of figures
+// (loneDigitWord), which is the least expandWordsToNumbers rewrites. It
+// reads the tokens tokenize would make without making them, so that text
+// without spelled-out numbers, which is nearly all text, costs one pass and
+// no allocation.
 func mayHoldNumberRun(s string) bool {
-	prevNumber := false // the last word was a number word
-	onlySpace := true   // and only white space has followed it
+	prevNumber := false     // the last word was a number word
+	onlySpace := true       // and only white space has followed it
+	prevFigures := false    // the last word was ASCII figures
+	numberAfterFig := false // the last word was a number word after figures
 	var lower [32]byte
 	for i := 0; i < len(s); {
 		r, size := rune(s[i]), 1
@@ -365,7 +422,12 @@ func mayHoldNumberRun(s string) bool {
 		if number && prevNumber && onlySpace {
 			return true
 		}
-		prevNumber, onlySpace = number, true
+		figures := asciiDigits(s[start:i])
+		if figures && numberAfterFig && onlySpace {
+			return true
+		}
+		numberAfterFig = number && prevFigures && onlySpace
+		prevNumber, prevFigures, onlySpace = number, figures, true
 	}
 	return false
 }
