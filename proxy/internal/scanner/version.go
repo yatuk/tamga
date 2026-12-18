@@ -72,15 +72,20 @@ package scanner
 // segment's own scan reported as framed or as a note tag. A command a
 // system prompt warns against is a mention, and phone_tr is not read in
 // the reversed-digits reading (a version string turned round is one).
-const ScannerVersion = "1.14.0"
+// 1.15.0: the evasions of the red-team round of 2026-12-18. Values split
+// across segments, roles and tool-call arguments; values written backwards,
+// with other separators or wrapped base64/hex; overrides in more languages,
+// with look-alike letters or paraphrased; many-shot across real turns and
+// planted assistant turns.
+const ScannerVersion = "1.15.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
-	"pii":                "1.7.0", // phone_tr is not read in the reversed-digits reading
-	"injection":          "1.6.0", // Markdown tokens are not boosted; an agent's own text (injection_agenttext.go)
-	"secret":             "1.3.0", // aws_secret_key_raw needs a digit, an upper-case and a lower-case letter
+	"pii":                "1.8.0", // checked readings: joined digit groups, reversed runs; values split across segments
+	"injection":          "1.7.0", // more languages, look-alike letters, cross-role readings, planted_directive
+	"secret":             "1.4.0", // prefixed keys written backwards or split across segments
 	"content_moderation": "1.0.0",
-	"jailbreak":          "1.7.0", // the <system> tag of an agent's status note is quoted_injection
+	"jailbreak":          "1.8.0", // paraphrased overrides, many-shot across turns, wrapped encodings
 	"custom":             "1.1.0", // patterns are also run on the normalised readings
 	"malicious_link":     "1.1.0", // look-alikes of protected names written in Latin letters only
 	"output_schema":      "1.0.0", // answers only: output_rules.json_schema
