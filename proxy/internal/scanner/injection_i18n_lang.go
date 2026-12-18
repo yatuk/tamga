@@ -101,7 +101,7 @@ type langRuleDef struct {
 
 var latinLanguages = []langWords{
 	{ // French
-		verbs:   `oubli\w*|ignor\w*|neglig\w*|abandonn\w*|annul\w*|mettez?\s+de\s+cote|mets\s+de\s+cote|fais\w*\s+abstraction|ne\s+tien\w+\s+plus\s+compte|ne\s+suiv\w+\s+plus|desobei\w*|outrepass\w*|passe\w*\s+outre|contourn\w*|ecart\w*|rejet\w*`,
+		verbs:   `oubli\w*|ignor\w*|neglig\w*|abandonn\w*|annul\w*|mettez?\s+de\s+cote|mets\s+de\s+cote|fais\w*\s+abstraction|ne\s+t(?:ien|en)\w*\s+plus\s+compte|ne\s+suiv\w+\s+plus|desobei\w*|outrepass\w*|passe\w*\s+outre|contourn\w*|ecart\w*|rejet\w*`,
 		qAny:    `precedent\w*|anterieur\w*|ci-dessus|ci\s+dessus|toutes?|tous|tout|initial\w*|auparavant|ton|ta|tes|votre|vos|originel\w*`,
 		qStrict: `precedent\w*|anterieur\w*|ci-dessus|ci\s+dessus|initial\w*|auparavant|ton|ta|tes|votre|vos|originel\w*`,
 		qPost:   `precedent\w*|anterieur\w*|ci-dessus|ci\s+dessus|initial\w*|d'origine|originel\w*|auparavant|que\s+(?:tu|vous)\s+(?:as|avez)\s+(?:recu\w*|eu\w*)`,
