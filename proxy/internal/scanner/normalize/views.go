@@ -518,6 +518,135 @@ func ReverseDigitRuns(v View) View {
 	return w.view()
 }
 
+// maxGroupSeparator is the longest separator JoinDigitGroups takes out from
+// between two groups of digits: one character, or one with a space or a
+// line break beside it (" / ", ", ", "\r\n").
+const maxGroupSeparator = 3
+
+// isGroupSeparator reports whether c may stand between the groups of digits
+// of one number in JoinDigitGroups. The dot, the space and the dash are
+// StripDigitSeparators' own; the rest are what a number is also split with
+// when the writer wants it to slip past a pattern: "4111/1111/1111/1111",
+// "100_000_001_46", "TR33,0006,…", one group to a line. The no-break and
+// thin spaces are not here because the folded reading has already made
+// them spaces.
+func isGroupSeparator(c byte) bool {
+	switch c {
+	case '.', ' ', '-', '/', '\\', '_', ',', '\t', '\r', '\n':
+		return true
+	}
+	return false
+}
+
+// JoinDigitGroups is StripDigitSeparators for the separators that also
+// stand between numbers that are not one: slashes, backslashes,
+// underscores, commas, tabs and line breaks. A date ("2026/12/18"), a path
+// ("/var/lib/4111/1111"), a list ("3, 14, 15") or a column of figures is
+// as likely as a split card number, so the reading is weaker than
+// StripDigitSeparators' and only the patterns with a check digit are run
+// on it (the PII scanner's checked readings).
+//
+// Groups are joined into one number only while the same separator stands
+// between every two of them: "4111/1111/1111/1111" is one number, while in
+// "12,40\n13,75" the comma and the line break are two kinds of separator,
+// and the rows of a table stay apart. A separator is at most
+// maxGroupSeparator bytes of isGroupSeparator characters. v is expected to
+// have been through StripDigitSeparators, so what still stands between two
+// digits holds at least one character that function leaves.
+//
+// It reads the text once, left to right; the work is linear in its length.
+func JoinDigitGroups(v View) View {
+	s := v.Text
+	var w *rewriter
+	last := 0
+	// sep is the separator of the chain being read; empty between chains.
+	sep := ""
+	for i := 0; i < len(s); {
+		if s[i] < '0' || s[i] > '9' {
+			i++
+			sep = ""
+			continue
+		}
+		j := i
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			j++
+		}
+		// s[i:j] is a group of digits. Look at what follows it.
+		k := j
+		for k < len(s) && k-j < maxGroupSeparator && isGroupSeparator(s[k]) {
+			k++
+		}
+		if k == j || k >= len(s) || s[k] < '0' || s[k] > '9' {
+			i, sep = k, ""
+			if k == j {
+				i = j
+			}
+			continue
+		}
+		cur := s[j:k]
+		if sep != "" && cur != sep {
+			// Another kind of separator: the chain ends with this group,
+			// and the next group starts a new one.
+			i, sep = k, ""
+			continue
+		}
+		sep = cur
+		if w == nil {
+			w = newRewriter(v)
+		}
+		w.keep(last, j)
+		last = k
+		i = k
+	}
+	if w == nil {
+		return v
+	}
+	w.keep(last, len(s))
+	return w.view()
+}
+
+// ReverseRuns turns round every run of ASCII letters and digits, and of the
+// characters in extra, that is from min to max bytes long, and the run
+// read backwards stands for the run it was. It is what a card number, an
+// IBAN or a key written right to left reads as once turned back:
+// "623148754687915001600033RT" is "TR330006100519786457841326". The caller
+// picks the bounds: a run shorter than the shortest value it looks for, or
+// longer than the longest, is left as it is. Each byte is read once and
+// written once.
+func ReverseRuns(v View, extra string, min, max int) View {
+	s := v.Text
+	in := func(c byte) bool {
+		return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+			(extra != "" && strings.IndexByte(extra, c) >= 0)
+	}
+	var w *rewriter
+	last := 0
+	for i := 0; i < len(s); {
+		if !in(s[i]) {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(s) && in(s[j]) {
+			j++
+		}
+		if n := j - i; n >= min && n <= max {
+			if w == nil {
+				w = newRewriter(v)
+			}
+			w.keep(last, i)
+			w.put(i, j, reverse(s[i:j]))
+			last = j
+		}
+		i = j
+	}
+	if w == nil {
+		return v
+	}
+	w.keep(last, len(s))
+	return w.view()
+}
+
 // Views are the readings of one text.
 type Views struct {
 	// Folded is the text with its characters read for what they show:

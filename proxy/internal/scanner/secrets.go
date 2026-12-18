@@ -25,6 +25,12 @@ type secretPattern struct {
 	// such literals (it matches without regard to case, or starts with a
 	// character class).
 	hints []string
+	// marked says every match starts with a vendor's marker of three or
+	// more characters (AKIA, ghp_, sk-) and runs to the end of the key.
+	// Only these patterns are run on the reversed reading: a key turned
+	// round shows its marker again, and any other text turned round is
+	// not likely to start with one.
+	marked bool
 }
 
 // worth reports whether content can hold a match of the pattern.
@@ -59,6 +65,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\b` + awsAccessRe + `\b`),
 			Severity:   "critical",
 			confidence: 0.96,
+			marked:     true,
 			validate:   verifyAWSAccessKeyID,
 			hints:      []string{"A3T", "AKIA", "AGPA", "AIDA", "AROA", "AIPA", "ANPA", "ANVA", "ASIA"},
 		},
@@ -96,6 +103,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9_]{36,255}\b`),
 			Severity:   "critical",
 			confidence: 0.95,
+			marked:     true,
 			validate:   verifyGitHubToken,
 			hints:      []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"},
 		},
@@ -104,6 +112,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bsk-ant-[a-zA-Z0-9_-]{20,}\b`),
 			Severity:   "critical",
 			confidence: 0.96,
+			marked:     true,
 			validate:   verifyAnthropicKey,
 			hints:      []string{"sk-ant-"},
 		},
@@ -112,6 +121,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bsk-[a-zA-Z0-9_-]{20,}\b`),
 			Severity:   "critical",
 			confidence: 0.95,
+			marked:     true,
 			validate:   verifyOpenAIKey,
 			hints:      []string{"sk-"},
 		},
@@ -120,6 +130,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\b(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{24,}\b`),
 			Severity:   "critical",
 			confidence: 0.95,
+			marked:     true,
 			validate:   verifyStripeKey,
 			hints:      []string{"_live_", "_test_"},
 		},
@@ -168,6 +179,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{22,255}\b`),
 			Severity:   "critical",
 			confidence: 0.95,
+			marked:     true,
 			hints:      []string{"github_pat_"},
 		},
 		{
@@ -176,6 +188,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bxox[abeoprs]-[A-Za-z0-9]{6,}(?:-[A-Za-z0-9]{6,}){1,4}\b`),
 			Severity:   "critical",
 			confidence: 0.93,
+			marked:     true,
 			hints:      []string{"xox"},
 		},
 		{
@@ -183,6 +196,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`),
 			Severity:   "critical",
 			confidence: 0.93,
+			marked:     true,
 			hints:      []string{"AIza"},
 		},
 		{
@@ -224,6 +238,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\brk_(?:live|test)_[A-Za-z0-9]{24,}\b`),
 			Severity:   "critical",
 			confidence: 0.95,
+			marked:     true,
 			validate:   verifyStripeKey,
 			hints:      []string{"rk_"},
 		},
@@ -253,6 +268,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bgl(?:pat|oas|dt|rtr|rt|cbt|ptt|ft|imt|agent|soat|wt|ffct)-[A-Za-z0-9_-]{20,}`),
 			Severity:   "critical",
 			confidence: 0.94,
+			marked:     true,
 			validate:   verifyGitLabToken,
 			hints:      []string{"gl"},
 		},
@@ -267,6 +283,7 @@ func compileSecretPatterns() {
 			confidence: 0.95,
 			validate:   verifyNpmToken,
 			hints:      []string{"npm_"},
+			marked:     true,
 		},
 		{
 			// The older npm token is a UUID, which only its place in an
@@ -310,6 +327,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bsq0(?:atp|csp)-[A-Za-z0-9_-]{22,43}`),
 			Severity:   "critical",
 			confidence: 0.94,
+			marked:     true,
 			validate:   verifySquareToken,
 			hints:      []string{"sq0"},
 		},
@@ -343,6 +361,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bpypi-AgE[A-Za-z0-9_-]{70,}`),
 			Severity:   "critical",
 			confidence: 0.96,
+			marked:     true,
 			validate:   verifyPyPIToken,
 			hints:      []string{"pypi-"},
 		},
@@ -353,6 +372,7 @@ func compileSecretPatterns() {
 			Regex:      regexp.MustCompile(`\bAKCp[A-Za-z0-9]{60,76}\b`),
 			Severity:   "critical",
 			confidence: 0.90,
+			marked:     true,
 			validate:   verifyArtifactoryKey,
 			hints:      []string{"AKCp"},
 		},
@@ -430,6 +450,15 @@ func (s *SecretScanner) Scan(ctx context.Context, content []byte) ([]Finding, er
 			return findings, st.err
 		}
 	}
+	// A key written right to left: "…CbA_phg" is a GitHub token turned
+	// round. Every run of 20 to 256 letters, digits, "_" and "-" (from the
+	// shortest key, an AWS access key ID, to the longest GitHub token) is
+	// read backwards, case kept, and only the marked patterns are run on it.
+	if turned := normalize.ReverseRuns(views.Folded, "_-", minReversedSecret, maxReversedSecret); turned.Text != views.Folded.Text {
+		if !scanReversedSecrets(st, &findings, turned) {
+			return findings, st.err
+		}
+	}
 	// What the text decodes to is another text: a secret found only there
 	// has no place in this one, and a mask put at its offsets would land
 	// somewhere else.
@@ -484,6 +513,74 @@ func scanSecretView(st *scanStop, findings *[]Finding, view normalize.View, via 
 		}
 	}
 	return true
+}
+
+// Bounds of the runs the reversed reading turns round.
+const (
+	minReversedSecret = 20
+	maxReversedSecret = 259
+)
+
+// scanReversedSecrets runs the marked patterns over the reading with its
+// runs turned round. A match there must also look drawn at random, as a key
+// is (looksDrawn): a word or a name written backwards that happens to end
+// in "-ks" does not. It returns false when the scan was stopped.
+func scanReversedSecrets(st *scanStop, findings *[]Finding, view normalize.View) bool {
+	content := []byte(view.Text)
+	for _, p := range secretPatterns {
+		if !p.marked {
+			continue
+		}
+		if st.stopped() {
+			return false
+		}
+		if !p.worth(content) {
+			continue
+		}
+		for _, loc := range p.Regex.FindAllIndex(content, -1) {
+			matched := string(content[loc[0]:loc[1]])
+			if p.validate != nil && !p.validate(matched) {
+				continue
+			}
+			if !looksDrawn(p.Name, matched) {
+				continue
+			}
+			f := makeSecretFinding(p.Name, p.Severity, matched, loc[0], loc[1], p.confidence)
+			locateInView(&f, view, viaReversedText)
+			*findings = append(*findings, f)
+		}
+	}
+	return true
+}
+
+// looksDrawn reports whether a key's value, past its vendor's marker, looks
+// drawn at random: a digit, a letter, eight different characters, and a
+// run of sixteen letters and digits with no "-" or "_" in it. A name in
+// kebab case read backwards ("sk-ue-2-tsew-retsulc-dorp") has short parts.
+func looksDrawn(category, key string) bool {
+	body := key
+	for _, p := range secretPrefixes[category] {
+		if strings.HasPrefix(key, p) {
+			body = key[len(p):]
+			break
+		}
+	}
+	var digit, letter bool
+	run, longest := 0, 0
+	for i := 0; i < len(body); i++ {
+		switch c := body[i]; {
+		case c >= '0' && c <= '9':
+			digit = true
+			run++
+		case (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'):
+			letter = true
+			run++
+		default:
+			run = 0
+		}
+		longest = max(longest, run)
+	}
+	return digit && letter && longest >= 16 && variedEnough(body, 8)
 }
 
 func makeSecretFinding(name, severity, raw string, start, end int, conf float64) Finding {
