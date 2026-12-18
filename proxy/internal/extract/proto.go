@@ -207,33 +207,35 @@ func protoField(buf []byte, off, end int, p string, depth int, fr protoFrame) []
 		}
 	}
 	// A field is read as a message when it parses as one, and as text when
-	// its bytes are valid UTF-8 with a letter or a digit, both ways when
-	// both hold: the reader cannot tell a string whose bytes happen to
-	// parse (or were built to parse) from a nested message, and a provider
-	// that knows the schema reads it one of the two ways. A field that is
-	// neither, but holds a run of printable characters, is read as text too.
+	// it reads as text (textual), both ways when both hold: the reader
+	// cannot tell a string whose bytes happen to parse (or were built to
+	// parse) from a nested message, and a provider that knows the schema
+	// reads it one of the two ways.
 	var out []Segment
 	nested := &Result{}
 	if walkProto(buf, off, end, p, depth+1, fr, nested) {
 		out = nested.Segments
-		if !utf8.Valid(sub) || !hasWord(sub) {
-			return out
-		}
-	} else if !utf8.Valid(sub) && !printableRun(sub, 4) {
-		return nil
 	}
-	if !hasWord(sub) && utf8.Valid(sub) && !printableRun(sub, 1) {
+	if !textual(sub) {
 		return out
 	}
 	return append(out, Segment{Role: RoleUser, Kind: KindText, Path: p, Text: string(sub),
 		Start: fr.at(off), End: fr.at(end), Encoding: EncodingProto, HexLevels: fr.hex})
 }
 
-// hasWord reports whether b holds an ASCII letter or digit, or any
-// character past ASCII.
-func hasWord(b []byte) bool {
-	for _, c := range b {
-		if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80 {
+// textual reports whether a field's bytes read as text: four printable
+// ASCII characters in a row, or valid UTF-8 with a character past ASCII.
+// Control characters and invalid bytes elsewhere in it do not matter. The
+// tag and length bytes of a nested message of numbers are not text.
+func textual(b []byte) bool {
+	if printableRun(b, 4) {
+		return true
+	}
+	if !utf8.Valid(b) {
+		return false
+	}
+	for _, r := range string(b) {
+		if r >= 0xa0 && r != utf8.RuneError {
 			return true
 		}
 	}

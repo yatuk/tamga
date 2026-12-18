@@ -185,7 +185,7 @@ func TestExtractProto_EveryReadingIsScanned(t *testing.T) {
 func TestExtractProto_TooManyFields(t *testing.T) {
 	var body []byte
 	for i := 0; i <= maxProtoSegments; i++ {
-		body = pbField(body, 1, []byte("ab"))
+		body = pbField(body, 1, []byte("abcd"))
 	}
 	if _, ok := ExtractProto(body, "application/proto"); ok {
 		t.Error("a body of more fields than the limit was read")
