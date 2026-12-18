@@ -34,8 +34,11 @@ var ErrProtoRewrite = errors.New("extract: the protobuf body could not be rewrit
 const EncodingProto = "proto"
 
 const (
-	maxProtoDepth   = 32
-	protoEnvelopeHd = 5
+	maxProtoDepth = 32
+	// maxProtoSegments bounds the text fields read out of one body; past
+	// it the body is scanned raw, which costs less per byte.
+	maxProtoSegments = 50000
+	protoEnvelopeHd  = 5
 )
 
 // isProto reports whether the segments were read out of a protobuf body.
@@ -69,6 +72,14 @@ func protoEnveloped(ct string) bool {
 // cannot be read, and neither can the body: the caller then scans the raw
 // bytes.
 func ExtractProto(body []byte, contentType string) (*Result, bool) {
+	res, ok := extractProto(body, contentType)
+	if !ok || len(res.Segments) > maxProtoSegments {
+		return nil, false
+	}
+	return res, true
+}
+
+func extractProto(body []byte, contentType string) (*Result, bool) {
 	res := &Result{Format: FormatProto}
 	if !protoEnveloped(contentType) {
 		if !walkProto(body, 0, len(body), "proto", 0, protoFrame{}, res) {
@@ -89,8 +100,12 @@ func ExtractProto(body []byte, contentType string) (*Result, bool) {
 		if flags&1 != 0 {
 			return nil, false
 		}
-		// Flag 0x02 is Connect's end-of-stream message, which is JSON.
-		if flags&2 == 0 && !walkProto(body, start, start+n, "proto["+strconv.Itoa(i)+"]", 0, protoFrame{}, res) {
+		// Flag 0x02 is Connect's end-of-stream message, which a client
+		// does not send: such a body is scanned raw.
+		if flags&2 != 0 {
+			return nil, false
+		}
+		if !walkProto(body, start, start+n, "proto["+strconv.Itoa(i)+"]", 0, protoFrame{}, res) {
 			return nil, false
 		}
 		off = start + n
@@ -170,21 +185,54 @@ func protoField(buf []byte, off, end int, p string, depth int, fr protoFrame) []
 			}
 		}
 	}
-	// A nested message can be printable too ("\x22(Reply to ..."): it is
-	// taken as a message when it parses to the end and its text fields
-	// cover most of its bytes, which a sentence that parses by chance does
-	// not.
+	// A field is read as a message when it parses as one, and as text when
+	// its bytes are valid UTF-8 with a letter or a digit, both ways when
+	// both hold: the reader cannot tell a string whose bytes happen to
+	// parse (or were built to parse) from a nested message, and a provider
+	// that knows the schema reads it one of the two ways. A field that is
+	// neither, but holds a run of printable characters, is read as text too.
+	var out []Segment
 	nested := &Result{}
 	if walkProto(buf, off, end, p, depth+1, fr, nested) {
-		if !protoText(sub) || covered(nested.Segments) >= (end-off)/2 {
-			return nested.Segments
+		out = nested.Segments
+		if !utf8.Valid(sub) || !hasWord(sub) {
+			return out
+		}
+	} else if !utf8.Valid(sub) && !printableRun(sub, 4) {
+		return nil
+	}
+	if !hasWord(sub) && utf8.Valid(sub) && !printableRun(sub, 1) {
+		return out
+	}
+	return append(out, Segment{Role: RoleUser, Kind: KindText, Path: p, Text: string(sub),
+		Start: fr.at(off), End: fr.at(end), Encoding: EncodingProto, HexLevels: fr.hex})
+}
+
+// hasWord reports whether b holds an ASCII letter or digit, or any
+// character past ASCII.
+func hasWord(b []byte) bool {
+	for _, c := range b {
+		if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80 {
+			return true
 		}
 	}
-	if protoText(sub) {
-		return []Segment{{Role: RoleUser, Kind: KindText, Path: p, Text: string(sub),
-			Start: fr.at(off), End: fr.at(end), Encoding: EncodingProto, HexLevels: fr.hex}}
+	return false
+}
+
+// printableRun reports whether b holds n printable ASCII bytes in a row.
+func printableRun(b []byte, n int) bool {
+	run := 0
+	for _, c := range b {
+		if c >= 0x20 && c < 0x7f {
+			run++
+			if run >= n {
+				return true
+			}
+		} else {
+			run = 0
+		}
 	}
-	return nil
+	return false
 }
 
 // covered returns how many bytes of text the segments hold.
@@ -203,25 +251,6 @@ func isHexDigits(b []byte) bool {
 		}
 	}
 	return true
-}
-
-// protoText reports whether b reads as text: valid UTF-8, at least one
-// letter or digit, and no control character but tab and line breaks.
-func protoText(b []byte) bool {
-	if len(b) == 0 || !utf8.Valid(b) {
-		return false
-	}
-	word := false
-	for _, r := range string(b) {
-		switch {
-		case r == '\t' || r == '\n' || r == '\r':
-		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == utf8.RuneError:
-			return false
-		case r >= '0' && r <= '9', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r > 0x7f:
-			word = true
-		}
-	}
-	return word
 }
 
 // RewriteProto applies edits to the text fields of a protobuf body, each
