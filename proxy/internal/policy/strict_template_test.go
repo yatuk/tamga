@@ -24,8 +24,8 @@ func TestStrictClassifierTemplate(t *testing.T) {
 	if set.Threshold != 0.9995 || set.SignalThreshold != 0.9995 {
 		t.Errorf("strict-classifier: threshold %v, signal_threshold %v; want 0.9995 for both, as measured", set.Threshold, set.SignalThreshold)
 	}
-	if set.Timeout != time.Second {
-		t.Errorf("strict-classifier: timeout %v, want 1s", set.Timeout)
+	if set.Timeout != 2*time.Second {
+		t.Errorf("strict-classifier: timeout %v, want 2s", set.Timeout)
 	}
 	if !set.CoversRole("user") || !set.CoversRole("tool") {
 		t.Error("strict-classifier: user and tool text is not sent to the classifier")
