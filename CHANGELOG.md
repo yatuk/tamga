@@ -102,6 +102,15 @@
   large request (a few hundred tool descriptions) Grok CLI p50 3.7 → 4.7 s
   and Codex CLI 5.1 → 8.0 s on one thread. Language and intent rules now
   run only where a match can start, which kept that Grok figure from 7.7 s.
+- The inline classifier's false positives were measured by role,
+  language, length and set, and six ways to reduce them were tried
+  against the default-on rule (a higher threshold, scope, a second key
+  from the rules, strip in tool results, a threshold per language, shadow
+  scores). None keeps 10 points of recall on both unseen halves without
+  flagging a benign row: at 0.9995, +11.5 and +24.4 points and one benign
+  sentence; at 0.9999, none and +5.5 points. It stays off
+  (`docs/benchmarks/README.md`, "Reducing the classifier's false
+  positives").
 - The inline classifier was measured on the same unseen halves and with
   real agents, and stays off by default: it adds about 30 points of recall,
   but flags benign rows on several sets at every threshold, blocked Grok CLI
@@ -110,6 +119,13 @@
   unseen attacks and real agents").
 
 ### Added
+- `scan.classifier.mode: shadow` asks the inline classifier as `enforce`
+  does and records every score with the request
+  (`request_logs.classifier_scores`, with the threshold it would have been
+  judged by and whether it would have been flagged), but makes no finding,
+  and a classifier that fails refuses nothing. A pilot measures the model
+  on its own traffic this way before it acts on anything
+  (`docs/operations.md`).
 - Protobuf request bodies (`application/proto`, Connect, gRPC) are read by
   their text fields without a schema, including a message sent as hex
   digits inside a field, and a value to redact is masked in place at its
@@ -126,6 +142,13 @@
   Tamga; `docs/agents.md` has the settings.
 
 ### Fixed
+- The inline classifier was asked about text read out of protobuf bodies
+  as if it were the user's: the reader cannot know a field's role and
+  labels it `user`. It is the agent's own context as often (Cursor Agent's
+  environment and skill list, Grok CLI's telemetry), and scored as an
+  attack: with the classifier on, Grok CLI and Cursor Agent requests were
+  blocked. Such text is now sent only when `scan.classifier.roles` lists
+  `request`; the rules read it as before.
 - A segment long enough to be cut into chunks, holding a byte that is not
   UTF-8 and a quotation after it (Cursor's protobuf bodies), made the
   framing check run past the end of the text: the scanners panicked, the
