@@ -200,8 +200,12 @@
   text comes back: an agent resends its tool definitions, system prompt and
   history whole with every request. The key is the text's hash, the
   scanner, its version, the policy's pattern set where the scanner has one,
-  the framing a chunk of a cut segment is read with, and the role of a run;
-  what a role or path decides is applied after, on copies. The cache is
+  and the role of a run; an answer that read the framing a chunk of a cut
+  segment is read with is reused only under the same framing. That framing
+  is worked out only when a scan reads it, which it does only for text
+  holding something a rule acts on: an 8 MB agent request is scanned in
+  0.6 s, as before the cache, where working it out for every chunk took
+  1.1 s. What a role or path decides is applied after, on copies. The cache is
   bounded at 64 MiB by estimate and drops what was used longest ago. On
   recorded sessions, every request after the first: Grok CLI 3.8 s on
   development and 5.0 s with the round-4 rules, now 20 to 40 ms; Codex CLI
@@ -210,6 +214,11 @@
   cache on every red-team set, benchmark half and the contract tests.
   Telemetry Grok posts as protobuf (new text every time) is not helped and
   still takes seconds to scan.
+- The race test jobs (`proxy-ci.yml`, `release.yml`) give each package 20
+  minutes (`-timeout 20m`); under `-race` the scanner and proxy packages
+  came near the 10-minute default. The slowest differential tests in the
+  scanner package take a smaller sample under `-race`; the full sample runs
+  without it.
 - The analyzer takes FastAPI 0.168.0 and anthropic 2.20.0; CI workflows take
   `actions/setup-node` 7.2.0; the provider end-to-end test's client container
   moves from Python 3.13 (security fixes only since October) to 3.15.

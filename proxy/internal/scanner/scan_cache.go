@@ -22,9 +22,13 @@ import (
 // policy's custom entities and competitors, the pattern store) is cached
 // under the fingerprint of the set it scanned with: after a change the same
 // text asks under another key and is scanned, and nothing has to be evicted
-// (see patternSetScanner). The scanner's version is in the key too, and so is
-// the framing a chunk of a cut segment is read with (withChunkFraming): the
-// same bytes framed otherwise are another question.
+// (see patternSetScanner). The scanner's version is in the key too. An
+// answer that the framing a text was read with went into (scanFramed reads
+// it only when the text holds something a rule would act on) is kept with
+// the digest of that framing, and reused only under the same framing: the
+// same bytes as a chunk of another segment are another question. Working
+// out the framing of a long segment costs more than scanning it, so it is
+// not done for an answer that did not read it.
 //
 // What is kept is bounded by an estimate of its size in memory
 // (scanCacheMaxBytes); past it the entries used longest ago go first.
@@ -48,9 +52,6 @@ type scanCacheKey struct {
 	// rules is the fingerprint of the pattern set the findings were made
 	// with; empty for a scanner whose patterns are built in.
 	rules string
-	// framing is the digest of the framing a chunk was read with; zero for
-	// a text read on its own.
-	framing [sha256.Size]byte
 	// scope names where the text was read: "" for one segment, the role of
 	// the run for neighbouring segments read together. The scanners do not
 	// read it, but an answer is only reused where it was made.
@@ -61,8 +62,11 @@ type scanCacheKey struct {
 type scanCacheItem struct {
 	key      scanCacheKey
 	findings []Finding
-	stored   time.Time
-	size     int
+	// framing is the digest of the framing the scan read
+	// (chunkFramingDigest), nil when it read none.
+	framing *[sha256.Size]byte
+	stored  time.Time
+	size    int
 }
 
 var scanCache = struct {
@@ -130,16 +134,25 @@ func cachedScanIn(ctx context.Context, s Scanner, content []byte, scope string) 
 		return s.Scan(ctx, content)
 	}
 	key.version = ScannerVersion + "/" + ScannerVersions[key.scanner]
-	if readsFraming(s) {
-		key.framing = chunkFramingDigest(ctx, content)
-	}
 	key.sum = contentSum(ctx, content)
-	if found, ok := scanCacheGet(key); ok {
+	framingNow := func() [sha256.Size]byte { return chunkFramingDigest(ctx, content) }
+	if found, ok := scanCacheGet(key, framingNow); ok {
 		return found, nil
 	}
-	found, err := scan(ctx, content)
+	sctx := ctx
+	var read *atomic.Bool
+	if readsFraming(s) {
+		read = new(atomic.Bool)
+		sctx = context.WithValue(ctx, framingReadKey{}, read)
+	}
+	found, err := scan(sctx, content)
 	if err == nil {
-		scanCachePut(key, found)
+		var framing *[sha256.Size]byte
+		if read != nil && read.Load() {
+			d := framingNow()
+			framing = &d
+		}
+		scanCachePut(key, found, framing)
 	}
 	return found, err
 }
@@ -202,20 +215,26 @@ func ResetScanCache() {
 	scanCache.mu.Unlock()
 }
 
-func scanCacheGet(key scanCacheKey) ([]Finding, bool) {
+// scanCacheGet answers from the cache. An entry whose scan read the framing
+// answers only when framingNow, the framing the text is read with now, is the
+// one it was made with.
+func scanCacheGet(key scanCacheKey, framingNow func() [sha256.Size]byte) ([]Finding, bool) {
 	scanCache.mu.Lock()
 	el, ok := scanCache.items[key]
 	if ok {
 		item := el.Value.(*scanCacheItem)
 		if time.Since(item.stored) > scanCacheTTL {
 			scanCacheRemove(el)
-			ok = false
 		} else {
 			scanCache.order.MoveToFront(el)
-			found := item.findings
+			found, framing := item.findings, item.framing
 			scanCache.mu.Unlock()
-			scanCache.hits.Add(1)
-			return cloneFindings(found), true
+			if framing == nil || *framing == framingNow() {
+				scanCache.hits.Add(1)
+				return cloneFindings(found), true
+			}
+			scanCache.miss.Add(1)
+			return nil, false
 		}
 	}
 	scanCache.mu.Unlock()
@@ -223,8 +242,8 @@ func scanCacheGet(key scanCacheKey) ([]Finding, bool) {
 	return nil, false
 }
 
-func scanCachePut(key scanCacheKey, findings []Finding) {
-	item := &scanCacheItem{key: key, findings: cloneFindings(findings), stored: time.Now()}
+func scanCachePut(key scanCacheKey, findings []Finding, framing *[sha256.Size]byte) {
+	item := &scanCacheItem{key: key, findings: cloneFindings(findings), framing: framing, stored: time.Now()}
 	item.size = scanCacheEntryBytes + len(key.scanner) + len(key.version) + len(key.rules) + len(key.scope) + findingsBytes(item.findings)
 	if item.size > scanCacheLimit/16 {
 		return // one answer must not push out everything else
