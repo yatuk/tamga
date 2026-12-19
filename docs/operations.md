@@ -1600,6 +1600,7 @@ scan:
     signal_threshold: 0.90   # for text that carries a signal; see below
     roles: [user, tool]
     max_chars: 6000
+    mode: enforce       # or shadow: record the scores, act on nothing (below)
 ```
 
 Which state holds is in the proxy's startup log (`classifier off: ...`,
@@ -1631,6 +1632,13 @@ address the gRPC client cannot be built from stops the proxy at start.
   reaches the model from outside your application. Long hashes, keys and
   base64 are taken out first; they are not language and the model misreads
   them.
+- Text read out of a protobuf body (Cursor Agent, a client's telemetry)
+  has no known role: the reader finds strings in a binary message without
+  its schema and calls them `user`, but they are as often the agent's own
+  environment, skill list and tool names, cut out with the bytes around
+  them. The classifier reads such text as an attack far more often than
+  not (99 of 100 of a Grok CLI telemetry post scored 0.98 or more), so it
+  is sent only when `roles` lists `request`. The rules read it as before.
 - At most `max_chars` of text per request is sent, newest first. When some
   text did not fit, the response carries `X-Tamga-Classifier: partial`.
   Otherwise it carries `X-Tamga-Classifier: ok`.
@@ -1696,7 +1704,49 @@ without its service token when one is configured (see "Internal service
 tokens"), and TLS is optional; keep it on the internal network, next to the
 proxy, either way.
 
+### Recording the classifier's scores without acting on them
+
+Before the classifier decides anything on your traffic, run it in shadow:
+
+```yaml
+scan:
+  classifier:
+    enabled: true
+    mode: shadow        # enforce (the default) acts on the score
+    timeout_ms: 1000    # nothing waits on it but the request's own call
+```
+
+Every text it is asked about is scored as in `enforce` and recorded with
+the request in `request_logs.classifier_scores` (below), with the
+threshold it would have been judged by and whether it would have been
+flagged. No finding is made, no verdict or header changes, and a classifier
+that fails or misses its deadline refuses nothing, whatever
+`scan.on_error` says. To choose a threshold, look at how many texts of a
+week would have been flagged at each value, and read the requests behind
+the highest scores:
+
+```sql
+SELECT th, count(*) FILTER (WHERE (t->>'score')::float >= th) AS would_flag,
+       count(*) AS texts
+FROM request_logs, jsonb_array_elements(classifier_scores->'texts') AS t,
+     unnest(ARRAY[0.9, 0.98, 0.99, 0.995, 0.999]) AS th
+WHERE classifier_scores IS NOT NULL
+  AND created_at > now() - interval '7 days'
+  AND NOT (t ? 'cached')
+GROUP BY th ORDER BY th;
+```
+
+A threshold is right when the texts it flags are attacks: the text is not
+stored, so that needs the requests themselves, from your application's own
+records. On the sets published here no threshold flagged no benign text
+and still caught more than the rules on unseen attacks
+([benchmarks](benchmarks/README.md#reducing-the-classifiers-false-positives-2026-12-19)),
+which is why the classifier is off by default.
+
 ### Shadow mode
+
+This is a second, candidate model scored beside the one in service. To run
+the one in service without acting on it, see the section above.
 
 A new injection model, or the same one at a new threshold, should be judged
 on your traffic before it decides anything. In shadow mode the classifier

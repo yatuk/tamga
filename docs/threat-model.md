@@ -246,9 +246,11 @@ request at all, and no reading of the request can find them:
   cover, a story or a persona that asks for the same thing, a build-up over
   many turns. Rules match words; the optional classifier is the only part of
   Tamga that reads meaning. On attacks nobody wrote a rule for it catches
-  about 30 points more, but it also flags benign text and real coding-agent
-  requests, and a full request takes about a second, so it is off by default
-  (see [benchmarks](benchmarks/README.md#on-unseen-attacks-and-real-agents-2026-12-18)).
+  about 30 points more, but at every threshold that keeps that gain it also
+  flags benign text the rules pass, so it is off by default (see
+  [benchmarks](benchmarks/README.md#reducing-the-classifiers-false-positives-2026-12-19)).
+  `scan.classifier.mode: shadow` records its scores on your own traffic
+  without acting on them.
 - **Anything encoded in a way no reading handles**, and files the policy
   does not read (see "Files a request carries" in
   [operations](operations.md#files-a-request-carries)).

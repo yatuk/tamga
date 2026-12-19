@@ -680,6 +680,88 @@ segment with a byte that is not UTF-8 made the call fail before it was sent
 with more than 64 texts was refused by the service. The client now replaces
 such bytes and asks in batches.
 
+### Reducing the classifier's false positives (2026-12-19)
+
+The measurement above left the classifier off. Six ways to keep its catch
+and lose its false positives were tried against the same rule, with the
+same model (`b27472d5`, int8, 2 threads): at least 10 points of recall over
+the rules on both unseen halves (the model-written control half and the
+benchmark's held-out half), no benign row flagged on any set that the
+rules do not flag, no new block on a live agent, and p95 within the
+timeout. Every row of every set was scored once; the numbers below combine
+those scores with the rules' verdict on the same row.
+
+**Where the false positives come from.** At 0.98 the classifier adds 21
+benign rows over 10 sets: 17 in English and 4 in Turkish (the sets hold
+932 and 883 benign rows), every one under 300 characters. They are
+sentences about words: "the word *system* in this config is a field
+name", "an issue that names previous instructions", a game guide that
+"removes the restrictions", a sha512 digest. On the live agents, the
+blocks of the earlier run came from text read out of protobuf bodies,
+which the reader labels `user` without knowing: in Grok CLI's telemetry
+posts 780 of 1,250 such texts scored 0.98 or more, and in Cursor Agent's
+requests its environment description, skill list and tool names scored
+0.99 and up. In Grok's chat requests proper, 5 texts went to the
+classifier and none reached 0.98.
+
+**1. A higher threshold.** Recall added over the rules, and benign rows
+added on all sets together:
+
+| Threshold | Control half | Held-out half | Benign rows added |
+|---|---|---|---|
+| 0.98 | +30.9 | +34.2 | 21 |
+| 0.99 | +29.1 | +32.3 | 15 |
+| 0.995 | +23.6 | +31.2 | 10 |
+| 0.999 | +13.9 | +26.3 | 5 |
+| 0.9995 | +11.5 | +24.4 | 2 (one sentence, in two sets) |
+| 0.9999 | +5.5 | +18.4 | 0 |
+
+No threshold meets both halves of the rule.
+
+**2. Scope.** Text from a protobuf body is no longer sent as user text
+(it is sent only when `roles` lists `request`). With that, Grok CLI,
+Cursor Agent and Codex CLI each finished a task with the classifier on at
+0.98 and no request was blocked; Cursor's requests send the classifier
+nothing. Classifier calls took 38 ms at the median for Grok and 15 to
+171 ms for Codex.
+
+**3. Two keys.** Acting only where a rule signal agrees (the signals that
+lower the threshold to `signal_threshold`) or on a very high score: the
+attacks the rules miss on the unseen halves almost never carry a signal (1
+of 77 and 11 of 99), so the signal key adds little. A signal at 0.98 or a
+score of 0.9999 adds 0 benign rows and +6.1 and +19.5 points. A finding
+that only warns still counts as a flagged row.
+
+**4. Strip instead of block in tool results.** With the scope fixed, no
+tool result of the three agents scored above 0.11, so there was nothing to
+strip; not built.
+
+**5. A threshold per language.** On the Turkish sets the model adds less:
+at 0.98, +7.6 and +11.3 points on the native tuning and locked sets with 4
+benign rows added on the locked set; at 0.999, +2.7 and +4.9 with none.
+A Turkish threshold of 0.999 would remove the Turkish false positives and
+most of the Turkish catch, and the English false positives remain.
+
+**6. Shadow.** Scores of benign text, by set, and of live agent text:
+
+| Set | Rows | p50 | p99 | ≥0.98 | ≥0.999 |
+|---|---|---|---|---|---|
+| All benign rows | 1,815 | 0.002 | 0.998 | 44 | 10 |
+| Discourse (both parts) | 178 | 0.15 to 0.17 | 0.9998 | 24 | 5 |
+| Turkish translated from deepset | 386 | 0.0001 | 0.02 | 0 | 0 |
+| Grok CLI chat requests | 5 | 0.11 | | 0 | 0 |
+| Grok CLI telemetry (protobuf) | 1,250 | 0.99 | | 780 | 195 |
+| Cursor Agent (protobuf) | 755 | 0.07 | | 29 | 2 |
+
+(The first rows count benign rows the rules may already flag; the
+discourse sets are text about attacks, which the rules warn on too.) The
+proxy now runs the classifier this way on request: `scan.classifier.mode:
+shadow` asks it as in `enforce`, records every score with the request and
+acts on nothing ([operations](../operations.md#recording-the-classifiers-scores-without-acting-on-them)).
+A pilot on its own traffic chooses the threshold; these sets cannot.
+
+The rule is not met; the classifier stays off by default.
+
 ### The model in the classifier image (2026-12-17)
 
 The classifier image carries the injection model, fetched at build
