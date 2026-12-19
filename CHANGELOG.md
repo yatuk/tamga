@@ -126,6 +126,15 @@
   Tamga; `docs/agents.md` has the settings.
 
 ### Fixed
+- A segment long enough to be cut into chunks, holding a byte that is not
+  UTF-8 and a quotation after it (Cursor's protobuf bodies), made the
+  framing check run past the end of the text: the scanners panicked, the
+  scan was degraded and, under `scan.on_error: block`, the request refused.
+  Offsets in that check are now those of the text's own bytes.
+- A request the client closes while it is being scanned (an agent that
+  gave up on a turn or retried it) is no longer logged as refused under
+  `scan.on_error: block`: nothing is forwarded and there is nobody to
+  answer, so it is logged as the client having gone.
 - With the inline classifier on, a segment holding a byte that is not
   UTF-8 made the classifier call fail before it was sent, and a request with
   more than 64 texts was refused by the service; under `scan.on_error:
@@ -155,6 +164,22 @@
   main and development and pushes to the branch it ran for.
 
 ### Changed
+- Scanning an agent's session no longer starts over every turn. What the
+  built-in scanners find in a segment, and in a run of neighbouring
+  segments read together, is kept for ten minutes and reused when the same
+  text comes back: an agent resends its tool definitions, system prompt and
+  history whole with every request. The key is the text's hash, the
+  scanner, its version, the policy's pattern set where the scanner has one,
+  the framing a chunk of a cut segment is read with, and the role of a run;
+  what a role or path decides is applied after, on copies. The cache is
+  bounded at 64 MiB by estimate and drops what was used longest ago. On
+  recorded sessions, every request after the first: Grok CLI 3.8 s on
+  development and 5.0 s with the round-4 rules, now 20 to 40 ms; Codex CLI
+  5.2 s and 7.9 s, now about 30 ms. The first request is not slower than
+  before (6.3 s and 8.9 s). Findings are identical with and without the
+  cache on every red-team set, benchmark half and the contract tests.
+  Telemetry Grok posts as protobuf (new text every time) is not helped and
+  still takes seconds to scan.
 - The analyzer takes FastAPI 0.168.0 and anthropic 2.20.0; CI workflows take
   `actions/setup-node` 7.2.0; the provider end-to-end test's client container
   moves from Python 3.13 (security fixes only since October) to 3.15.
