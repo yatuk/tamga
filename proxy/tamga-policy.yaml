@@ -355,8 +355,10 @@ providers:
 #                             # system label, a new task, a dictated answer)
 #     shadow_threshold: 0.98  # only with a shadow model in the service: where
 #                             # its recorded scores count as "would flag"
-#     roles: [user, tool] # whose text is sent
+#     roles: [user, tool] # whose text is sent; text out of a protobuf body
+#                         # is sent only when request is listed
 #     max_chars: 6000     # per request, newest first; the rest is not classified
+#     mode: enforce       # or shadow: record every score, act on nothing
 scan:
   on_malformed: block
   on_error: block
