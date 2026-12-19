@@ -47,6 +47,14 @@ type ClassifierConfig struct {
 	// Default: user and tool, the text that reaches the model from outside
 	// the application.
 	Roles []string `yaml:"roles" json:"roles,omitempty"`
+	// Mode is "enforce" (the default): a score at or above the threshold is
+	// an injection finding, judged by the policy like any other. "shadow"
+	// asks the classifier the same way and records every score with the
+	// request (request_log.classifier_scores), but makes no finding, and a
+	// classifier that fails or times out does not refuse the request. It is
+	// how a pilot measures the model on its own traffic and picks a
+	// threshold before anything is acted on.
+	Mode string `yaml:"mode" json:"mode,omitempty"`
 	// MaxChars bounds the text one request may send to the classifier,
 	// newest first. What does not fit is not classified, and the response
 	// says so. Default 6000.
@@ -63,6 +71,12 @@ const (
 
 var defaultClassifierRoles = []string{"user", "tool"}
 
+// Classifier modes (ClassifierConfig.Mode).
+const (
+	ClassifierModeEnforce = "enforce"
+	ClassifierModeShadow  = "shadow"
+)
+
 func (c *ClassifierConfig) validate() error {
 	if c == nil {
 		return nil
@@ -78,6 +92,11 @@ func (c *ClassifierConfig) validate() error {
 	}
 	if c.ShadowThreshold < 0 || c.ShadowThreshold > 1 {
 		return fmt.Errorf("scan.classifier.shadow_threshold: %v is out of range (0 to 1)", c.ShadowThreshold)
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Mode)) {
+	case "", ClassifierModeEnforce, ClassifierModeShadow:
+	default:
+		return fmt.Errorf("scan.classifier.mode: unknown mode %q (known: enforce, shadow)", c.Mode)
 	}
 	if c.MaxChars < 0 {
 		return fmt.Errorf("scan.classifier.max_chars: %d must not be negative", c.MaxChars)
@@ -100,7 +119,10 @@ type ClassifierSettings struct {
 	// ShadowThreshold is the shadow model's threshold (see ClassifierConfig).
 	ShadowThreshold float64
 	MaxChars        int
-	roles           map[string]bool
+	// Shadow is scan.classifier.mode: shadow: scores are recorded, nothing
+	// is acted on, and a failure does not refuse the request.
+	Shadow bool
+	roles  map[string]bool
 }
 
 // CoversRole reports whether text of this role is sent to the classifier.
@@ -117,6 +139,7 @@ func (p *Policy) ClassifierSettings() (ClassifierSettings, bool) {
 		Timeout:   time.Duration(c.TimeoutMs) * time.Millisecond,
 		Threshold: c.Threshold,
 		MaxChars:  c.MaxChars,
+		Shadow:    strings.EqualFold(strings.TrimSpace(c.Mode), ClassifierModeShadow),
 		roles:     make(map[string]bool),
 	}
 	if c.TimeoutMs == 0 {
