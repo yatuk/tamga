@@ -11,7 +11,7 @@
 
 <p align="center">
 <a href="https://github.com/yatuk/tamga/actions/workflows/proxy-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/yatuk/tamga/proxy-ci.yml?branch=main&style=flat&labelColor=161616&label=tests" alt="Proxy tests"></a>
-<a href="CHANGELOG.md#v0101-2026-12-18"><img src="https://img.shields.io/badge/release-v0.10.1-b82a18?style=flat&labelColor=161616" alt="Release v0.10.1"></a>
+<a href="CHANGELOG.md#v0101-2026-12-19"><img src="https://img.shields.io/badge/release-v0.10.1-b82a18?style=flat&labelColor=161616" alt="Release v0.10.1"></a>
 <a href="docs/verifying-a-release.md"><img src="https://img.shields.io/badge/images-ghcr.io%2Fyatuk-b82a18?style=flat&labelColor=161616" alt="Signed images on ghcr.io"></a>
 <a href="#licence"><img src="https://img.shields.io/badge/licence-AGPL--3.0-b82a18?style=flat&labelColor=161616" alt="AGPL-3.0"></a>
 <a href="proxy/go.mod"><img src="https://img.shields.io/badge/go-1.27-b82a18?style=flat&labelColor=161616" alt="Go 1.27"></a>
@@ -27,7 +27,7 @@ the request to a model server you name. It is for teams that send customer or
 internal text to model APIs and want that decision made, and recorded, on
 their own side. Licence: AGPL-3.0.
 
-**Status:** pre-1.0, one maintainer. v0.10.1 (2026-12-18) is the latest
+**Status:** pre-1.0, one maintainer. v0.10.1 (2026-12-19) is the latest
 release, with signed `linux/amd64` images on ghcr.io; changes since then are
 under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). Read
 [Before you deploy](#before-you-deploy).
