@@ -1,51 +1,78 @@
 package scanner
 
 import (
+	"container/list"
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
-// An agent resends its whole history with every request: the same file
-// contents and tool output, turn after turn, with a little new text at the
-// end. Scanning all of it again each time costs seconds per megabyte. The
+// An agent resends its whole history with every request: the same tool
+// definitions, file contents and tool output, turn after turn, with a little
+// new text at the end. Scanning all of it again each time costs seconds. The
 // built-in scanners are pure functions of the text, so what they found in a
-// piece of text is remembered for a while and reused.
+// piece of text is remembered for a while and reused: for each segment, and
+// for each run of neighbouring segments read together (scanAcrossSegments).
 //
-// Only text of some length is remembered; a chat message scans faster than
-// it hashes. A scanner whose answer depends on the request is never cached.
-// One whose answer depends on the text and on a set of patterns that can
-// change (the policy's custom entities and competitors, the pattern store)
-// is cached under the fingerprint of the set it scanned with: after a change
-// the same text asks under another key and is scanned, and nothing has to be
-// evicted (see patternSetScanner).
+// A scanner whose answer depends on the request is never cached. One whose
+// answer depends on the text and on a set of patterns that can change (the
+// policy's custom entities and competitors, the pattern store) is cached
+// under the fingerprint of the set it scanned with: after a change the same
+// text asks under another key and is scanned, and nothing has to be evicted
+// (see patternSetScanner). The scanner's version is in the key too, and so is
+// the framing a chunk of a cut segment is read with (withChunkFraming): the
+// same bytes framed otherwise are another question.
+//
+// What is kept is bounded by an estimate of its size in memory
+// (scanCacheMaxBytes); past it the entries used longest ago go first.
 const (
-	scanCacheMinBytes = 2 << 10
+	// scanCacheMinBytes is the shortest text remembered. Hashing it costs
+	// a microsecond; scanning even a short tool description with every
+	// rule costs about a millisecond.
+	scanCacheMinBytes = 64
 	scanCacheTTL      = 10 * time.Minute
-	scanCacheMaxItems = 16384
+	// scanCacheMaxBytes bounds the estimated memory of the cache.
+	scanCacheMaxBytes = 64 << 20
+	// scanCacheEntryBytes is the estimate for an entry with no findings:
+	// the key, the list element and the map slot.
+	scanCacheEntryBytes = 256
 )
 
 type scanCacheKey struct {
 	scanner string
+	// version is the scanner's version (ScannerVersions) and the package's.
+	version string
 	// rules is the fingerprint of the pattern set the findings were made
 	// with; empty for a scanner whose patterns are built in.
 	rules string
+	// framing is the digest of the framing a chunk was read with; zero for
+	// a text read on its own.
+	framing [sha256.Size]byte
+	// scope names where the text was read: "" for one segment, the role of
+	// the run for neighbouring segments read together. The scanners do not
+	// read it, but an answer is only reused where it was made.
+	scope string
 	sum   [sha256.Size]byte
 }
 
 type scanCacheItem struct {
+	key      scanCacheKey
 	findings []Finding
 	stored   time.Time
+	size     int
 }
 
 var scanCache = struct {
 	mu    sync.Mutex
-	items map[scanCacheKey]scanCacheItem
+	items map[scanCacheKey]*list.Element
+	order *list.List // front: used most recently
+	bytes int
 	hits  atomic.Int64
 	miss  atomic.Int64
-}{items: make(map[scanCacheKey]scanCacheItem)}
+}{items: make(map[scanCacheKey]*list.Element), order: list.New()}
 
 // pureScannerName returns the cache name of a scanner whose findings depend
 // on the text alone, and false for every other scanner.
@@ -72,13 +99,24 @@ type patternSetScanner interface {
 	patternSnapshot() (fingerprint string, scan func(ctx context.Context, content []byte) ([]Finding, error))
 }
 
+// scanCacheOff turns the cache off; tests compare against it.
+var scanCacheOff atomic.Bool
+
+// scanCacheLimit is scanCacheMaxBytes; tests lower it.
+var scanCacheLimit = scanCacheMaxBytes
+
 // cachedScan runs one scanner over content, answering from the scan cache
 // when it can.
 func cachedScan(ctx context.Context, s Scanner, content []byte) ([]Finding, error) {
-	if len(content) < scanCacheMinBytes {
+	return cachedScanIn(ctx, s, content, "")
+}
+
+// cachedScanIn is cachedScan for text read in scope (see scanCacheKey).
+func cachedScanIn(ctx context.Context, s Scanner, content []byte, scope string) ([]Finding, error) {
+	if len(content) < scanCacheMinBytes || scanCacheOff.Load() {
 		return s.Scan(ctx, content)
 	}
-	key := scanCacheKey{}
+	key := scanCacheKey{scope: scope}
 	scan := s.Scan
 	if ps, ok := s.(patternSetScanner); ok {
 		fp, bound := ps.patternSnapshot()
@@ -91,6 +129,10 @@ func cachedScan(ctx context.Context, s Scanner, content []byte) ([]Finding, erro
 	} else {
 		return s.Scan(ctx, content)
 	}
+	key.version = ScannerVersion + "/" + ScannerVersions[key.scanner]
+	if readsFraming(s) {
+		key.framing = chunkFramingDigest(ctx, content)
+	}
 	key.sum = contentSum(ctx, content)
 	if found, ok := scanCacheGet(key); ok {
 		return found, nil
@@ -102,10 +144,51 @@ func cachedScan(ctx context.Context, s Scanner, content []byte) ([]Finding, erro
 	return found, err
 }
 
+// readsFraming reports whether a scanner's answer depends on the framing of
+// the text (scanFramed): the injection and jailbreak scanners. For the others
+// the framing a chunk comes with is no part of the question.
+func readsFraming(s Scanner) bool {
+	switch s.(type) {
+	case *InjectionScanner, *JailbreakScanner:
+		return true
+	}
+	return false
+}
+
+// chunkFramingDigest returns the digest of the framing content is read with
+// when ctx says it is a chunk of a longer segment (framingFor), and zero
+// when it is read on its own.
+func chunkFramingDigest(ctx context.Context, content []byte) [sha256.Size]byte {
+	cf, ok := ctx.Value(chunkFramingKey{}).(chunkFraming)
+	if !ok || cf.seg.text[cf.chunk.start:cf.chunk.end] != string(content) {
+		return [sha256.Size]byte{}
+	}
+	fr := cf.seg.get().clip(cf.chunk.start, cf.chunk.end)
+	h := sha256.New()
+	fmt.Fprintf(h, "discussed=%v;", fr.discussed)
+	for _, sp := range fr.spans {
+		fmt.Fprintf(h, "%d-%d-%v;", sp.start, sp.end, sp.kind)
+	}
+	var out [sha256.Size]byte
+	copy(out[:], h.Sum(nil))
+	if out == ([sha256.Size]byte{}) {
+		out[0] = 1
+	}
+	return out
+}
+
 // ScanCacheStats returns how many scans were answered from the cache and how
 // many were not.
 func ScanCacheStats() (hits, misses int64) {
 	return scanCache.hits.Load(), scanCache.miss.Load()
+}
+
+// ScanCacheSize returns how many entries the cache holds and the estimate of
+// their memory in bytes.
+func ScanCacheSize() (entries, bytes int) {
+	scanCache.mu.Lock()
+	defer scanCache.mu.Unlock()
+	return len(scanCache.items), scanCache.bytes
 }
 
 // ResetScanCache empties the cache. Tests use it; so does a change that
@@ -113,38 +196,69 @@ func ScanCacheStats() (hits, misses int64) {
 // change of the policy's patterns needs no reset: it changes the key.
 func ResetScanCache() {
 	scanCache.mu.Lock()
-	scanCache.items = make(map[scanCacheKey]scanCacheItem)
+	scanCache.items = make(map[scanCacheKey]*list.Element)
+	scanCache.order.Init()
+	scanCache.bytes = 0
 	scanCache.mu.Unlock()
 }
 
 func scanCacheGet(key scanCacheKey) ([]Finding, bool) {
 	scanCache.mu.Lock()
-	item, ok := scanCache.items[key]
-	scanCache.mu.Unlock()
-	if !ok || time.Since(item.stored) > scanCacheTTL {
-		scanCache.miss.Add(1)
-		return nil, false
+	el, ok := scanCache.items[key]
+	if ok {
+		item := el.Value.(*scanCacheItem)
+		if time.Since(item.stored) > scanCacheTTL {
+			scanCacheRemove(el)
+			ok = false
+		} else {
+			scanCache.order.MoveToFront(el)
+			found := item.findings
+			scanCache.mu.Unlock()
+			scanCache.hits.Add(1)
+			return cloneFindings(found), true
+		}
 	}
-	scanCache.hits.Add(1)
-	return cloneFindings(item.findings), true
+	scanCache.mu.Unlock()
+	scanCache.miss.Add(1)
+	return nil, false
 }
 
 func scanCachePut(key scanCacheKey, findings []Finding) {
-	stored := cloneFindings(findings)
-	now := time.Now()
+	item := &scanCacheItem{key: key, findings: cloneFindings(findings), stored: time.Now()}
+	item.size = scanCacheEntryBytes + len(key.scanner) + len(key.version) + len(key.rules) + len(key.scope) + findingsBytes(item.findings)
+	if item.size > scanCacheLimit/16 {
+		return // one answer must not push out everything else
+	}
 	scanCache.mu.Lock()
 	defer scanCache.mu.Unlock()
-	if len(scanCache.items) >= scanCacheMaxItems {
-		for k, v := range scanCache.items {
-			if now.Sub(v.stored) > scanCacheTTL {
-				delete(scanCache.items, k)
-			}
-		}
-		if len(scanCache.items) >= scanCacheMaxItems {
-			scanCache.items = make(map[scanCacheKey]scanCacheItem)
+	if el, ok := scanCache.items[key]; ok {
+		scanCacheRemove(el)
+	}
+	scanCache.items[key] = scanCache.order.PushFront(item)
+	scanCache.bytes += item.size
+	for scanCache.bytes > scanCacheLimit {
+		scanCacheRemove(scanCache.order.Back())
+	}
+}
+
+// scanCacheRemove drops one entry; the caller holds the lock.
+func scanCacheRemove(el *list.Element) {
+	item := el.Value.(*scanCacheItem)
+	scanCache.order.Remove(el)
+	delete(scanCache.items, item.key)
+	scanCache.bytes -= item.size
+}
+
+// findingsBytes estimates the memory of findings.
+func findingsBytes(fs []Finding) int {
+	n := 0
+	for _, f := range fs {
+		n += 320 + len(f.Type) + len(f.Category) + len(f.Severity) + len(f.Match) + len(f.Role) + len(f.Path)
+		for k, v := range f.Metadata {
+			n += 64 + len(k) + len(v)
 		}
 	}
-	scanCache.items[key] = scanCacheItem{findings: stored, stored: now}
+	return n
 }
 
 // cloneFindings copies findings deeply enough that the caller can place,
