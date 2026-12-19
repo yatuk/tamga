@@ -23,10 +23,10 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/yatuk/tamga/internal/api"
+	"github.com/yatuk/tamga/internal/apikeys"
 	"github.com/yatuk/tamga/internal/attachment"
 	"github.com/yatuk/tamga/internal/budget"
 	"github.com/yatuk/tamga/internal/cache"
-	"github.com/yatuk/tamga/internal/apikeys"
 	"github.com/yatuk/tamga/internal/classifier"
 	"github.com/yatuk/tamga/internal/config"
 	"github.com/yatuk/tamga/internal/errkind"
@@ -662,6 +662,14 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 	// scanIncomplete names why the scan did not cover the whole request, and
 	// is empty when it did. A verdict that rewrites the text needs it below.
 	scanIncomplete := scanner.IncompleteReason(err)
+	if err != nil && r.Context().Err() != nil {
+		// The client closed the request while it was being scanned (an
+		// agent that gave up on a turn, or retried it). Nothing is
+		// forwarded and there is nobody to answer: this is not a refusal,
+		// and is not logged or counted as one.
+		logger.Info().Str("reason", scanIncomplete).Msg("client closed the request during the scan; nothing forwarded")
+		return
+	}
 	if err != nil {
 		// The proxy fails open here: findings from the scanners that did run
 		// are still enforced, but the caller and the operator are told the
