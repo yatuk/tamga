@@ -751,6 +751,11 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 		classifierRecord = res.record
 		classifierScores = res.scores
 		switch {
+		case res.err != nil && set.Shadow:
+			// In shadow mode the classifier is part of no verdict: a
+			// failure costs the record of this request's scores, nothing
+			// more.
+			logger.Warn().Str("error_kind", errkind.Of(res.err)).Msg("classifier unavailable (shadow mode: the request goes on)")
 		case res.err != nil:
 			// The policy asked for a second opinion and did not get one.
 			scanner.RecordDegraded("classifier")
