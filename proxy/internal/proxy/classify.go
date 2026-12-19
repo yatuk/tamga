@@ -23,9 +23,10 @@ type classifyOutcome struct {
 	partial bool
 	// err is set when the classifier could not answer at all.
 	err error
-	// record holds every text's scores, the primary's and the shadow's,
-	// when the service runs a shadow model; nil otherwise. It goes on the
-	// request's event and into the request log.
+	// record holds every text's scores, the primary's and the shadow
+	// model's, when the service runs a shadow model or the policy runs the
+	// classifier in shadow mode; nil otherwise. It goes on the request's
+	// event and into the request log.
 	record *events.ClassifierRecord
 	// scores are the scores of the texts the classifier answered for, by
 	// segment, flagged or not: agents.provenance.classifier_score reads the
@@ -85,7 +86,7 @@ func classifySegments(ctx context.Context, guard *classifier.Guard, set policy.C
 	for i := len(segs) - 1; i >= 0; i-- {
 		seg := segs[i]
 		// A number or a key in a tool call's arguments is not text.
-		if !set.CoversRole(string(seg.Role)) || flagged[i] || seg.Literal != "" {
+		if !set.CoversRole(modelRole(seg)) || flagged[i] || seg.Literal != "" {
 			continue
 		}
 		text := classifier.Prepare(seg.Text)
@@ -126,12 +127,14 @@ func classifySegments(ctx context.Context, guard *classifier.Guard, set policy.C
 		if signalled {
 			threshold = set.SignalThreshold
 		}
-		recordShadow(&out, set, segs[segIdx[j]], segIdx[j], res, threshold)
+		recordText(&out, set, segs[segIdx[j]], segIdx[j], res, threshold)
 		if out.scores == nil {
 			out.scores = make(map[int]float64, len(results))
 		}
 		out.scores[segIdx[j]] = res.Score
-		if res.Score < threshold {
+		if res.Score < threshold || set.Shadow {
+			// In shadow mode the score is recorded (recordText) and
+			// nothing more.
 			continue
 		}
 		seg := segs[segIdx[j]]
@@ -157,11 +160,25 @@ func classifySegments(ctx context.Context, guard *classifier.Guard, set policy.C
 	return out
 }
 
-// recordShadow adds one text to the record of a request scored with a
-// shadow model, and counts how the shadow compared. It does nothing when
-// the service runs no shadow. Nothing here reaches the verdict.
-func recordShadow(out *classifyOutcome, set policy.ClassifierSettings, seg extract.Segment, idx int, res classifier.Result, threshold float64) {
-	if res.ShadowModel == "" {
+// modelRole is the role a segment is classified under. Text read out of a
+// protobuf body without its schema has no known role (the reader calls it
+// user): it is the agent's own context as much as anyone's words, cut out of
+// a binary message with the bytes around it. The model reads such text as an
+// attack far more often than not (Cursor's environment description, skill
+// list and tool names scored 0.99 and up), so it is classified only when
+// scan.classifier.roles lists request, the role of what is not a message.
+func modelRole(seg extract.Segment) string {
+	if seg.Encoding == extract.EncodingProto {
+		return "request"
+	}
+	return string(seg.Role)
+}
+
+// recordText adds one text to the record of a request scored with a shadow
+// model or in shadow mode, and counts how a shadow model compared. It does
+// nothing otherwise. Nothing here reaches the verdict.
+func recordText(out *classifyOutcome, set policy.ClassifierSettings, seg extract.Segment, idx int, res classifier.Result, threshold float64) {
+	if res.ShadowModel == "" && !set.Shadow {
 		return
 	}
 	if out.record == nil {
@@ -172,7 +189,7 @@ func recordShadow(out *classifyOutcome, set policy.ClassifierSettings, seg extra
 	}
 	flagged := res.Score >= threshold
 	t := events.ClassifierText{
-		Seg: idx, Role: string(seg.Role),
+		Seg: idx, Role: modelRole(seg),
 		Score: roundScore(res.Score), Threshold: threshold, Flagged: flagged,
 		Truncated: res.Truncated, Cached: res.Cached, ShadowSkipped: res.ShadowSkipped,
 	}
@@ -182,7 +199,7 @@ func recordShadow(out *classifyOutcome, set policy.ClassifierSettings, seg extra
 		t.ShadowFlagged = res.ShadowScore >= set.ShadowThreshold
 	}
 	out.record.Texts = append(out.record.Texts, t)
-	if !res.Cached {
+	if !res.Cached && res.ShadowModel != "" {
 		classifier.RecordShadow(res.ShadowModel, classifier.ShadowOutcome(flagged, res, set.ShadowThreshold))
 	}
 }
