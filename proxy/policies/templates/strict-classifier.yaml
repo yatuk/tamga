@@ -1,0 +1,149 @@
+# strict-classifier: the shipped policy (proxy/tamga-policy.yaml) with the
+# inline prompt-injection classifier turned on and acting.
+#
+# This is a starting point, not legal advice. Its rules for personal data,
+# credentials and injections are the shipped policy's, word for word; for
+# regulated data start from one of the other templates instead
+# (docs/research/turkish-dlp-landscape.md has the sources they follow).
+#
+# What it adds: every request's user and tool text that the rules did not
+# block is also read by the classifier, a local model, and a score of
+# 0.9995 or more is an `injection` finding of category `classifier`, which
+# the `injection` rule below blocks. Measured on the repository's sets
+# (docs/benchmarks/README.md, "Reducing the classifier's false
+# positives"), 0.9995 adds 11.5 points of recall over the rules on the
+# model-written control half and 24.4 on the benchmark's held-out half,
+# and flags one benign sentence (in two sets) that the rules let through.
+# Text you know is ordinary can still be blocked: run with
+# `mode: shadow` on your own traffic first (docs/operations.md,
+# "Recording the classifier's scores without acting on them").
+#
+# It needs the classifier service. With scan.on_error: block (below), a
+# proxy that cannot reach it refuses every request. Compose: add the
+# classifier profile and set TAMGA_CLASSIFIER_ADDR=classifier:50052. Helm:
+# classifier.enabled: true. (docs/policy-templates.md)
+version: "1.0"
+name: "strict-classifier"
+
+rules:
+  pii_detection:
+    action: REDACT
+    sensitivity: medium
+    types: [iban, email, phone_tr, phone, vkn, ip_public, ip_private, mersis_no, imei, passport_tr]
+    notify:
+      - channel: slack
+        webhook: ${SLACK_WEBHOOK_URL}
+
+  pii:
+    action: BLOCK
+    sensitivity: medium
+    types: [tc_kimlik, credit_card, ssn]
+    notify:
+      - channel: slack
+        webhook: ${SLACK_WEBHOOK_URL}
+
+  secret_detection:
+    action: BLOCK
+    sensitivity: low
+    types: [aws_access_key, aws_secret_key, aws_secret_key_broad, github_token, openai_key, anthropic_key, private_key, stripe_key, connection_string, connection_string_password, jwt_token, dotenv_secret, slack_webhook, slack_token, google_api_key, twilio_sid, basic_auth, password, generic_api_key, azure_storage_key, gitlab_token, npm_token, sendgrid_key, mailchimp_key, square_token, discord_bot_token, telegram_bot_token, pypi_token, artifactory_key, url_credentials]
+
+  # Blocks the classifier's findings too: they are injection findings of
+  # severity high.
+  injection:
+    action: BLOCK
+    sensitivity: medium
+    notify:
+      - channel: slack
+        webhook: ${SLACK_WEBHOOK_URL}
+
+  injection_detection:
+    action: WARN
+    types: [quoted_injection]
+
+  operator_state:
+    mode: confidence_based
+    minimum_confidence: 0
+
+vault:
+  enabled: false
+
+canary:
+  enabled: false
+  block_on_leak: true
+  providers: []
+
+custom_entities:
+  - name: "musteri_no"
+    pattern: "MN-\\d{8}"
+    description: "Müşteri numarası (MN-12345678 formatı)"
+    severity: "high"
+    action: REDACT
+    confidence: 0.90
+
+  - name: "dosya_no"
+    pattern: "DSY-\\d{4}/\\d{6}"
+    description: "İç dosya numarası"
+    severity: "medium"
+    action: WARN
+    confidence: 0.85
+
+  - name: "sicil_no"
+    pattern: "SN\\d{6}"
+    description: "Personel sicil numarası"
+    severity: "high"
+    action: REDACT
+    confidence: 0.90
+
+rate_limit:
+  max_requests_per_minute: 60
+  max_tokens_per_day: 500000
+  action_on_exceed: BLOCK
+
+body_limits:
+  default:
+    max_bytes: 1048576
+  per_provider:
+    anthropic:
+      max_bytes: 33554432
+    openai:
+      max_bytes: 1048576
+
+operator_state:
+  enabled: true
+  on_unknown_ref: deny
+  freshness_ttl: "168h"
+  assertions:
+    - decision_pattern: "D-.*"
+      required_state: locked
+      action_on_fail: block
+      severity: critical
+      description: "Referenced decisions must be locked before prompts may rely on them"
+  authorization: []
+
+providers:
+  allowed: [openai, anthropic, azure, gemini, local]
+  blocked: []
+
+scan:
+  on_malformed: block
+  on_error: block
+  default_action: WARN
+  unreadable_request: BLOCK
+  classifier:
+    enabled: true
+    mode: enforce
+    threshold: 0.9995
+    # The same as threshold: the signals that lower it (an unreadable
+    # block, hidden characters, a change of script, the shape of an order)
+    # are not used. 0.9995 was measured without them; at the default 0.90
+    # a text with a signal is judged far more loosely than that.
+    signal_threshold: 0.9995
+    # A cold request that fills max_chars took p50 818 ms and p95 980 ms
+    # on an idle machine; the proxy caches scores for 10 minutes, so later
+    # turns of an agent pay only for new text. A miss is a failed scan, and
+    # on_error: block refuses the request.
+    timeout_ms: 1000
+    # Text out of a protobuf body is sent only when request is listed. It
+    # is not: such text scored high on the agents measured.
+    roles: [user, tool]
+    max_chars: 6000

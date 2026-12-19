@@ -535,7 +535,10 @@ Bilmeniz gerekenler:
   ekleyebilirsiniz.
 - `proxy/policies/templates/` dizininde başlangıç için hazır policy
   örnekleri vardır (`kvkk-baseline.yaml`, `bddk-bank.yaml`,
-  `public-sector.yaml`, `software-team.yaml`). Bir şablon bir başlangıç
+  `public-sector.yaml`, `software-team.yaml`). `strict-classifier.yaml`
+  depodaki policy'nin aynısıdır, yalnız satır içi sınıflandırıcıyı 0.9995
+  eşiğinde açar ve bulgusunu engeller; sınıflandırıcı servisi çalışmadan
+  kullanılırsa her istek reddedilir. Bir şablon bir başlangıç
   noktasıdır, bir uyum belgesi değildir: kendi trafiğinizle deneyip
   uyarlayın. Her şablonun neyi kapsadığı ve neyi kapsamadığı:
   [policy-templates.md](../policy-templates.md).

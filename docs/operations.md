@@ -1603,6 +1603,10 @@ scan:
     mode: enforce       # or shadow: record the scores, act on nothing (below)
 ```
 
+`proxy/policies/templates/strict-classifier.yaml` is the shipped policy
+with the classifier on at a threshold of 0.9995, with what was measured for
+it ([policy templates](policy-templates.md#the-strict-classifier-template)).
+
 Which state holds is in the proxy's startup log (`classifier off: ...`,
 `classifier on: ...`), and in `GET /api/v1/health/detail` as
 `classifier.enabled` (the policy says `enabled: true`) and
