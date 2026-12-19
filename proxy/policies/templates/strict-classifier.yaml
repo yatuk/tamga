@@ -139,10 +139,11 @@ scan:
     # a text with a signal is judged far more loosely than that.
     signal_threshold: 0.9995
     # A cold request that fills max_chars took p50 818 ms and p95 980 ms
-    # on an idle machine; the proxy caches scores for 10 minutes, so later
-    # turns of an agent pay only for new text. A miss is a failed scan, and
-    # on_error: block refuses the request.
-    timeout_ms: 1000
+    # on an idle machine, and about 1.4 s at the median on a busy laptop;
+    # 2000 leaves room for both. The proxy caches scores for 10 minutes, so
+    # later turns of an agent pay only for new text. A miss is a failed
+    # scan, and on_error: block refuses the request.
+    timeout_ms: 2000
     # Text out of a protobuf body is sent only when request is listed. It
     # is not: such text scored high on the agents measured.
     roles: [user, tool]

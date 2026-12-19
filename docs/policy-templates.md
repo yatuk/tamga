@@ -37,7 +37,7 @@ for an install that does not choose this file.
 | `mode` | `enforce` | A score at or above the threshold is an `injection` finding (category `classifier`), and the `injection` rule blocks it |
 | `threshold` | 0.9995 | The highest of the measured thresholds that adds more than 10 points of recall on both unseen halves |
 | `signal_threshold` | 0.9995 | The same as `threshold`: 0.9995 was measured without the signals that lower it |
-| `timeout_ms` | 1000 | Above the cold time of a full request on an idle machine (below) |
+| `timeout_ms` | 2000 | Above the cold time of a full request on an idle machine and on a busy laptop (below) |
 | `roles` | `[user, tool]` | Text out of a protobuf body is sent only when `request` is listed, and it is not |
 | `max_chars` | 6000 | The default |
 
@@ -57,9 +57,10 @@ default.
 p50 818 ms and p95 980 ms (60 calls, idle machine, 2 threads); short texts
 of about 200 characters took p50 29 ms. On a laptop shared with other work
 the same 6,000 characters took about 1.4 s at the median
-([benchmarks](benchmarks/README.md)), so on a busy host raise `timeout_ms`
-or a full first request fails. The proxy caches scores for 10 minutes, so
-an agent's later turns pay only for text it has not sent before. A call
+([benchmarks](benchmarks/README.md)); 2000 ms leaves room for both. On a
+slower host raise `timeout_ms` further, or a full first request fails.
+The proxy caches scores for 10 minutes, so an agent's later turns pay only
+for text it has not sent before. A call
 that misses the deadline is a failed scan, and with `scan.on_error: block`
 the request is refused.
 
