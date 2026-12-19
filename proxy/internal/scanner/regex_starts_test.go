@@ -64,8 +64,14 @@ func TestStartWindowsMatchWholeText(t *testing.T) {
 		// which takes minutes for all of them (and longer under -race): a
 		// sample of one text in twelve by default, all of them with
 		// TAMGA_START_WINDOWS_FULL=1.
+		// Under -race, where a regexp search is many times slower, one in
+		// ninety-six.
+		step := 12
+		if raceDetector {
+			step = 96
+		}
 		var sample []string
-		for i := 0; i < len(texts); i += 12 {
+		for i := 0; i < len(texts); i += step {
 			sample = append(sample, texts[i])
 		}
 		texts = sample

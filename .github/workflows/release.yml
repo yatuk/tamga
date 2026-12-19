@@ -145,7 +145,9 @@ jobs:
         env:
           # As in proxy-ci.yml: without it the store's Postgres tests skip.
           TAMGA_INTEGRATION_DB: "1"
-        run: go test -race -count=1 ./...
+        # -timeout is per package. Under -race the scanner and proxy packages
+        # take minutes each on a runner, near the 10-minute default.
+        run: go test -race -count=1 -timeout 20m ./...
       - name: BIN dataset integrity
         run: bash scripts/verify-bin-data.sh
       - name: Extension tests

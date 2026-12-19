@@ -84,7 +84,9 @@ jobs:
         # flag most of them skip and a schema bug goes unseen.
         env:
           TAMGA_INTEGRATION_DB: "1"
-        run: go test -race -count=1 -coverprofile=coverage.out -covermode=atomic ./...
+        # -timeout is per package. Under -race the scanner and proxy packages
+        # take minutes each on a runner, near the 10-minute default.
+        run: go test -race -count=1 -timeout 20m -coverprofile=coverage.out -covermode=atomic ./...
       - name: Upload coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

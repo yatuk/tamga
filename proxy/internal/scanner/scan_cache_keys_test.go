@@ -162,7 +162,10 @@ func TestScanCache_RequestsMatchAnUncachedScan(t *testing.T) {
 	}
 	limit := 144
 	if raceDetector {
-		limit = 36 // the race detector makes each scan many times slower
+		// The race detector makes each scan many times slower. One request
+		// of twelve segments still has runs of one role, changes of role and
+		// every role; the full sample runs without -race.
+		limit = 12
 	}
 	if len(rows) > limit {
 		rows = rows[:limit]
