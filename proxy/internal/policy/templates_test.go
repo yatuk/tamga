@@ -21,6 +21,7 @@ var policyTemplates = []string{
 	"kvkk-baseline.yaml",
 	"public-sector.yaml",
 	"software-team.yaml",
+	"strict-classifier.yaml",
 }
 
 func loadTemplate(t *testing.T, name string) *Policy {
@@ -84,6 +85,14 @@ func TestPolicyTemplatesLoadAndNameRealCategories(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range shipped.Rules["secret_detection"].Types {
+		known[c] = true
+	}
+	// The injection signals the shipped policy names (quoted_injection),
+	// each held to the scanner's own list of signal categories.
+	for _, c := range shipped.Rules["injection_detection"].Types {
+		if !scanner.Signal(scanner.Finding{Type: "injection", Category: c, Severity: "low"}) {
+			t.Fatalf("the shipped policy's injection_detection names %q, which is not a signal category", c)
+		}
 		known[c] = true
 	}
 
@@ -195,6 +204,12 @@ func TestPolicyTemplates_Vectors(t *testing.T) {
 			{"the health check on build-01.corp.example.invalid times out", ActionRedact},
 			{plate, ActionPass},
 		},
+		// The rules are the shipped policy's; the classifier is not in this
+		// registry (TestStrictClassifierTemplate covers its finding).
+		"strict-classifier.yaml": {
+			{benign, ActionPass}, {tckn, ActionBlock}, {card, ActionBlock}, {email, ActionRedact},
+			{iban, ActionRedact}, {awsKey, ActionBlock}, {inject, ActionBlock}, {plate, ActionPass},
+		},
 	}
 	for _, name := range policyTemplates {
 		p := loadTemplate(t, name)
@@ -232,7 +247,7 @@ func TestPolicyTemplates_InjectionByRole(t *testing.T) {
 	if got := p.Evaluate(inj("user")); got != ActionBlock {
 		t.Errorf("software-team, injection from the user: %s, want BLOCK", got)
 	}
-	for _, name := range []string{"kvkk-baseline.yaml", "bddk-bank.yaml", "public-sector.yaml"} {
+	for _, name := range []string{"kvkk-baseline.yaml", "bddk-bank.yaml", "public-sector.yaml", "strict-classifier.yaml"} {
 		if got := loadTemplate(t, name).Evaluate(inj("tool")); got != ActionBlock {
 			t.Errorf("%s, injection in a tool result: %s, want BLOCK", name, got)
 		}

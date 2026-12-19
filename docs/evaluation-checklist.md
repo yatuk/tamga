@@ -102,7 +102,9 @@ Start in observation, then tighten.
    `TAMGA_MOCK_UPSTREAM=true` if no provider key is to be used yet.
 2. Start from the template closest to you
    ([policy templates](policy-templates.md): `kvkk-baseline`, `bddk-bank`,
-   `public-sector`, `software-team`) and change what the page says to change.
+   `public-sector`, `software-team`, or `strict-classifier` for the inline
+   classifier on top of the shipped rules) and change what the page says to
+   change.
 3. For monitor mode, use a policy whose rules are `WARN` or `LOG`: both
    forward the request unchanged and record what was found. A complete
    example, with `scan.default_action: LOG`, is step 2 in
