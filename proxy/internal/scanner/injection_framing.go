@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 )
 
@@ -107,9 +108,17 @@ func withChunkFraming(ctx context.Context, sf *segmentFraming, c chunk) context.
 	return context.WithValue(ctx, chunkFramingKey{}, chunkFraming{sf, c})
 }
 
+// framingReadKey carries a flag that framingFor sets: the scan cache gives
+// it to a scan, and keys the answer on the framing only when the scan read
+// it (cachedScanIn).
+type framingReadKey struct{}
+
 // framingFor returns the framing of text: its segment's, when the context
 // says text is a chunk of one, or else the text's own.
 func framingFor(ctx context.Context, text string) framing {
+	if read, ok := ctx.Value(framingReadKey{}).(*atomic.Bool); ok {
+		read.Store(true)
+	}
 	if cf, ok := ctx.Value(chunkFramingKey{}).(chunkFraming); ok && cf.seg.text[cf.chunk.start:cf.chunk.end] == text {
 		return cf.seg.get().clip(cf.chunk.start, cf.chunk.end)
 	}

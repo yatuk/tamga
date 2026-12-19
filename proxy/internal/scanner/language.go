@@ -196,7 +196,7 @@ func (s *LanguageScanner) judge(ctx context.Context, det langid.Detector, spec L
 	cached := len(text) >= scanCacheMinBytes && maxLetters == languageSegmentLetters
 	if cached {
 		key = scanCacheKey{scanner: LanguageFindingType, rules: fp, sum: contentSum(ctx, []byte(text))}
-		if found, ok := scanCacheGet(key); ok {
+		if found, ok := scanCacheGet(key, nil); ok {
 			if len(found) == 0 {
 				return nil, 0
 			}
@@ -210,7 +210,7 @@ func (s *LanguageScanner) judge(ctx context.Context, det langid.Detector, spec L
 		if f != nil {
 			store = []Finding{*f}
 		}
-		scanCachePut(key, store)
+		scanCachePut(key, store, nil)
 	}
 	return f, reading.Read
 }
