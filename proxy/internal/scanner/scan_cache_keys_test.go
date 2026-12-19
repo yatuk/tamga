@@ -160,8 +160,12 @@ func TestScanCache_RequestsMatchAnUncachedScan(t *testing.T) {
 			}
 		}
 	}
-	if len(rows) > 144 {
-		rows = rows[:144]
+	limit := 144
+	if raceDetector {
+		limit = 36 // the race detector makes each scan many times slower
+	}
+	if len(rows) > limit {
+		rows = rows[:limit]
 	}
 	roles := []extract.Role{extract.RoleSystem, extract.RoleUser, extract.RoleAssistant, extract.RoleTool}
 	build := func(offset int, from, n int) []extract.Segment {
