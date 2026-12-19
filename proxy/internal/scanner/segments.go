@@ -709,7 +709,9 @@ func (r *Registry) scanAcrossSegments(ctx context.Context, segs []extract.Segmen
 		if end-start >= 2 {
 			joined := []byte(strings.Join(parts[start:end], "\n"))
 			for _, s := range scanners {
-				found, err := s.Scan(ctx, joined)
+				// The same run comes back whole in every later turn of an
+				// agent's session (scan_cache.go).
+				found, err := cachedScanIn(ctx, s, joined, "across:"+string(segs[start].Role))
 				if err != nil {
 					deg.note(s.Name(), DegradedError, err)
 				}
