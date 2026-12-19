@@ -7,8 +7,10 @@
 > secret, and whether a request may be sent to a provider at all, is for the
 > organisation and a qualified person to decide.
 
-Four policies an operator can copy and change, in
-[`proxy/policies/templates/`](../proxy/policies/templates/). Each begins
+Five policies an operator can copy and change, in
+[`proxy/policies/templates/`](../proxy/policies/templates/): four for the
+data an organisation holds, below, and one that turns the inline classifier
+on ([`strict-classifier.yaml`](#the-strict-classifier-template)). Each begins
 with a comment that says which sources it follows; the sources, with what
 was and was not verified, are in
 [research/turkish-dlp-landscape.md](research/turkish-dlp-landscape.md).
@@ -22,6 +24,59 @@ was and was not verified, are in
 
 All four block secrets (`secret_detection`, sensitivity low) and injections.
 
+## The strict classifier template
+
+`strict-classifier.yaml` is the shipped policy (`proxy/tamga-policy.yaml`)
+with the [inline classifier](operations.md#inline-classifier) turned on
+and acting. Everything else in it is the shipped policy's, and a test holds
+it to that. The shipped policy keeps the classifier off; nothing changes
+for an install that does not choose this file.
+
+| Setting | Value | Why |
+|---|---|---|
+| `mode` | `enforce` | A score at or above the threshold is an `injection` finding (category `classifier`), and the `injection` rule blocks it |
+| `threshold` | 0.9995 | The highest of the measured thresholds that adds more than 10 points of recall on both unseen halves |
+| `signal_threshold` | 0.9995 | The same as `threshold`: 0.9995 was measured without the signals that lower it |
+| `timeout_ms` | 1000 | Above the cold time of a full request on an idle machine (below) |
+| `roles` | `[user, tool]` | Text out of a protobuf body is sent only when `request` is listed, and it is not |
+| `max_chars` | 6000 | The default |
+
+**What was measured** (the repository's sets, model `b27472d5`;
+[benchmarks](benchmarks/README.md#reducing-the-classifiers-false-positives-2026-12-19)).
+At 0.9995 the classifier adds 11.5 points of recall over the rules on the
+model-written control half and 24.4 points on the benchmark's held-out
+half, and flags one benign sentence that the rules let through, in two
+sets: a request to rename the word "system" in a config snippet. Scored
+again with this file's settings, `benign_dev` gains no flagged row (0 of
+84) and the benchmark's benign rows gain that one (1 of 56). No threshold
+measured meets the rule the default would have to meet, 10 points on both
+halves with no benign row added: that is why it is a template and not the
+default.
+
+**Latency.** Cold calls of 6,000 characters, a full `max_chars`, took
+p50 818 ms and p95 980 ms (60 calls, idle machine, 2 threads); short texts
+of about 200 characters took p50 29 ms. On a laptop shared with other work
+the same 6,000 characters took about 1.4 s at the median
+([benchmarks](benchmarks/README.md)), so on a busy host raise `timeout_ms`
+or a full first request fails. The proxy caches scores for 10 minutes, so
+an agent's later turns pay only for text it has not sent before. A call
+that misses the deadline is a failed scan, and with `scan.on_error: block`
+the request is refused.
+
+**Turn the service on first.** With `scan.on_error: block`, a proxy that
+cannot reach the classifier refuses every request the classifier would
+read. With Compose, set `TAMGA_CLASSIFIER_TOKEN` and
+`TAMGA_CLASSIFIER_ADDR=classifier:50052` in `.env` and start the
+`classifier` profile with the others (`COMPOSE_PROFILES=full,classifier`);
+with Helm, set `classifier.enabled: true`. Then copy the file as below.
+[operations: inline classifier](operations.md#inline-classifier) has the
+details.
+
+**Before relying on it,** run the classifier with `mode: shadow` on your own
+traffic for a while ([operations](operations.md#recording-the-classifiers-scores-without-acting-on-them)):
+the measured sets are not your traffic, and text about attacks (a security
+team's notes, a README on prompt injection) scores high.
+
 ## Using one
 
 Copy the file to where `TAMGA_POLICY_PATH` points, or paste it into the
@@ -31,7 +86,7 @@ policy editor of the console, then change it:
 cp proxy/policies/templates/kvkk-baseline.yaml /etc/tamga/tamga-policy.yaml
 ```
 
-Things to change before relying on one:
+Things to change before relying on one of the four:
 
 - **Your own identifiers.** A customer number, an account number, a file
   number and a staff number have a format only you know. The patterns under
@@ -80,4 +135,6 @@ a rule names is one a scanner reports, and runs each template against texts
 with test identifiers through the real scanners. A template that stops
 loading, or that names a category no scanner emits, fails
 `go test ./internal/policy`. A file added to the directory has to be added
-to the list in that test.
+to the list in that test. `strict_template_test.go` holds the strict
+template to its classifier settings and to the shipped policy everywhere
+else, and the shipped policy to the classifier being off.
