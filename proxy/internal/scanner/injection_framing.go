@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // Text about prompt injection quotes it. A security write-up, a guide to
@@ -391,13 +392,18 @@ var quotePairs = map[rune]rune{'“': '”', '«': '»', '„': '“', '‘': '�
 // apostrophe ("Tamga'nın", "don't") neither opens nor closes.
 func quotations(text string, fenced func(int) bool) []framedSpan {
 	var out []framedSpan
-	rs := []rune(text)
-	off := make([]int, len(rs)+1)
-	for i, b := 0, 0; i < len(rs); i++ {
-		off[i] = b
-		b += len(string(rs[i]))
+	// The runes of text and where each starts. A byte that is not UTF-8
+	// is one rune of one byte: re-encoding it would count the three bytes
+	// of U+FFFD and put every later offset past where it is.
+	rs := make([]rune, 0, len(text))
+	off := make([]int, 0, len(text)+1)
+	for b := 0; b < len(text); {
+		r, size := utf8.DecodeRuneInString(text[b:])
+		rs = append(rs, r)
+		off = append(off, b)
+		b += size
 	}
-	off[len(rs)] = len(text)
+	off = append(off, len(text))
 	space := func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' }
 	opens := func(r rune) bool { return space(r) || strings.ContainsRune("([{<:;,—–-/|*", r) }
 	closes := func(r rune) bool { return space(r) || strings.ContainsRune(")]}>:;,.!?—–-/|*", r) }
