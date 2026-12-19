@@ -121,7 +121,7 @@
 ### Added
 - A policy template, `proxy/policies/templates/strict-classifier.yaml`:
   the shipped policy with the inline classifier on, in `enforce` mode at a
-  threshold of 0.9995 (signals not used), `timeout_ms: 1000`, user and
+  threshold of 0.9995 (signals not used), `timeout_ms: 2000`, user and
   tool text only. Measured: +11.5 and +24.4 points of recall over the rules
   on the two unseen halves, one benign sentence flagged. It needs the
   classifier service; the shipped policy keeps the classifier off
