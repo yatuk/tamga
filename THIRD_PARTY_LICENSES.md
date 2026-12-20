@@ -32,6 +32,7 @@ the others are in the module graph for tests or tools only.
 | github.com/fsnotify/fsnotify | v1.10.1 | BSD-3-Clause | yes | LICENSE |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | yes | LICENSE |
 | github.com/jackc/pgx/v5 | v5.13.0 | MIT | yes | LICENSE |
+| github.com/klauspost/compress | v1.20.5 | Apache-2.0 AND MIT AND BSD-3-Clause | yes | LICENSE |
 | github.com/nats-io/nats.go | v1.56.0 | Apache-2.0 | yes | LICENSE |
 | github.com/pemistahl/lingua-go | v1.4.0 | Apache-2.0 | yes | LICENSE |
 | github.com/prometheus/client_golang | v1.25.0 | Apache-2.0 | yes | LICENSE |
@@ -54,7 +55,7 @@ the others are in the module graph for tests or tools only.
 
 ### Transitive, compiled into the binaries
 
-Modules: 31.
+Modules: 30.
 
 | Licence | Count |
 |---|---|
@@ -62,7 +63,6 @@ Modules: 31.
 | MIT | 10 |
 | BSD-3-Clause | 7 |
 | Apache-2.0 AND BSD-3-Clause | 3 |
-| Apache-2.0 AND MIT AND BSD-3-Clause | 1 |
 
 None outside the permissive set.
 
@@ -77,7 +77,6 @@ None outside the permissive set.
 | github.com/jackc/pgpassfile | v1.0.0 | MIT |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT |
 | github.com/jackc/puddle/v2 | v2.2.3 | MIT |
-| github.com/klauspost/compress | v1.20.2 | Apache-2.0 AND MIT AND BSD-3-Clause |
 | github.com/mattn/go-colorable | v0.1.14 | MIT |
 | github.com/mattn/go-isatty | v0.0.20 | MIT |
 | github.com/munnerz/goautoneg | v0.0.0-20191010083416-a7dc8b61c822 | BSD-3-Clause |
@@ -250,7 +249,7 @@ Licences read from the pip metadata of an environment the requirements were inst
 | pydantic-settings | ==2.16.4 | 2.16.4 | MIT | License-Expression |
 | anthropic | ==2.20.0 | 2.20.0 | Apache-2.0 | License field |
 | presidio-analyzer | ==2.2.364 | 2.2.364 | MIT | License-Expression |
-| spacy | >=3.8.18,<4.0 | 3.8.21 | MIT | License field |
+| spacy | >=3.8.21,<4.0 | 3.8.21 | MIT | License field |
 | asyncpg | ==0.32.0 | 0.32.0 | Apache-2.0 | License-Expression |
 | reportlab | >=5.1.3 | 5.1.3 | BSD-3-Clause | licence file in dist-info (detected; metadata says only "BSD (unspecified)") |
 | httpx | ==0.29.0 | 0.29.0 | BSD-3-Clause | License-Expression |
@@ -289,7 +288,7 @@ Not plainly permissive, unrecognised, not inspected or missing:
 
 | Package | Version | Licence | Read from |
 |---|---|---|---|
-| regex | 2026.12.10 | Apache-2.0 AND CNRI-Python | License-Expression |
+| regex | 2026.12.19 | Apache-2.0 AND CNRI-Python | License-Expression |
 | setuptools | 79.0.1 | MIT AND LGPL AND Apache-2.0 AND BSD-2-Clause AND ISC | licence file in dist-info (detected) |
 
 Required by the above but not installed in the inspected environment (not inspected; some are
@@ -304,9 +303,9 @@ Licences read from the pip metadata of an environment the requirements were inst
 | Package | Declared | Inspected version | Licence (declared) | Read from |
 |---|---|---|---|---|
 | grpcio | ==1.86.1 | 1.86.1 | Apache-2.0 | License-Expression |
-| protobuf | >=7.36.2,<8 | 7.37.0 | BSD-3-Clause | License field |
+| protobuf | >=7.36.2,<8 | 7.37.1 | BSD-3-Clause | License field |
 | onnxruntime | >=1.31.0,<2 | 1.32.0 | MIT | License field |
-| tokenizers | >=0.21,<1 | 0.23.3 | Apache-2.0 | Trove classifier |
+| tokenizers | >=0.23.3,<1 | 0.23.3 | Apache-2.0 | Trove classifier |
 | numpy | >=1.26 | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | License-Expression |
 | structlog | ==26.1.0 | 26.1.0 | MIT OR Apache-2.0 | License-Expression |
 

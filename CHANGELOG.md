@@ -15,6 +15,16 @@
   classifier has dialled this way since v0.9.0. Where the resolver answers
   the TXT query at once, nothing was wrong.
 
+### Changed
+- The proxy moves to `github.com/klauspost/compress` 1.20.5 (was 1.20.2),
+  which reads the zstd and gzip request bodies agents send. Among its fixes:
+  `DecodeAll` preallocates no more than the input can decode to, and decoders
+  no longer keep pointers to decoded inputs. The agent contract and request
+  encoding tests, the decompression-bomb refusal included, pass unchanged.
+- The analyzer requires spacy 3.8.21 or later and the classifier tokenizers
+  0.23.3 or later (the finetune script safetensors 0.8.0); these are the
+  versions the images already installed, so nothing installed changes.
+
 ## v0.10.1 (2026-12-20)
 
 ### Security

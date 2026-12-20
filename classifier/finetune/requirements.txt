@@ -5,4 +5,4 @@
 # have to be confirmed on the first run.
 torch>=2.4
 transformers>=4.48
-safetensors>=0.4
+safetensors>=0.8.0
