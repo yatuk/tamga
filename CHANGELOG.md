@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.10.1 (2026-12-19)
+## v0.10.1 (2026-12-20)
 
 ### Security
 - The analyzer and the classifier move to grpcio 1.86.1, which fixes
