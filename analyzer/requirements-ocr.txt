@@ -13,7 +13,7 @@ pillow==13.0.0
 # opencv-python-headless (Apache-2.0), the largest of its dependencies, pinned
 # here so the image does not change under it. The model files are fetched
 # separately: scripts/fetch_ocr_models.py.
-rapidocr==3.10.0
+rapidocr==3.10.1
 onnxruntime==1.32.0
 opencv-python-headless==5.1.0.95
 
