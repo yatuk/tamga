@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.10.2 (unreleased)
+
+### Fixed
+- The proxy got no answer from the inline classifier under Docker Desktop.
+  grpc-go's DNS resolver looks up a TXT record for `_grpc_config.<host>`
+  before it connects, and Docker Desktop's resolver forwards that query to
+  the host and refuses it after eight seconds: every call on a new
+  connection missed its deadline (150 ms by default, 1 s in the pilot kit's
+  shadow mode), the startup check logged "classifier not reachable", and in
+  shadow mode no score was recorded. The clients for the classifier, the
+  analyzer and the scanner service no longer ask DNS for a service config
+  (`grpc.WithDisableServiceConfig`); the first call takes milliseconds. The
+  classifier has dialled this way since v0.9.0. Where the resolver answers
+  the TXT query at once, nothing was wrong.
+
 ## v0.10.1 (2026-12-20)
 
 ### Security
