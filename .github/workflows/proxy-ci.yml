@@ -117,10 +117,13 @@ jobs:
           cache: true
           cache-dependency-path: proxy/go.sum
       - name: Fuzz scanners
+        # -run='^$': only the fuzz target. Without it every unit test of the
+        # package runs first, in the fuzzing build, and they alone came near
+        # the 10-minute default; the other jobs run them.
         run: |
-          go test -fuzz=FuzzValidLuhn -fuzztime=5m ./internal/scanner/
-          go test -fuzz=FuzzValidTCKN -fuzztime=5m ./internal/scanner/
-          go test -fuzz=FuzzMaskPAN -fuzztime=5m ./internal/scanner/
+          go test -run='^$' -fuzz=FuzzValidLuhn -fuzztime=5m ./internal/scanner/
+          go test -run='^$' -fuzz=FuzzValidTCKN -fuzztime=5m ./internal/scanner/
+          go test -run='^$' -fuzz=FuzzMaskPAN -fuzztime=5m ./internal/scanner/
 
   benchmark-regression:
     name: Benchmark Regression Check
