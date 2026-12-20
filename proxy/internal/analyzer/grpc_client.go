@@ -54,6 +54,10 @@ func NewGRPCClient(_ context.Context, addr string, extra ...grpc.DialOption) (*G
 				"serviceName": "proto.analyzer.v1.AnalyzerService"
 			}
 		}`),
+		// No service config from DNS: grpc-go would otherwise look up a TXT
+		// record for _grpc_config.<host> and connect only when it answers,
+		// which Docker Desktop's resolver takes eight seconds to refuse.
+		grpc.WithDisableServiceConfig(),
 	}
 	conn, err := grpc.NewClient(addr, append(opts, extra...)...)
 	if err != nil {
