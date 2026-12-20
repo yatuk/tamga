@@ -52,6 +52,10 @@ func NewGRPCScannerClient(ctx context.Context, cfg GRPCScannerConfig) (*GRPCScan
 			PermitWithoutStream: true,
 		}),
 		grpc.WithDefaultServiceConfig(`{"loadBalancingPolicy":"round_robin"}`),
+		// No service config from DNS: grpc-go would otherwise look up a TXT
+		// record for _grpc_config.<host> and connect only when it answers,
+		// which Docker Desktop's resolver takes eight seconds to refuse.
+		grpc.WithDisableServiceConfig(),
 		grpc.WithUnaryInterceptor(telemetry.UnaryClientTraceInterceptor()),
 	}
 	conn, err := grpc.NewClient(cfg.Addr, append(opts, cfg.DialOptions...)...)
