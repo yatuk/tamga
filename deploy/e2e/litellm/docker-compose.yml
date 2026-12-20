@@ -13,7 +13,7 @@ name: tamga-litellm-e2e
 services:
   # The fake model, and the place the checks are run from.
   upstream:
-    image: python:3.13-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    image: python:3.15-alpine3.24@sha256:8dd93c7c85ffa0a934cdbc771f47a0ed90866abb0a0a06ecc3a158764db1d9f1
     command: ["python", "/e2e/fake_upstream.py"]
     volumes:
       - ./fake_upstream.py:/e2e/fake_upstream.py:ro
