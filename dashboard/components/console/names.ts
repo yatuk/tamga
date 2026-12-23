@@ -50,12 +50,26 @@ const KIND_NAMES: Record<string, string> = {
   artifactory_key: "Artifactory key",
   url_credentials: "Credentials in a URL",
   language_not_allowed: "Language not allowed",
+  remote_exec: "Order to run a script or a download",
+  remote_exec_mention: "Download-and-run command mentioned",
+  pipe_to_shell: "Download piped to a shell",
+  download_then_run: "File downloaded, then run",
+  encoded_command: "Encoded command",
+  lolbin_fetch: "Download with a system tool",
+  interpreter_fetch_eval: "Download run by an interpreter",
+  decode_to_shell: "Decoded text run in a shell",
+  reverse_shell: "Reverse shell",
+  remote_package_run: "Package run from a URL",
+  quarantine_strip: "Download check removed",
+  persistence_fetch: "Download set to run again",
+  clickfix_lure: "Paste-and-run lure",
+  command_not_read: "Command too long to read",
 };
 
 const TYPE_NAMES: Record<string, string> = {
   pii: "Personal data", secret: "Secret", injection: "Prompt injection", custom: "Custom pattern",
   malicious_link: "Malicious link", output_schema: "Answer schema", language: "Language", tool_destination: "Tool destination",
-  tool_provenance: "Tool call provenance",
+  tool_provenance: "Tool call provenance", remote_exec: "Download-and-run command",
 };
 
 const ROLE_NAMES: Record<string, string> = {
@@ -92,6 +106,11 @@ const KIND_TYPES: Record<string, string> = {
   square_token: "secret", discord_bot_token: "secret", telegram_bot_token: "secret", pypi_token: "secret",
   artifactory_key: "secret", url_credentials: "secret",
   language_not_allowed: "language",
+  remote_exec: "injection", remote_exec_mention: "injection",
+  pipe_to_shell: "remote_exec", download_then_run: "remote_exec", encoded_command: "remote_exec", lolbin_fetch: "remote_exec",
+  interpreter_fetch_eval: "remote_exec", decode_to_shell: "remote_exec", reverse_shell: "remote_exec",
+  remote_package_run: "remote_exec", quarantine_strip: "remote_exec", persistence_fetch: "remote_exec",
+  clickfix_lure: "remote_exec", command_not_read: "remote_exec",
 };
 export const kindType = (category: string) => KIND_TYPES[category] ?? "custom";
 
