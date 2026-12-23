@@ -330,6 +330,9 @@ func (b *litellmHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			texts[j] = req.Texts[i]
 		}
 		ev, outcome = b.evaluateOutput(r.Context(), call, pol, texts, present, toolCalls)
+		if outcome == "" {
+			ev = litellmRemoteExec(r.Context(), pol, ev, toolCalls)
+		}
 	}
 	if outcome != "" {
 		unavailable(outcome)
@@ -648,6 +651,53 @@ func (b *litellmHandler) evaluateOutput(ctx context.Context, call *scanCall, pol
 		ev.rewritten = rewritten
 	}
 	return ev, ""
+}
+
+// litellmRemoteExec adds to the verdict on an answer what agents.remote_exec
+// finds in its tool calls (remote_exec.go): a command that downloads code
+// and runs it. It is read with output_rules on or off, as on the proxy
+// path.
+func litellmRemoteExec(ctx context.Context, pol *policy.Policy, ev scanEval, toolCalls []json.RawMessage) scanEval {
+	set, on := pol.RemoteExecSettings()
+	if !on || len(toolCalls) == 0 {
+		return ev
+	}
+	raw, err := json.Marshal(map[string]interface{}{
+		"choices": []map[string]interface{}{{"index": 0, "message": scanWireMessage{Role: string(extract.RoleAssistant), ToolCalls: toolCalls}}},
+	})
+	if err != nil {
+		return ev
+	}
+	res, ok := extract.ExtractResponse(scanProvider, raw)
+	if !ok {
+		return ev
+	}
+	rx := remoteExecWith(ctx, set)
+	found, act := rx.segmentFindings(res.Segments)
+	if len(found) == 0 {
+		return ev
+	}
+	for i := range found {
+		if rest, ok := strings.CutPrefix(found[i].Path, answerPath+".tool_calls"); ok {
+			found[i].Path = "tool_calls" + rest
+		}
+	}
+	ev.findings = append(ev.findings, found...)
+	if outputActionRank(string(act)) > outputActionRank(string(ev.action)) {
+		ev.action = act
+	}
+	rules := ev.actionOf
+	ev.actionOf = func(f scanner.Finding) policy.Action {
+		if f.Type == scanner.RemoteExecFindingType {
+			return rx.actionOf(f)
+		}
+		if rules == nil {
+			return policy.ActionPass
+		}
+		return rules(f)
+	}
+	ev.headers = append(ev.headers, [2]string{remoteExecHeader, strings.ToLower(string(act))})
+	return ev
 }
 
 // answerPath is where the extractor finds the message of an answer
