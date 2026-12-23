@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.10.2 (unreleased)
+## v0.10.2 (2026-12-23)
 
 ### Security
 - Tamga looks for an agent being made to download and run code, after the
@@ -22,7 +22,7 @@
     ([details](docs/agents.md#download-and-run-orders-and-malicious-skills)).
   - It cannot stop what a skill runs on the machine without a model call
     ([limits](docs/threat-model.md#known-limits-of-input-scanning)).
-  - Measured on attacks the rules were not written with: 132 of 230
+  - Measured on attacks the rules were not written with: 133 of 230
     caught (v0.10.1: 22), 8 of 190 benign texts flagged (v0.10.1:
     4), nearly all of them articles that quote an attack
     ([benchmarks](docs/benchmarks/README.md#orders-to-download-and-run-code-2026-12-23)).
