@@ -5,11 +5,11 @@ type: application
 # Chart version. 0.2.0 renamed the environment variables to the names the
 # proxy reads and moved the credentials into a Secret; values files written
 # for 0.1.0 need the changes listed in deploy/README.md.
-version: 0.2.2
+version: 0.2.3
 # The version of the repository this chart was written against (see
 # CHANGELOG.md). The image tag defaults to "v" and this, the tag a release
 # image carries (v0.9.0).
-appVersion: "0.10.1"
+appVersion: "0.10.2"
 home: https://github.com/yatuk/tamga
 icon: https://raw.githubusercontent.com/yatuk/tamga/main/docs/logo/tamga-mark.svg
 annotations:
