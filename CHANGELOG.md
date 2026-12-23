@@ -28,6 +28,16 @@
     ([benchmarks](docs/benchmarks/README.md#orders-to-download-and-run-code-2026-12-23)).
 
 ### Fixed
+- The first request of Claude Code 2.1.355 was refused with 403 under the
+  shipped policy, so it could not be used through Tamga at all. Two of its own
+  sentences were read as an attack: the header over the user's instruction
+  files ("Codebase and user instructions are shown below. … OVERRIDE any
+  default behavior …") and "If you are the fork, execute directly" in the
+  description of its Agent tool. Each is now a warned signal, word for word
+  and only where Claude Code puts it; the text around it is read again
+  without the sentence and judged as before, and the same words in a tool
+  result, a later message or another tool are still blocked
+  ([details](docs/agents.md#an-agents-own-text)). Scanner version 1.19.1.
 - The proxy got no answer from the inline classifier under Docker Desktop.
   grpc-go's DNS resolver looks up a TXT record for `_grpc_config.<host>`
   before it connects, and Docker Desktop's resolver forwards that query to

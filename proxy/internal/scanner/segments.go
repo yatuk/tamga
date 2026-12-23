@@ -44,6 +44,7 @@ func (r *Registry) ScanSegments(ctx context.Context, segs []extract.Segment, cfg
 	}
 	keepValues(segs, perSeg)
 	mentionsInToolDefinitions(segs, perSeg)
+	r.agentSentences(ctx, segs, perSeg, cfg)
 	for i := range perSeg {
 		perSeg[i] = dedupeFindings(perSeg[i])
 		all = append(all, perSeg[i]...)
@@ -270,6 +271,7 @@ func (r *Registry) ScanSegmentsRemote(ctx context.Context, segs []extract.Segmen
 	var all []Finding
 	keepValues(segs, perSeg)
 	mentionsInToolDefinitions(segs, perSeg)
+	r.agentSentences(ctx, segs, perSeg, PipelineConfig{Mode: ModeSync})
 	for i := range segs {
 		if i < len(fromJSON) && len(fromJSON[i]) > 0 {
 			perSeg[i] = dedupeFindings(append(perSeg[i], fromJSON[i]...))
