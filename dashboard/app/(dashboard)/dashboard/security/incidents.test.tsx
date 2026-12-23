@@ -71,14 +71,18 @@ describe("the incident queue", { timeout: 20_000 }, () => {
     expect(query.get("limit")).toBe("200");
   });
 
-  it("states the proxy's counts of the whole window, and that the rows are the latest of them", async () => {
+  it("states the proxy's counts of the whole window on the switches, and that the rows are the latest of them", async () => {
     proxy();
     show();
-    const lede = await screen.findByText(/^The proxy acted on/);
-    expect(lede).toHaveTextContent(
-      "The proxy acted on 5,752 requests in the last 7 days: 1,203 stopped, 4,518 redacted, 31 warned. The latest 200 of 5,752 are listed, newest first.",
-    );
-    expect(screen.getByText("Latest 200 of 5,752")).toBeInTheDocument();
+    // The counts moved out of the sentence and into the switch that filters by them.
+    expect(await screen.findByRole("tab", { name: "All 5,752" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Stopped 1,203" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Redacted 4,518" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Warned 31" })).toBeInTheDocument();
+    // A kind the window holds none of is not offered.
+    expect(screen.queryByRole("tab", { name: /^Routed/ })).toBeNull();
+    expect(screen.getByText(/^Requests the proxy stopped, redacted, routed or warned about in the last 7 days, newest first\./)).toBeInTheDocument();
+    expect(await screen.findByText("Latest 200 of 5,752")).toBeInTheDocument();
     // 200 rows are on the page; nothing calls that the number of incidents.
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(201);
     expect(screen.queryByText(/200 most recent|of 200 shown|67 of them/)).toBeNull();
@@ -87,13 +91,19 @@ describe("the incident queue", { timeout: 20_000 }, () => {
   it("asks again for one kind alone, so its list is the latest of that kind", async () => {
     const asked = proxy();
     show();
-    await screen.findByRole("table");
-    await userEvent.click(screen.getByRole("tab", { name: "Stopped" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Stopped 1,203" }));
     expect(await screen.findByText("Latest 200 of 1,203")).toBeInTheDocument();
     expect(asked.map((search) => new URLSearchParams(search).get("action")).sort()).toEqual(["BLOCK", "BLOCK,ROUTE,REDACT,STRIP,WARN"]);
-    // The sentence above still counts the whole queue.
-    expect(screen.getByText(/^The proxy acted on/)).toHaveTextContent("5,752 requests");
-    expect(screen.getByText(/^The proxy acted on/)).toHaveTextContent("The latest 200 of 1,203 are listed");
+    // The switches still count the whole queue.
+    expect(screen.getByRole("tab", { name: "All 5,752" })).toBeInTheDocument();
+  });
+
+  it("lets a kind the old switch did not offer be picked alone: warned", async () => {
+    const asked = proxy();
+    show();
+    await userEvent.click(await screen.findByRole("tab", { name: "Warned 31" }));
+    expect(await screen.findByText("31 listed")).toBeInTheDocument();
+    expect(asked.map((search) => new URLSearchParams(search).get("action"))).toContain("WARN");
   });
 
   it("says a search looks through the listed rows only, when there are more than are listed", async () => {
@@ -114,17 +124,20 @@ describe("the incident queue", { timeout: 20_000 }, () => {
       ),
     );
     show();
-    expect(await screen.findByText(/^The proxy acted on/)).toHaveTextContent(
-      "The proxy acted on 3 requests in the last 7 days: 1 stopped, 2 redacted. They are listed newest first.",
-    );
-    expect(screen.getByText("3 listed")).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "All 3" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Stopped 1" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Redacted 2" })).toBeInTheDocument();
+    expect(await screen.findByText("3 listed")).toBeInTheDocument();
   });
 
   it("counts nothing itself when the proxy sends no counts by action", async () => {
     // A proxy older than the field: the total is still its own.
     server.use(http.get("*/api/v1/events", () => HttpResponse.json({ events: [row(0, "BLOCK"), row(1, "REDACT")], total: 2 })));
     show();
-    expect(await screen.findByText(/^The proxy acted on/)).toHaveTextContent("The proxy acted on 2 requests in the last 7 days. They are listed newest first.");
+    // The total is the proxy's; no kind is given a count it did not send.
+    expect(await screen.findByRole("tab", { name: "All 2" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Stopped" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Redacted" })).toBeInTheDocument();
   });
 
   it("says the window is empty, not that nothing was ever stopped", async () => {

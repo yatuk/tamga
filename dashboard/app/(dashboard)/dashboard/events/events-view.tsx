@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Button, Checkbox, CheckboxGroup, DataTableSkeleton, Dropdown } from "@carbon/react";
+import { Button, DataTableSkeleton, Dropdown } from "@carbon/react";
 import { EventTable, useFresh, useOpenEvent } from "@/components/console/events";
 import { PRODUCTIVE } from "@/components/console/motion";
 import { counted, providerName, RANGE_WORDS } from "@/components/console/names";
@@ -9,12 +9,13 @@ import { DataNotice, NoData, PageHead, RangeSwitch } from "@/components/console/
 import { type ActionFilter, useEventsPage } from "./useEventsPage";
 import type { SSEStatus } from "./useLiveEventsStream";
 
-const ACTIONS: [ActionFilter, string][] = [
-  ["block", "Stopped"],
-  ["redact", "Redacted"],
-  ["route", "Routed"],
-  ["warn", "Warned"],
-  ["pass", "Passed"],
+/** Each filter, its word, the mark it carries, and which of the window's totals counts it. */
+const ACTIONS: [ActionFilter, string, string, "blocked" | "redacted" | "routed" | "warned" | "passed"][] = [
+  ["block", "Stopped", "BLOCK", "blocked"],
+  ["redact", "Redacted", "REDACT", "redacted"],
+  ["route", "Routed", "ROUTE", "routed"],
+  ["warn", "Warned", "WARN", "warned"],
+  ["pass", "Passed", "PASS", "passed"],
 ];
 const ANY_PROVIDER = "Any provider";
 const PROVIDERS = ["anthropic", "openai", "gemini", "azure", "bedrock", "mistral", "local", "litellm"];
@@ -72,7 +73,7 @@ export function EventsView() {
         lede={
           windowTotals.all === 0
             ? `Every request the proxy scanned in ${RANGE_WORDS[filters.range]}, newest first. There are none yet.`
-            : `Every request the proxy scanned in ${RANGE_WORDS[filters.range]}, newest first: ${windowTotals.all.toLocaleString("en")} in all, ${windowTotals.blocked.toLocaleString("en")} stopped, ${windowTotals.redacted.toLocaleString("en")} redacted, ${windowTotals.routed > 0 ? `${windowTotals.routed.toLocaleString("en")} routed to an internal model, ` : ""}${windowTotals.passed.toLocaleString("en")} passed untouched.`
+            : `Every request the proxy scanned in ${RANGE_WORDS[filters.range]}, newest first: ${windowTotals.all.toLocaleString("en")} in all.`
         }
       >
         <LiveState status={p.sseStatus} />
@@ -82,17 +83,26 @@ export function EventsView() {
       <DataNotice adminKey={p.adminKey} failed={p.hasError} error={p.error} what="the scanned requests" />
 
       <div className="t-filters">
-        <CheckboxGroup legendText="Only show" orientation="horizontal">
-          {ACTIONS.map(([action, word]) => (
-            <Checkbox
-              key={action}
-              id={`action-${action}`}
-              labelText={word}
-              checked={filters.actions.includes(action)}
-              onChange={() => p.toggleAction(action)}
-            />
-          ))}
-        </CheckboxGroup>
+        {/* One button per kind, with the window's count of it: the counts are the filters. */}
+        <div className="t-toggles">
+          <span className="t-togglelabel" id="only-show">
+            Only show (none picked shows all)
+          </span>
+          <div role="group" aria-labelledby="only-show">
+            {ACTIONS.map(([action, word, mark, key]) => {
+              const on = filters.actions.includes(action);
+              return (
+                <button key={action} type="button" aria-pressed={on} onClick={() => p.toggleAction(action)}>
+                  <span className="t-action" data-action={mark}>
+                    {word}
+                  </span>
+                  {windowTotals.known ? " " : null}
+                  {windowTotals.known ? <span className="t-togglecount">{windowTotals[key].toLocaleString("en")}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <Dropdown
           id="provider"
           titleText="Sent to"
@@ -108,27 +118,30 @@ export function EventsView() {
             Clear filters
           </Button>
         ) : null}
-
-        <span className="t-note t-count">
-          {events.length.toLocaleString("en")} of {total.toLocaleString("en")} loaded
-        </span>
-        {/* The feed counts what has arrived since the list was read; the rows come in when asked for. */}
-        <AnimatePresence initial={false}>
-          {p.liveCount > 0 ? (
-            <motion.div
-              key="new"
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: PRODUCTIVE }}
-            >
-              <Button kind="primary" size="md" onClick={p.showNew}>
-                Show {counted(p.liveCount, "new request")}
-              </Button>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
       </div>
+      {windowTotals.known ? <p className="t-footnote">Each count is the proxy's count of the whole window.</p> : null}
+
+      {/* What arrived since the list was read is said above the rows, not pushed into the filters while you aim at them. */}
+      <AnimatePresence initial={false}>
+        {p.liveCount > 0 ? (
+          <motion.div
+            key="new"
+            className="t-arrivals"
+            role="status"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: PRODUCTIVE }}
+          >
+            <span>
+              <b>{counted(p.liveCount, "new request")}</b> arrived since this list was read.
+            </span>
+            <Button kind="tertiary" size="sm" onClick={p.showNew}>
+              Show {p.liveCount === 1 ? "it" : "them"}
+            </Button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {p.isLoading ? (
         <div style={{ marginTop: "1.5rem" }}>
@@ -148,12 +161,18 @@ export function EventsView() {
           adminKey={p.adminKey}
           empty={filtered ? "No request matches these filters." : "No request went through in this window."}
           after={
-            p.hasNextPage ? (
+            events.length > 0 ? (
               <div className="t-pager">
-                <span className="t-note">{left.toLocaleString("en")} more</span>
-                <Button kind="tertiary" size="sm" onClick={p.loadMore} disabled={p.isFetchingNextPage}>
-                  {p.isFetchingNextPage ? "Loading" : `Load the next ${Math.min(100, left)}`}
-                </Button>
+                <span className="t-note">
+                  {filtered
+                    ? `${events.length.toLocaleString("en")} of the ${counted(total, "request")} that match ${total === 1 ? "is" : "are"} loaded.`
+                    : `${events.length.toLocaleString("en")} of ${counted(total, "request")} loaded.`}
+                </span>
+                {p.hasNextPage ? (
+                  <Button kind="tertiary" size="sm" onClick={p.loadMore} disabled={p.isFetchingNextPage}>
+                    {p.isFetchingNextPage ? "Loading" : `Load the next ${Math.min(100, left)}`}
+                  </Button>
+                ) : null}
               </div>
             ) : null
           }

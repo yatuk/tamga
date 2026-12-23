@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -254,6 +254,7 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
   // pool that could not take it.
   const routePool = event.route_pool ?? detail.data?.route_pool;
   const routed = event.action === "ROUTE";
+  const [raw, setRaw] = useState(false);
 
   return (
     // Keyed by request: choosing another row replaces the content with a short
@@ -270,13 +271,16 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
           <h2>{lead ? kindName(lead.category) : "Nothing was found"}</h2>
           <p className="t-note" style={{ marginTop: "0.25rem" }}>
             {dayLabel(event.timestamp)}, {clockTime(event.timestamp)}. {providerName(event.provider)}
-            {event.model ? `, ${event.model}` : ""}.
+            {event.model ? `, ${event.model}` : ""}.{findings.length > 1 ? ` ${findings.length} findings.` : ""}
           </p>
         </div>
         <IconButton kind="ghost" size="sm" label="Close" align="left" onClick={onClose}>
           <Close />
         </IconButton>
       </header>
+
+      {/* What the analyst does with it comes first, above the evidence, so it is never below the fold. */}
+      {untouched(event.action) ? null : <Triage requestId={event.request_id} adminKey={adminKey} />}
 
       {findings.length > 0 ? (
         <section>
@@ -305,8 +309,6 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
           ))}
         </section>
       ) : null}
-
-      {untouched(event.action) ? null : <Triage requestId={event.request_id} adminKey={adminKey} />}
 
       <section>
         <h3>Request</h3>
@@ -343,11 +345,25 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
         </div>
       </section>
 
+      {/* The raw record is for when the summary above is not enough: it waits behind a button. */}
       <section style={{ borderBottom: 0 }}>
-        <h3>Event as recorded</h3>
-        <CodeSnippet type="multi" feedback="Copied" maxCollapsedNumberOfRows={8} wrapText>
-          {JSON.stringify(detail.data ?? event, null, 2)}
-        </CodeSnippet>
+        <h3 id={`recorded-${event.request_id}`}>Event as recorded</h3>
+        <Button
+          kind="tertiary"
+          size="md"
+          aria-expanded={raw}
+          aria-controls={raw ? `recorded-body-${event.request_id}` : undefined}
+          onClick={() => setRaw((r) => !r)}
+        >
+          {raw ? "Hide the event as recorded" : "Show the event as recorded (JSON)"}
+        </Button>
+        {raw ? (
+          <div id={`recorded-body-${event.request_id}`} style={{ marginTop: "0.75rem" }}>
+            <CodeSnippet type="multi" feedback="Copied" maxCollapsedNumberOfRows={8} wrapText>
+              {JSON.stringify(detail.data ?? event, null, 2)}
+            </CodeSnippet>
+          </div>
+        ) : null}
       </section>
     </motion.div>
   );

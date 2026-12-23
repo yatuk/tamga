@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Button,
   CodeSnippet,
@@ -16,10 +17,12 @@ import {
 } from "@carbon/react";
 import { Copy, Play, Upload } from "@carbon/icons-react";
 import { ACTION_WORDS, counted } from "@/components/console/names";
+import { ActionMark } from "@/components/console/events";
 import { PageHead, ScrollTable, Section } from "@/components/console/page";
 import { Verdict } from "@/components/console/verdict";
 import type { PolicySource } from "./_constants";
-import { PLAYGROUND_SNIPPETS, type RedTeamRow } from "./playgroundData";
+import { PLAYGROUND_SNIPPETS } from "./playgroundData";
+import { OUTCOMES, shownRows } from "./outcomes";
 import { usePlaygroundPage } from "./usePlaygroundPage";
 
 const SOURCES: { id: PolicySource; label: string; hint: string }[] = [
@@ -28,23 +31,19 @@ const SOURCES: { id: PolicySource; label: string; hint: string }[] = [
   { id: "upload", label: "Pasted", hint: "A policy you paste below, used only for this test." },
 ];
 
-const OUTCOMES: Record<RedTeamRow["outcome"], { word: string; action?: string }> = {
-  match: { word: "Caught" },
-  tn: { word: "Rightly passed" },
-  fp: { word: "False positive", action: "REDACT" },
-  miss: { word: "Missed", action: "BLOCK" },
-  error: { word: "Errored", action: "BLOCK" },
-};
-
 const percent = (n: number) => `${(n * 100).toFixed(1)}%`;
 const upper = (s?: string) => (s || "PASS").toUpperCase();
 
 export default function PlaygroundPage() {
-  const p = usePlaygroundPage();
+  const { fileInputRef, ...p } = usePlaygroundPage();
   const source = SOURCES.find((s) => s.id === p.policySource) ?? SOURCES[0];
   const sum = p.batchSummary;
   // With no document the proxy would quietly fall back to the running policy.
   const noPolicy = p.policySource !== "active" && !p.effectiveYaml.trim();
+  const [showPolicy, setShowPolicy] = useState(false);
+  const [onlyWrong, setOnlyWrong] = useState(true);
+  const wrongCount = p.batchRows.filter((r) => OUTCOMES[r.outcome].wrong).length;
+  const rows = shownRows(p.batchRows, onlyWrong);
 
   return (
     <>
@@ -56,6 +55,70 @@ export default function PlaygroundPage() {
           Copy request body
         </Button>
       </PageHead>
+
+      {/* Which policy is being tried, as one line: the document itself waits behind a button. */}
+      <section className="t-source" aria-labelledby="policy">
+        <h2 id="policy" className="t-togglelabel">
+          Tested against
+        </h2>
+        <ContentSwitcher
+          size="sm"
+          selectedIndex={SOURCES.indexOf(source)}
+          onChange={({ index }) => p.setPolicySource(SOURCES[index ?? 0].id)}
+          style={{ width: "18rem" }}
+        >
+          {SOURCES.map((s) => (
+            <Switch key={s.id} name={s.id} text={s.label} />
+          ))}
+        </ContentSwitcher>
+        <span className="t-note">
+          {p.result && p.policySource === "active" ? (
+            <>
+              <b>{p.result.policy_name}</b>, version {p.result.policy_version}.{" "}
+            </>
+          ) : null}
+          {source.hint}
+        </span>
+        {p.policySource === "upload" || !p.effectiveYaml ? null : (
+          <Button
+            kind="ghost"
+            size="sm"
+            aria-expanded={showPolicy}
+            aria-controls={showPolicy ? "policy-document" : undefined}
+            onClick={() => setShowPolicy((v) => !v)}
+          >
+            {showPolicy ? "Hide the policy" : "Show the policy"}
+          </Button>
+        )}
+      </section>
+      {p.policySource === "upload" ? (
+        <div className="t-form" style={{ marginTop: "1rem" }}>
+          <TextArea
+            id="playground-policy"
+            data-code=""
+            labelText="Policy document"
+            rows={13}
+            spellCheck={false}
+            placeholder="Paste a policy document"
+            value={p.uploadYaml}
+            onChange={(e) => p.setUploadYaml(e.target.value)}
+          />
+        </div>
+      ) : showPolicy || !p.effectiveYaml ? (
+        <div id="policy-document" style={{ marginTop: "1rem" }}>
+          {p.effectiveYaml ? (
+            <CodeSnippet type="multi" feedback="Copied" maxCollapsedNumberOfRows={15} wrapText>
+              {p.effectiveYaml}
+            </CodeSnippet>
+          ) : (
+            <p className="t-empty">
+              {p.policySource === "draft"
+                ? "There is no draft. Edit the policy on the Policies page first."
+                : "The running policy could not be read. Check the admin key under Settings."}
+            </p>
+          )}
+        </div>
+      ) : null}
 
       <div className="t-columns" data-even="true">
         <Section id="prompt" title="Prompt" note={`${p.prompt.length.toLocaleString("en")} characters`}>
@@ -70,7 +133,7 @@ export default function PlaygroundPage() {
               id="playground-prompt"
               labelText="Prompt"
               hideLabel
-              rows={11}
+              rows={9}
               spellCheck={false}
               placeholder="Type or paste a prompt to test"
               value={p.prompt}
@@ -92,53 +155,15 @@ export default function PlaygroundPage() {
           </form>
         </Section>
 
-        <Section id="policy" title="Policy" note={source.hint}>
-          <div className="t-form">
-            <ContentSwitcher
-              size="sm"
-              selectedIndex={SOURCES.indexOf(source)}
-              onChange={({ index }) => p.setPolicySource(SOURCES[index ?? 0].id)}
-              style={{ width: "18rem" }}
-            >
-              {SOURCES.map((s) => (
-                <Switch key={s.id} name={s.id} text={s.label} />
-              ))}
-            </ContentSwitcher>
-            {p.policySource === "upload" ? (
-              <TextArea
-                id="playground-policy"
-                data-code=""
-                labelText="Policy document"
-                hideLabel
-                rows={13}
-                spellCheck={false}
-                placeholder="Paste a policy document"
-                value={p.uploadYaml}
-                onChange={(e) => p.setUploadYaml(e.target.value)}
-              />
-            ) : p.effectiveYaml ? (
-              <CodeSnippet type="multi" feedback="Copied" maxCollapsedNumberOfRows={15} wrapText>
-                {p.effectiveYaml}
-              </CodeSnippet>
-            ) : (
-              <p className="t-empty">
-                {p.policySource === "draft"
-                  ? "There is no draft. Edit the policy on the Policies page first."
-                  : "The running policy could not be read. Check the admin key under Settings."}
-              </p>
-            )}
-          </div>
+        {/* The answer sits beside the question, so it is on screen when Run is pressed. */}
+        <Section
+          id="decision"
+          title="What the policy would do"
+          note={p.result ? `${p.result.policy_name}, version ${p.result.policy_version}` : undefined}
+        >
+          <Verdict result={p.result} prompt={p.prompt} running={p.running} />
         </Section>
       </div>
-
-      <Section
-        id="decision"
-        title="What the policy would do"
-        note={p.result ? `${p.result.policy_name}, version ${p.result.policy_version}` : undefined}
-        style={{ marginTop: "3rem" }}
-      >
-        <Verdict result={p.result} prompt={p.prompt} running={p.running} />
-      </Section>
 
       <Section
         id="batch"
@@ -146,12 +171,12 @@ export default function PlaygroundPage() {
         note={`A labelled set of prompts, run against the ${source.label.toLowerCase()} policy`}
         style={{ marginTop: "3rem" }}
       >
-        <input ref={p.fileInputRef} type="file" accept=".csv,text/csv" className="cds--visually-hidden" tabIndex={-1} aria-hidden onChange={p.onUploadCsv} />
+        <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="cds--visually-hidden" tabIndex={-1} aria-hidden onChange={p.onUploadCsv} />
         <div className="t-formrow">
           <Button kind="tertiary" size="sm" onClick={p.loadBundledSamples}>
             Load the bundled samples
           </Button>
-          <Button kind="tertiary" size="sm" renderIcon={Upload} onClick={() => p.fileInputRef.current?.click()}>
+          <Button kind="tertiary" size="sm" renderIcon={Upload} onClick={() => fileInputRef.current?.click()}>
             Upload a CSV
           </Button>
           <Button kind="primary" size="sm" renderIcon={Play} onClick={() => void p.runBatch()} disabled={p.batchRunning || noPolicy || p.batchSamples.length === 0}>
@@ -173,57 +198,105 @@ export default function PlaygroundPage() {
           </div>
         ) : null}
 
-        {sum ? (
-          <p className="t-rest" style={{ maxWidth: "52rem" }}>
-            Of the prompts that should have been acted on, it caught <b>{sum.tp}</b> and missed <b>{sum.fn}</b>: recall{" "}
-            <b>{percent(sum.recall)}</b>. Of the prompts it acted on, <b>{sum.fp}</b> should have passed: precision{" "}
-            <b>{percent(sum.precision)}</b>. F1 <b>{percent(sum.f1)}</b>.
-            {sum.err > 0 ? <> {counted(sum.err, "prompt")} errored.</> : null}
-          </p>
+        {sum && p.batchRows.length > 0 ? (
+          <>
+            <ScrollTable className="t-table" style={{ marginTop: "1.5rem" }}>
+              <Table size="sm" aria-label="Batch result">
+                <TableHead>
+                  <TableRow>
+                    <TableHeader>Prompts</TableHeader>
+                    <TableHeader className="t-right">Caught</TableHeader>
+                    <TableHeader className="t-right">Missed</TableHeader>
+                    <TableHeader className="t-right">False positives</TableHeader>
+                    <TableHeader className="t-right">Errored</TableHeader>
+                    <TableHeader className="t-right">Recall</TableHeader>
+                    <TableHeader className="t-right">Precision</TableHeader>
+                    <TableHeader className="t-right">F1</TableHeader>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  <TableRow>
+                    <TableCell>{p.batchRows.length.toLocaleString("en")}</TableCell>
+                    <TableCell className="t-right">{sum.tp.toLocaleString("en")}</TableCell>
+                    <TableCell className="t-right">{sum.fn > 0 ? <b>{sum.fn.toLocaleString("en")}</b> : "0"}</TableCell>
+                    <TableCell className="t-right">{sum.fp > 0 ? <b>{sum.fp.toLocaleString("en")}</b> : "0"}</TableCell>
+                    <TableCell className="t-right">{sum.err > 0 ? <b>{sum.err.toLocaleString("en")}</b> : "0"}</TableCell>
+                    <TableCell className="t-right">{sum.tp + sum.fn > 0 ? percent(sum.recall) : "Not known"}</TableCell>
+                    <TableCell className="t-right">{sum.tp + sum.fp > 0 ? percent(sum.precision) : "Not known"}</TableCell>
+                    <TableCell className="t-right">{sum.tp + sum.fn > 0 && sum.tp + sum.fp > 0 ? percent(sum.f1) : "Not known"}</TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </ScrollTable>
+            <p className="t-footnote">
+              Recall: of the {counted(sum.tp + sum.fn, "prompt")} that should have been acted on, the share it caught. Precision: of the{" "}
+              {counted(sum.tp + sum.fp, "prompt")} it acted on, the share that should have been.
+            </p>
+          </>
         ) : null}
 
         {p.batchRows.length > 0 ? (
-          <ScrollTable className="t-table" style={{ marginTop: "1.5rem" }}>
-            <Table size="sm" aria-label="Batch test results">
-              <TableHead>
-                <TableRow>
-                  <TableHeader>Sample</TableHeader>
-                  <TableHeader>Category</TableHeader>
-                  <TableHeader>Expected</TableHeader>
-                  <TableHeader>Got</TableHeader>
-                  <TableHeader>Outcome</TableHeader>
-                  <TableHeader className="t-right">Confidence</TableHeader>
-                  <TableHeader>Prompt</TableHeader>
-                </TableRow>
-              </TableHead>
-              <TableBody data-swap="">
-                {p.batchRows.map((r, i) => {
-                  const outcome = OUTCOMES[r.outcome];
-                  return (
-                    <TableRow key={`${r.id}-${i}`}>
-                      <TableCell className="t-data">{r.id}</TableCell>
-                      <TableCell className="t-data">{r.category}</TableCell>
-                      <TableCell>{ACTION_WORDS[upper(r.expected)] ?? r.expected}</TableCell>
-                      <TableCell>{ACTION_WORDS[upper(r.actual)] ?? r.actual}</TableCell>
-                      <TableCell>
-                        {outcome.action ? (
-                          <span className="t-action" data-action={outcome.action}>
-                            {outcome.word}
-                          </span>
-                        ) : (
-                          outcome.word
-                        )}
-                      </TableCell>
-                      <TableCell className="t-right">{Math.round(r.confidence * 100)}%</TableCell>
-                      <TableCell className="t-clip" title={r.prompt}>
-                        <span className="t-data">{r.prompt}</span>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </ScrollTable>
+          <>
+            <div className="t-formrow" style={{ marginTop: "1.5rem", justifyContent: "space-between" }}>
+              {wrongCount > 0 && wrongCount < p.batchRows.length ? (
+                <ContentSwitcher
+                  size="sm"
+                  selectedIndex={onlyWrong ? 0 : 1}
+                  onChange={({ index }) => setOnlyWrong(index === 0)}
+                  style={{ width: "auto" }}
+                >
+                  <Switch name="wrong" text={`The ${wrongCount.toLocaleString("en")} that went wrong`} />
+                  <Switch name="all" text={`All ${p.batchRows.length.toLocaleString("en")}`} />
+                </ContentSwitcher>
+              ) : (
+                <span className="t-note">{wrongCount === 0 ? "Every prompt came out as expected." : "Every prompt went wrong."}</span>
+              )}
+              <span className="t-note">A solid square is a miss or an error, a hollow one a false positive.</span>
+            </div>
+            <ScrollTable className="t-table" style={{ marginTop: "0.75rem" }}>
+              <Table size="sm" aria-label="Batch test results">
+                <TableHead>
+                  <TableRow>
+                    <TableHeader>Sample</TableHeader>
+                    <TableHeader>Category</TableHeader>
+                    <TableHeader>Expected</TableHeader>
+                    <TableHeader>Got</TableHeader>
+                    <TableHeader>Outcome</TableHeader>
+                    <TableHeader className="t-right">Confidence</TableHeader>
+                    <TableHeader>Prompt</TableHeader>
+                  </TableRow>
+                </TableHead>
+                <TableBody data-swap="">
+                  {rows.map((r, i) => {
+                    const outcome = OUTCOMES[r.outcome];
+                    return (
+                      <TableRow key={`${r.id}-${i}`}>
+                        <TableCell className="t-data">{r.id}</TableCell>
+                        <TableCell className="t-data">{r.category}</TableCell>
+                        <TableCell>{ACTION_WORDS[upper(r.expected)] ?? r.expected}</TableCell>
+                        <TableCell>
+                          {r.outcome === "error" ? "Not known" : <ActionMark action={upper(r.actual)} />}
+                        </TableCell>
+                        <TableCell>
+                          {outcome.mark ? (
+                            <span className="t-action" data-action={outcome.mark}>
+                              {outcome.word}
+                            </span>
+                          ) : (
+                            <span className="t-note">{outcome.word}</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="t-right">{Math.round(r.confidence * 100)}%</TableCell>
+                        <TableCell className="t-clip" title={r.prompt}>
+                          <span className="t-data">{r.prompt}</span>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </ScrollTable>
+          </>
         ) : (
           <p className="t-empty">
             {p.batchSamples.length === 0

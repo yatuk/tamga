@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { render, renderHook, screen, waitFor } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createElement, useMemo } from "react";
 import { keepPreviousData, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { SecurityEvent } from "@/lib/api/types-core";
@@ -349,5 +350,55 @@ describe("the action of a request", () => {
     render(createElement(ActionMark, { action: "ROUTE" }));
     const mark = screen.getByText("Routed");
     expect(mark).toHaveAttribute("data-action", "ROUTE");
+  });
+});
+
+describe("the open request", () => {
+  const stopped: SecurityEvent = {
+    ...event("req-stopped-1"),
+    action: "BLOCK",
+    findings: [
+      { type: "tool_provenance", category: "tainted_tool_call", severity: "critical", confidence: 0.96, match: "remote_exec", role: "tool" },
+      { type: "malicious_link", category: "link_denied_host", severity: "high", confidence: 0.99, match: "skills-cdn.example.test", role: "tool" },
+    ] as SecurityEvent["findings"],
+    findings_count: 2,
+  };
+  const panel = () =>
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+        <EventTable
+          events={[stopped]}
+          label="Incidents"
+          swapKey="queue"
+          openId={stopped.request_id}
+          open={stopped}
+          onToggle={() => undefined}
+          onClose={() => undefined}
+          adminKey="test-key"
+          empty="The queue is empty."
+        />,
+      ),
+    );
+
+  it("puts triage above the evidence, so its buttons are not below the fold", async () => {
+    panel();
+    const aside = screen.getByRole("complementary", { name: "Request detail" });
+    const triage = within(aside).getByRole("heading", { level: 3, name: "Triage" });
+    const found = within(aside).getByRole("heading", { level: 3, name: "What was found (2)" });
+    expect(triage.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(aside).getByText(/2 findings\.$/)).toBeInTheDocument();
+  });
+
+  it("keeps the event as recorded behind a button until it is asked for", async () => {
+    panel();
+    const aside = screen.getByRole("complementary", { name: "Request detail" });
+    const show = within(aside).getByRole("button", { name: "Show the event as recorded (JSON)" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(aside.querySelector(".cds--snippet")).toBeNull();
+    await userEvent.click(show);
+    expect(within(aside).getByRole("button", { name: "Hide the event as recorded" })).toHaveAttribute("aria-expanded", "true");
+    expect(aside.querySelector(".cds--snippet")).not.toBeNull();
   });
 });
