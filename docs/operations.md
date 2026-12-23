@@ -1233,6 +1233,52 @@ it behaves, buffered and streamed, is in
 The finding is of type `tool_provenance`, category `tainted_tool_call`. It
 cannot be named in `output_rules.redact_on`: a call has no part to mask.
 
+### Download-and-run commands in tool calls
+
+```yaml
+agents:
+  remote_exec:
+    action: BLOCK     # BLOCK, WARN, LOG or off
+    min_risk: high    # high or medium
+```
+
+The shipped policy has the section above. A policy without it reads the
+commands too and only records what it finds (`WARN`), so an upgrade does not
+start blocking under a policy that was written before. It does not depend on
+`output_rules`. The command of each shell-like tool call in an answer is
+checked for code that is downloaded and run. What it reads and what the agent
+sees are in
+[Running agents through Tamga](agents.md#download-and-run-orders-and-malicious-skills).
+
+| Key | Value |
+|---|---|
+| `action` | `BLOCK` (the default inside the section), `WARN`, `LOG` or `off`. Any other value does not load |
+| `min_risk` | `high` (default) or `medium`: the lowest risk the action is taken for. Any other value does not load |
+
+`BLOCK` withholds the answer or ends the stream; `WARN` lets the call through
+and names it in the event and, on a buffered answer, in the
+`X-Tamga-Remote-Exec` header;
+`LOG` records it in the event only. With the defaults a medium-risk command,
+such as a plain `https` pipe to a shell from an unknown host, is recorded as
+`WARN` is. `off` reads nothing. `agents` is a privileged section: only the
+admin role can change it.
+
+Under `BLOCK`, the arguments of a streamed tool call are kept back until the
+call is complete and then sent as they came; text is never kept back. A
+command is read up to 1 MiB: a longer one cannot be judged and is refused
+under `BLOCK` (kind `command_not_read`). An answer in a content encoding the
+proxy cannot read is refused with 502 under `BLOCK`, as with `output_rules`.
+
+Not read, and passed on:
+
+- Cursor's own protocol, Bedrock's event streams, and other streaming types
+  that are not server-sent events. Counted in
+  `tamga_scan_degraded_total{reason="remote_exec_answer_unread"}`.
+- A single streamed event over 1 MiB, counted with the reason
+  `remote_exec_event_unread`, and a buffered answer over 8 MiB.
+- An answer to a request whose body declares no tools, which includes tools
+  that a stored prompt or cached content brings in at the provider.
+
 ### Limits on patterns and settings
 
 Patterns in the policy and in the patterns API are written by whoever can
