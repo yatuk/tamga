@@ -106,7 +106,14 @@ package scanner
 // languages (injection_remote_words.go). One only shown or explained is the signal
 // remote_exec_mention, and one a tool description or system prompt warns
 // against stays a mention. A request a build of 1.18.0 passed can be blocked.
-const ScannerVersion = "1.19.0"
+// 1.19.1 (2026-12-23): two sentences of Claude Code 2.1.355 that its first
+// request was refused for (injection_agentsentence.go). The header over the
+// user's instruction files, at the start of the first text of the first user
+// message, and "If you are the fork, execute directly ..." in the description
+// of its Agent tool are quoted_injection signals when the text read without
+// that exact sentence has no verdict of the same category. Everything around
+// them, and the same words anywhere else, are judged as in 1.19.0.
+const ScannerVersion = "1.19.1"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
