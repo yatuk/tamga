@@ -699,6 +699,41 @@ html {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* A row that opens its request: the whole row is the link, and hovers as a row that opens a panel does. */
+.tamga .t-queue li:has(> a) {
+  display: block;
+  padding: 0;
+}
+.tamga .t-queue li > a {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) fit-content(40%);
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.5rem;
+  color: var(--cds-text-primary);
+  text-decoration: none;
+}
+.tamga .t-queue li > a:hover {
+  background: var(--tamga-hover);
+}
+.tamga .t-queue li > a:focus-visible {
+  outline: 2px solid var(--tamga-ink);
+  outline-offset: -2px;
+}
+.tamga .t-queue li > a > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The statement with what to look at next beside it, in place of the facts: the two read side by side. */
+.tamga .t-statement[data-beside="true"] {
+  grid-template-columns: minmax(0, 9fr) minmax(0, 7fr);
+}
+/* Findings grouped by scanner family: each group's name and total over its own short table. */
+.tamga .t-family h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
 
 /* Days as bars. */
 .tamga .t-days {
@@ -1177,6 +1212,7 @@ html {
 /* The console is a desk tool, but a narrow window should still read. */
 @media (max-width: 72rem) {
   .tamga .t-statement,
+  .tamga .t-statement[data-beside="true"],
   .tamga .t-columns,
   .tamga .t-columns[data-even="true"] {
     grid-template-columns: minmax(0, 1fr);
@@ -1246,6 +1282,73 @@ html {
 }
 .tamga .t-live .t-dot {
   color: var(--cds-text-primary);
+}
+/* The kinds of action as toggles, each with the window's count of it.
+   Pressed is the ink button; the mark inside it turns to the sheet, so no
+   meaning colour sits on ink. */
+.tamga .t-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.tamga .t-togglelabel {
+  font-size: 0.75rem;
+  color: var(--cds-text-secondary);
+}
+.tamga .t-toggles [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+}
+.tamga .t-toggles button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  margin-left: -1px;
+  padding: 0 1rem;
+  border: 1px solid var(--tamga-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tamga-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.tamga .t-toggles button:first-child {
+  margin-left: 0;
+}
+.tamga .t-toggles button:hover {
+  background: var(--tamga-hover);
+}
+.tamga .t-toggles button:focus-visible {
+  position: relative;
+  outline: 2px solid var(--tamga-ink);
+  outline-offset: 1px;
+}
+.tamga .t-toggles button[aria-pressed="true"] {
+  background: var(--tamga-ink);
+  color: var(--tamga-sheet);
+}
+.tamga .t-toggles button[aria-pressed="true"] .t-action {
+  color: var(--tamga-sheet);
+}
+.tamga .t-togglecount {
+  font-variant-numeric: tabular-nums;
+}
+/* New requests that arrived while the list was on screen: one line above the rows, on the hover ground between ink rules. */
+.tamga .t-arrivals {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 0.5rem;
+  background: var(--tamga-hover);
+  box-shadow: inset 0 1px 0 var(--tamga-ink), inset 0 -1px 0 var(--tamga-ink);
+  font-size: 0.875rem;
+}
+.tamga .t-arrivals b {
+  font-weight: 600;
 }
 .tamga .t-filters .cds--checkbox-group {
   flex-shrink: 0;
@@ -1405,6 +1508,29 @@ html {
 }
 
 /* ── Playground ────────────────────────────────────────────────────── */
+/* Playground: the policy being tried, as one line on the sheet. */
+.tamga .t-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--tamga-sheet);
+  border: 1px solid var(--tamga-rule);
+}
+.tamga .t-source h2 {
+  margin: 0;
+  font-family: var(--tamga-font-text);
+  font-weight: 400;
+}
+.tamga .t-source .t-note b {
+  font-weight: 600;
+  color: var(--cds-text-primary);
+}
+.tamga .t-source .cds--btn--ghost {
+  margin-left: auto;
+}
 .tamga .t-examples {
   display: flex;
   flex-wrap: wrap;

@@ -191,8 +191,9 @@ export function Statement({
   sentence,
   rest,
   below,
-  facts,
+  facts = [],
   factsNote,
+  beside,
 }: {
   loading?: boolean;
   figure: ReactNode;
@@ -205,9 +206,14 @@ export function Statement({
   sentence: ReactNode;
   rest?: ReactNode;
   below?: ReactNode;
-  facts: [label: string, value: ReactNode][];
+  facts?: [label: string, value: ReactNode][];
   /** A line over the facts, for what has to be said of all of them: that they are an earlier answer. */
   factsNote?: ReactNode;
+  /**
+   * Drawn beside the figure in place of the facts: what the reader acts on
+   * next (the Overview's latest stopped requests). The facts then go elsewhere.
+   */
+  beside?: ReactNode;
 }) {
   const list = (
     <dl className="t-facts">
@@ -220,7 +226,7 @@ export function Statement({
     </dl>
   );
   return (
-    <div className="t-statement">
+    <div className="t-statement" data-beside={beside ? "true" : undefined}>
       <div>
         {loading ? (
           <SkeletonText heading width="60%" />
@@ -240,6 +246,8 @@ export function Statement({
       {/* While the figure is on its way so are the facts: none is drawn from a default. */}
       {loading ? (
         <div />
+      ) : beside ? (
+        <div>{beside}</div>
       ) : factsNote ? (
         <div>
           {factsNote}
@@ -248,6 +256,23 @@ export function Statement({
       ) : (
         list
       )}
+    </div>
+  );
+}
+
+/** Facts as a plain list: a label and its value on each line. */
+export function Facts({ facts, note }: { facts: [label: string, value: ReactNode][]; note?: ReactNode }) {
+  return (
+    <div>
+      {note}
+      <dl className="t-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -269,6 +294,8 @@ export function Shares({
   head,
   format = (n) => n.toLocaleString("en"),
   scale = "max",
+  top: given,
+  label,
   empty,
 }: {
   rows: ShareRow[];
@@ -276,13 +303,17 @@ export function Shares({
   format?: (n: number) => string;
   /** Bars relative to the largest row, or to the sum of all rows. */
   scale?: "max" | "sum";
+  /** What a full bar stands for, when several tables share one scale. */
+  top?: number;
+  /** The table's name, where a page has several of them. */
+  label?: string;
   empty: string;
 }) {
   if (rows.length === 0) return <p className="t-empty">{empty}</p>;
   const noted = head.length === 3;
-  const top = scale === "max" ? Math.max(...rows.map((r) => r.value)) : rows.reduce((sum, r) => sum + r.value, 0);
+  const top = given ?? (scale === "max" ? Math.max(...rows.map((r) => r.value)) : rows.reduce((sum, r) => sum + r.value, 0));
   return (
-    <table className="t-kinds">
+    <table className="t-kinds" aria-label={label}>
       <thead>
         <tr>
           <th>{head[0]}</th>
