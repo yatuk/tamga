@@ -601,6 +601,22 @@ Policy'yi kimin değiştirebileceği ve iki kişilik onay
 (`governance.require_dual_control`):
 [Who may change the policy](../operations.md#who-may-change-the-policy).
 
+**İndirip çalıştırma komutları ve kötü amaçlı skill'ler.** Tamga, bir
+ajana kod indirtip çalıştırtma girişimini iki yerde arar. İstekte: skill
+dosyası, araç sonucu ya da araç tanımı içindeki indirip çalıştırma komutları
+ve kurulumda gizlice script çalıştırma emirleri (`injection` türü,
+`remote_exec` kategorisi); README'deki sıradan kurulum satırları
+engellenmez. Yanıtta: modelin kabuk aracına verdiği komut
+(`agents.remote_exec`). Bu denetim `output_rules` gerektirmez. Tamga ile
+gelen policy yüksek riskli komutu engeller, orta riskli olanı kaydeder. Bu
+bölümü olmayan kendi policy'niz hiçbir şeyi engellemez, yalnızca kaydeder.
+Sınır: bir skill'in `!` ile yüklenirken çalışan satırı ve skill içinde
+hazır gelen kod, model çağrısı olmadan yerelde çalışır; hiçbir proxy bunu
+durduramaz. Ayarlar:
+[operations.md](../operations.md#download-and-run-commands-in-tool-calls).
+Kaynaklar: [JFrog](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/),
+[Vercel](https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh).
+
 ## Bulguların saklanması
 
 Tamga istek ve yanıt metnini veritabanına yazmaz. Yazdığı şey isteğin üst

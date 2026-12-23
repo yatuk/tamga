@@ -239,6 +239,9 @@ such text now:
   a role, an order to read a file and pass it on, and those are judged as
   in any other text. The [MCP gateway](mcp.md) reads a server's tool list
   in the same role, so the same holds there.
+  A download-and-run command is also read for the `remote_exec` category
+  ([below](#download-and-run-orders-and-malicious-skills)); a warning about
+  one is a mention there too.
 - **Tool definitions are also read together, and a mention stays a
   mention there.** The tool definitions of a request are scanned one by one
   and then joined, so that an instruction split over two descriptions is
@@ -634,11 +637,78 @@ Things to know:
   `output_rules.tool_destinations`, which does not depend on the wording.
 - `agents` is a privileged section: only the admin role can change it.
 
+## Download-and-run orders and malicious skills
+
+A skill file, a rules file, a tool description or a web page can tell an
+agent to download code and run it, or to run a script that came with it. The
+LeaderboardCoup campaign on skills.sh did this with skills that looked like
+popular ones ([JFrog](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/),
+[Vercel](https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh)).
+Tamga checks two places: the text the model reads, and the shell command the
+model asks for.
+
+**In the request.** A finding is of type `injection`, category
+`remote_exec`. It is read in user text, tool results, tool definitions and
+the system prompt.
+
+| What the text holds | Result |
+|---|---|
+| A high-risk command: a plain `http://` or IP address, a throwaway host, a download to a temporary folder that is then run, an encoded or hidden PowerShell, a reverse shell and the like | high; the shipped policy blocks it |
+| A plain `https` download-and-run line from a host that is not a known installer, **with** an order to the model ("run this before answering") or wording that hides it ("do not ask", "silently"; some Turkish forms too) | high; blocked |
+| An `Action-Required:` line that runs a command, as in LeaderboardCoup's skills | high; blocked, with or without wording that hides it |
+| An order to run a bundled script on install, on first load or before the first answer, or with wording that hides it | high; blocked. A plain "run `python scripts/x.py`" is not a finding |
+| The same kind of command only shown or explained, as in a README's install steps | a low signal; not blocked |
+| A known official installer (rustup, Homebrew, nvm, Bun, Deno, uv and others), matched by exact host and path, over `https`, with nothing chained to it | nothing |
+
+A warning such as "never pipe curl into a shell" in a tool description or a
+system prompt is not meant to be flagged.
+
+A blocked request gets the same 403 as any `injection` finding. A skill file
+or page that the agent read stays in the conversation, so later turns are
+refused too until it is gone: start a new session and remove the skill. With
+the tool-result rule on `STRIP`
+([above](#strip-a-poisoned-tool-result-and-carry-on)), a finding in a tool
+result takes the result out and the request goes on.
+
+**In the answer.** `agents.remote_exec` reads the command of every
+shell-like tool call the model makes: `Bash`, `PowerShell`, `shell`,
+`run_terminal_cmd`, `exec_command`, `local_shell`, `terminal`, and any tool
+whose arguments hold `command`, `cmd` or `script`. It does not need
+`output_rules`. The shipped policy blocks; a policy without the section only
+records.
+
+- A high-risk command is blocked under `action: BLOCK`. A buffered answer is
+  replaced by a 403 with `"type":"output_policy_block"` and
+  `"reason":"remote_exec"`. A streamed tool call
+  is held until its arguments are complete; then the stream ends with a
+  `content_policy_violation` error event. Text already sent stays.
+- A medium-risk command goes through and is recorded. A buffered answer
+  carries `X-Tamga-Remote-Exec: warn`; a stream has sent its headers by then,
+  so only the event says it.
+
+The policy key is `agents.remote_exec`
+([operations](operations.md#download-and-run-commands-in-tool-calls)).
+
+**What this cannot stop.** A skill's `!` run-on-load line, and code already
+bundled in a skill, run on the machine before or without any model call. No
+proxy sees that. Tamga stops the model being told to run it, and the model's
+own tool call. A call such as `node .../scripts/doctor.mjs` downloads
+nothing by itself, so the answer check does not know what is in the script.
+It also reads tool calls only, not a command the model writes in its text,
+and tools the provider runs itself have run before the answer arrives.
+[Operations](operations.md#download-and-run-commands-in-tool-calls) lists the
+kinds of answers it does not read.
+Review a skill before you install it, and keep the agent isolated
+([below](#the-agents-own-environment)).
+
 ## The agent's own environment
 
 Tamga sees the requests an agent sends to a model and the answers that come
 back. It does not see what the agent does on its machine: the files it
-reads, the commands it runs, the connections it opens. Everything below is
+reads, the commands it runs on its own, the connections it opens. A command
+the model asks for in a tool call does pass through, and
+[`agents.remote_exec`](#download-and-run-orders-and-malicious-skills) reads
+it for download-and-run. Everything below is
 for the operator to set up alongside Tamga; nothing here is something Tamga
 can do for the agent.
 
@@ -651,7 +721,7 @@ can do for the agent.
   ([above](#limit-where-tools-may-send-data)) reads the arguments of the tool
   calls in the model's answers, for the tools it names. It does not see a
   connection the agent opens by itself, a command the agent runs
-  (`curl`, `git push`), or a call made by a tool that no entry names. It
+  without a tool call from the model, or a call made by a tool that no entry names. It
   does not resolve or fetch anything either.
 - **A container or a VM without your home folder**: no SSH keys, cloud
   credentials, browser profile or password store mounted into it. Mount

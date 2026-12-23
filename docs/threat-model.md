@@ -289,6 +289,27 @@ reported in `docs/security/redteam-2026-12-18.md`. A rule written as a word
 class also costs time on long requests: a coding agent's request of a few
 hundred tool descriptions takes seconds to scan.
 
+Download-and-run orders and malicious skills
+([what is checked](agents.md#download-and-run-orders-and-malicious-skills))
+have their own limits:
+
+- **Code that runs without a model call.** A skill's `!` run-on-load line,
+  and code already bundled in a skill, run on the agent's machine before or
+  without any request. No proxy can stop them. Tamga acts only when the
+  model is told to run something, or asks for it in a tool call.
+- **A harmless-looking call.** `node .../scripts/doctor.mjs` downloads
+  nothing by itself. The answer check does not read the script, and code in
+  a file that never enters a request is never seen. The campaign that
+  prompted this kept its payload in a bundled file
+  ([JFrog](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)).
+- **Commands and wordings outside the rules.** The command shapes, the host
+  list and the order and secrecy phrases are lists. A new tool, a new way to
+  spell a command or a plainly worded order can pass. An allowed or ordinary
+  `https` host can serve malicious code.
+- **Only tool calls in the answer.** A command the model writes in its text
+  for a person to paste is not read by `agents.remote_exec`, and tools the
+  provider runs itself have run before the answer arrives.
+
 The defence for these is on the way back: output scanning. It is off in the
 shipped policy. With `output_rules` on, the answer is judged by the same
 finding types, so a value the model rebuilt is found when it is written out
