@@ -31,7 +31,7 @@ import {
 const WAITING = 7;
 
 /** The order the finding families are listed in: the attacks, then what leaked. */
-const FAMILIES = ["injection", "tool_provenance", "tool_destination", "malicious_link", "pii", "secret"];
+const FAMILIES = ["injection", "remote_exec", "tool_provenance", "tool_destination", "malicious_link", "pii", "secret"];
 
 /** A share of the window, to one decimal below 10%, so 0.6% is not said as 1%. */
 export function percent(part: number, whole: number) {
