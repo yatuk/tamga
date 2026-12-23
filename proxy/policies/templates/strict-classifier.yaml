@@ -148,3 +148,10 @@ scan:
     # is not: such text scored high on the agents measured.
     roles: [user, tool]
     max_chars: 6000
+
+# Tool calls that download code and run it: as in the shipped policy
+# (tamga-policy.yaml, "Tool calls that download code and run it").
+agents:
+  remote_exec:
+    action: BLOCK
+    min_risk: high

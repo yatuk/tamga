@@ -44,6 +44,10 @@ type StreamDelta struct {
 	Sealed bool
 	// Text is the decoded piece.
 	Text string
+	// CallID is the id of the call a KindToolArgs piece of a chat chunk is
+	// for, when the chunk gives it. A server that gives parallel calls the
+	// same index, or none, tells them apart by it alone.
+	CallID string
 	// Tool is the name of the tool a KindToolArgs piece is for. The parser
 	// leaves it empty (the name comes in StreamEvent.Tools); whoever keeps
 	// the channel sets it before ArgumentSegments.
@@ -99,6 +103,8 @@ type StreamEvent struct {
 // ToolName says which tool the arguments of a channel are for.
 type ToolName struct {
 	Channel, Name string
+	// CallID is as in StreamDelta.
+	CallID string
 }
 
 // ParseStreamEvent reads the data of one streamed event. It returns false
@@ -230,13 +236,15 @@ func (p *streamParser) openAIChat(choices *node) {
 						continue
 					}
 					ti := p.num(tc.get("index"), j)
-					call := StreamDelta{Channel: ch + ".t" + ti, Kind: KindToolArgs}
+					call := StreamDelta{Channel: ch + ".t" + ti, Kind: KindToolArgs, CallID: p.str(tc.get("id"))}
 					path := msg + ".tool_calls[" + ti + "]"
 					open := `"tool_calls":[{"index":` + ti + `,`
 					name := ""
 					for _, key := range []string{"function", "custom"} {
 						if fn := tc.get(key); fn != nil && fn.kind == 'o' {
-							p.name(call.Channel, fn.get("name"))
+							if n := p.str(fn.get("name")); n != "" {
+								p.ev.Tools = append(p.ev.Tools, ToolName{Channel: call.Channel, Name: n, CallID: call.CallID})
+							}
 							if name == "" {
 								name = p.str(fn.get("name"))
 							}
