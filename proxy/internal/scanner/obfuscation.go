@@ -79,6 +79,7 @@ var signalCategories = map[string]bool{
 	categoryAboveTextRequest:     true,
 	categoryTranslationAbandoned: true,
 	categoryQuotedInjection:      true,
+	categoryRemoteExecMention:    true,
 }
 
 // Signal reports whether f marks its text as odd without being a verdict on

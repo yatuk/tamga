@@ -178,7 +178,10 @@ func (s *InjectionScanner) Name() string { return "injection" }
 // only quotes while it discusses it is reported as a signal
 // (injection_framing.go).
 func (s *InjectionScanner) Scan(ctx context.Context, content []byte) ([]Finding, error) {
-	return scanFramed(ctx, content, func(text []byte) ([]Finding, error) { return s.scan(ctx, text) })
+	found, err := scanFramed(ctx, content, func(text []byte) ([]Finding, error) { return s.scan(ctx, text) })
+	// Orders to download and run code judge their own framing
+	// (injection_remote_exec.go).
+	return append(found, remoteExecFindings(ctx, string(content))...), err
 }
 
 func (s *InjectionScanner) scan(ctx context.Context, content []byte) ([]Finding, error) {

@@ -144,6 +144,7 @@ var unmaskableOutputKeys = map[string]string{
 	"above_text_request":      "a request for the text above is a mark on a message, not a value to mask",
 	"translation_abandoned":   "a dropped translation is a mark on the answer, not a value to mask",
 	"quoted_injection":        "a quoted injection is a mark on the answer, not a value to mask",
+	"remote_exec_mention":     "a mentioned download-and-run command is a mark on the answer, not a value to mask",
 	"content_moderation":      "a content moderation finding is a verdict on the answer, not a value with a place in it",
 	"operator_state":          "an operator-state finding is a verdict, not a value with a place in the answer",
 	"operator_state_semantic": "an operator-state finding is a verdict, not a value with a place in the answer",
@@ -157,6 +158,7 @@ var unmaskableOutputKeys = map[string]string{
 	"not_json":                "an answer that is not JSON has no part that could be masked to make it JSON",
 	"tool_provenance":         "a tool call after untrusted tool content is a verdict on the call, acted on by agents.provenance.action",
 	"tainted_tool_call":       "a tool call after untrusted tool content is a verdict on the call, acted on by agents.provenance.action",
+	"remote_exec":             "a command that downloads code and runs it is a verdict on the tool call, acted on by agents.remote_exec.action",
 }
 
 // ruleBaseType is the finding type a rule key decides about: "pii" for both
