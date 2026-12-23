@@ -148,7 +148,8 @@ test.describe("the proxy has scanned nothing yet", () => {
     await expect(title(page, "Event explorer")).toBeVisible();
     await expect(page.getByText(/newest first\. There are none yet\./)).toBeVisible();
     await expect(page.getByText("No request went through in this window.")).toBeVisible();
-    await expect(page.getByText("0 of 0 loaded")).toBeVisible();
+    // Nothing to count: the foot of the table, which says how many are loaded, is not drawn.
+    await expect(page.getByText(/requests? loaded\.$/)).toHaveCount(0);
     await expect(page.getByText("No request matches these filters.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
   });

@@ -51,10 +51,10 @@ test("opening an incident nobody has touched reads it as open, with no error in 
   await page.goto("/dashboard/security", { timeout: 90_000 });
   await expect(title(page)).toBeVisible({ timeout: 60_000 });
 
-  // 8 stopped and 8 redacted of the fixture's 24 requests: the proxy's count, and every one is listed.
-  await expect(page.getByText(/^The proxy acted on 16 requests in the last 7 days: 8 stopped, 8 redacted\. They are listed newest first\./)).toBeVisible({
-    timeout: 20_000,
-  });
+  // 8 stopped and 8 redacted of the fixture's 24 requests: the proxy's count, on the switches, and every one is listed.
+  await expect(page.getByRole("tab", { name: "All 16", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("tab", { name: "Stopped 8", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Redacted 8", exact: true })).toBeVisible();
   await expect(rows(page)).toHaveCount(16);
   await expect(page.getByText("16 listed", { exact: true })).toBeVisible();
 
@@ -89,15 +89,19 @@ test("a queue longer than the page lists says how many there are and how many it
   await page.goto("/dashboard/security", { timeout: 90_000 });
   await expect(title(page)).toBeVisible({ timeout: 60_000 });
 
-  const lede = page.getByText(/^The proxy acted on/);
-  await expect(lede).toBeVisible({ timeout: 20_000 });
+  const every = page.getByRole("tab", { name: /^All [\d,]+$/ });
+  await expect(every).toBeVisible({ timeout: 20_000 });
   const listed = await rows(page).count();
   expect(listed).toBeGreaterThan(0);
   // The figure is the proxy's, not the number of rows on the page.
-  const said = (await lede.textContent()) ?? "";
-  const total = Number(/acted on ([\d,]+) requests/.exec(said)?.[1].replace(/,/g, ""));
+  const said = (await every.textContent()) ?? "";
+  const total = Number(/All ([\d,]+)/.exec(said)?.[1].replace(/,/g, ""));
   expect(total).toBeGreaterThan(listed);
-  expect(said).toContain(`The latest ${listed} of ${total.toLocaleString("en")} are listed, newest first.`);
+  // Six figures on every switch, and none of them cut short.
+  const cut = await page.getByRole("tab").locator(".cds--content-switcher__label").evaluateAll((labels) =>
+    labels.filter((l) => l.scrollWidth > l.clientWidth + 1).map((l) => l.textContent),
+  );
+  expect(cut).toEqual([]);
   await expect(page.getByText(`Latest ${listed} of ${total.toLocaleString("en")}`, { exact: true })).toBeVisible();
 
   expect(errors, errors.join("\n")).toEqual([]);

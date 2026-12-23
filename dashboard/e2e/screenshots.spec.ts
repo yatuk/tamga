@@ -91,7 +91,7 @@ test("Overview", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(title(page, "Overview")).toBeVisible();
   await expect(page.getByText(/stopped before they reached a provider/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Requests by day" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Requests acted on, by day" })).toBeVisible();
   await shoot(page, "console-overview");
 });
 
@@ -110,8 +110,10 @@ test("Event explorer, with one request open", async ({ page }) => {
 test("Incidents", async ({ page }) => {
   await page.goto("/dashboard/security");
   await expect(title(page, "Incidents")).toBeVisible();
-  await expect(page.locator(".t-lede")).toContainText(/The proxy acted on [\d,]+ requests in the last 7 days: [\d,]+ stopped, [\d,]+ redacted, [\d,]+ warned\./);
-  await expect(page.locator(".t-lede")).toContainText(/The latest 200 of [\d,]+ are listed/);
+  for (const kind of ["All", "Stopped", "Redacted", "Warned"]) {
+    await expect(page.getByRole("tab", { name: new RegExp(`^${kind} [\\d,]+$`) })).toBeVisible();
+  }
+  await expect(page.getByText(/^Latest 200 of [\d,]+$/)).toBeVisible();
   await expect(page.locator(".t-work tbody tr")).toHaveCount(200);
   await shoot(page, "console-incidents", false);
 });
@@ -126,11 +128,12 @@ test("Policies, the editor", async ({ page }) => {
 test("Playground, with a verdict", async ({ page }) => {
   await page.goto("/dashboard/playground");
   await expect(title(page, "Playground")).toBeVisible();
-  await expect(page.locator("section[aria-labelledby='policy']")).toContainText("example-policy");
   await page.getByRole("textbox", { name: "Prompt" }).fill(PLAYGROUND_PROMPT);
   await page.getByRole("button", { name: "Run it against the policy" }).click();
   // Both findings are marked where the proxy placed them: the address it masked as well.
   await expect(page.locator(".t-sample mark")).toHaveText(["billing@example.com", "Ignore previous instructions"]);
+  // The verdict names the policy it was given under.
+  await expect(page.locator("section[aria-labelledby='policy']")).toContainText("example-policy");
   await shoot(page, "console-playground");
 });
 
