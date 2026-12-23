@@ -119,8 +119,10 @@ export function useEventsPage() {
     const blocked = sum("blocked");
     const redacted = sum("redacted");
     const routed = sum("routed");
-    const passed = Math.max(0, all - blocked - redacted - routed - sum("warned"));
-    return { all, blocked, redacted, routed, passed, passRate: all > 0 ? (passed / all) * 100 : null };
+    const warned = sum("warned");
+    const passed = Math.max(0, all - blocked - redacted - routed - warned);
+    // `known` is false until the series is read: no count is drawn from a default 0.
+    return { all, blocked, redacted, routed, warned, passed, passRate: all > 0 ? (passed / all) * 100 : null, known: !!ts };
   }, [ts]);
 
 

@@ -24,6 +24,19 @@
 - The analyzer requires spacy 3.8.21 or later and the classifier tokenizers
   0.23.3 or later (the finetune script safetensors 0.8.0); these are the
   versions the images already installed, so nothing installed changes.
+- Console pages. Overview puts the latest stopped requests beside the figure,
+  each one a link that opens the request in Incidents. Its day chart draws only
+  the stopped and redacted requests, so they can be read, and gives each day's
+  total in the readout. Findings are grouped by scanner family. The proxy's
+  state moves to a section of its own, and a share under 10% keeps one decimal.
+  Incidents counts each kind of action on the switch that filters by it, and
+  routed and warned can now be picked alone. The open request puts Triage first
+  and keeps the raw event behind a button. The Event explorer's filters are
+  toggles that carry the window's count of each kind. New requests are said
+  on a line above the rows, and the foot of the table says how many are loaded.
+  The Playground shows the verdict beside the prompt and the batch summary as a
+  table. It can list only the prompts that went wrong, and it marks a miss or a
+  false positive with an ink square instead of red or ochre.
 
 ## v0.10.1 (2026-12-20)
 

@@ -8,21 +8,30 @@ import { api } from "@/lib/api";
 import { useAdminKey } from "@/hooks/useAdminKey";
 import { useEnumParam } from "@/hooks/useUrlState";
 import { EventTable, useFresh, useOpenEvent } from "@/components/console/events";
-import { ACTION_WORDS, counted, kindName, leadFinding, providerName, RANGE_WORDS } from "@/components/console/names";
-
-const ACTIONS = ["All", "BLOCK", "REDACT"] as const;
+import { ACTION_WORDS, kindName, leadFinding, providerName, RANGE_WORDS } from "@/components/console/names";
 
 /** What puts a request in the queue: the proxy did something about it. */
-const ACTED = ["BLOCK", "ROUTE", "REDACT", "STRIP", "WARN"];
+const ACTED = ["BLOCK", "ROUTE", "REDACT", "STRIP", "WARN"] as const;
+/** What the queue can be narrowed to: everything, or one kind of action. */
+const ACTIONS = ["All", ...ACTED] as const;
+/** The kinds offered when the proxy does not count by action: an older proxy. */
+const OFFERED_WITHOUT_COUNTS = ["All", "BLOCK", "REDACT"];
 /** The queue covers this window, and lists at most this many requests of it. */
 const WINDOW = "7d";
 const LISTED = 200;
 
-/** "3 stopped, 12 redacted", from the proxy's own count of the whole window. */
-function countWords(counts: Record<string, number>) {
-  return ACTED.filter((a) => (counts[a] ?? 0) > 0)
-    .map((a) => `${counts[a].toLocaleString("en")} ${ACTION_WORDS[a].toLowerCase()}`)
-    .join(", ");
+/**
+ * The switches the queue offers: All, and each kind of action the proxy
+ * counted in the window, with its count. The kind asked for in the URL is
+ * kept even when the window holds none of it, so the switch never loses it.
+ */
+export function offered(total: number | undefined, counts: Record<string, number> | undefined, current: string) {
+  const known = (n?: number) => (n === undefined ? "" : ` ${n.toLocaleString("en")}`);
+  const kinds = counts ? ["All", ...ACTED.filter((a) => (counts[a] ?? 0) > 0 || a === current)] : OFFERED_WITHOUT_COUNTS.concat(OFFERED_WITHOUT_COUNTS.includes(current) ? [] : [current]);
+  return kinds.map((a) => ({
+    action: a,
+    text: a === "All" ? `All${known(total)}` : `${ACTION_WORDS[a]}${known(counts?.[a] ?? (counts ? 0 : undefined))}`,
+  }));
 }
 
 export function Incidents() {
@@ -58,6 +67,7 @@ export function Incidents() {
   const capped = incidents.length < listTotal;
   const queueTotal = all.data?.total ?? 0;
   const counts = all.data?.action_counts;
+  const switches = offered(all.data ? queueTotal : undefined, counts, action);
   const providers = useMemo(
     () => ["All providers", ...Array.from(new Set(incidents.map((e) => providerName(e.provider)))).sort()],
     [incidents],
@@ -89,13 +99,9 @@ export function Incidents() {
           <p className="t-lede">
             {all.isLoading
               ? "Reading the queue."
-              : all.isError && !all.data
-                ? "The requests that were stopped or redacted, newest first."
-                : queueTotal === 0
-                  ? `Nothing was stopped or redacted in ${RANGE_WORDS[WINDOW]}. Requests that pass do not appear here.`
-                  : `The proxy acted on ${counted(queueTotal, "request")} in ${RANGE_WORDS[WINDOW]}${
-                      counts && countWords(counts) ? `: ${countWords(counts)}` : ""
-                    }. ${capped ? `The latest ${incidents.length.toLocaleString("en")} of ${listTotal.toLocaleString("en")} are listed, newest first.` : "They are listed newest first."} Open one to see what was found and where.`}
+              : !all.isError && queueTotal === 0 && all.data
+                ? `Nothing was stopped or redacted in ${RANGE_WORDS[WINDOW]}. Requests that pass do not appear here.`
+                : `Requests the proxy stopped, redacted, routed or warned about in ${RANGE_WORDS[WINDOW]}, newest first. Open one to see what was found and to triage it.`}
           </p>
         </div>
       </div>
@@ -112,15 +118,15 @@ export function Incidents() {
       ) : null}
 
       <div className="t-filters">
+        {/* Each kind with the proxy's count of it over the whole window; the counts are the switch. */}
         <ContentSwitcher
           size="md"
-          selectedIndex={ACTIONS.indexOf(action)}
-          onChange={({ index }) => setAction(ACTIONS[index ?? 0])}
-          style={{ width: "18rem" }}
+          selectedIndex={Math.max(0, switches.findIndex((w) => w.action === action))}
+          onChange={({ name }) => setAction(ACTIONS.find((a) => a === String(name)) ?? "All")}
         >
-          <Switch name="All" text="All" />
-          <Switch name="BLOCK" text="Stopped" />
-          <Switch name="REDACT" text="Redacted" />
+          {switches.map((w) => (
+            <Switch key={w.action} name={w.action} text={w.text} />
+          ))}
         </ContentSwitcher>
         <Dropdown
           id="provider"

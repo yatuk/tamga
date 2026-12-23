@@ -11,7 +11,7 @@ import { useHealth } from "@/hooks/useHealth";
 import { useRangeParam } from "@/hooks/useRangeParam";
 import { Columns } from "@/components/console/charts";
 import { AsOf, held } from "@/components/console/health";
-import { DataNotice, NoData, PageHead, PageLoading, RangeSwitch, Section, Shares, Statement } from "@/components/console/page";
+import { DataNotice, Facts, NoData, PageHead, PageLoading, RangeSwitch, Section, Shares, Statement } from "@/components/console/page";
 import { Arrive, Arriving, Bar, Count } from "@/components/console/motion";
 import {
   bucketLabel,
@@ -29,6 +29,29 @@ import {
 
 /** How many stopped requests the overview lists. */
 const WAITING = 7;
+
+/** The order the finding families are listed in: the attacks, then what leaked. */
+const FAMILIES = ["injection", "tool_provenance", "tool_destination", "malicious_link", "pii", "secret"];
+
+/** A share of the window, to one decimal below 10%, so 0.6% is not said as 1%. */
+export function percent(part: number, whole: number) {
+  if (whole <= 0) return "0%";
+  const p = (part / whole) * 100;
+  return p > 0 && p < 10 ? `${Number(p.toFixed(1))}%` : `${Math.round(p)}%`;
+}
+
+/** The categories found, grouped by the scanner family they belong to, families in a fixed order. */
+export function byFamily(categories: Record<string, number>) {
+  const groups = new Map<string, [string, number][]>();
+  for (const [category, count] of Object.entries(categories).sort((a, b) => b[1] - a[1])) {
+    const family = kindType(category);
+    groups.set(family, [...(groups.get(family) ?? []), [category, count]]);
+  }
+  const rank = (f: string) => (FAMILIES.includes(f) ? FAMILIES.indexOf(f) : FAMILIES.length);
+  return [...groups.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+    .map(([family, rows]) => ({ family, rows, total: rows.reduce((n, [, c]) => n + c, 0) }));
+}
 
 export function Overview() {
   const [adminKey] = useAdminKey();
@@ -73,11 +96,15 @@ export function Overview() {
   const alteredWord = routed > 0 ? "redacted or routed" : "redacted";
   const passed = s?.passed_requests ?? 0;
 
-  const kinds = Object.entries(s?.top_categories ?? {}).sort((a, b) => b[1] - a[1]);
+  const families = byFamily(s?.top_categories ?? {});
+  const topKind = Math.max(0, ...families.flatMap((f) => f.rows.map(([, c]) => c)));
   const waiting = (events.data?.events ?? []).slice(0, WAITING);
   const stoppedTotal = events.data?.total ?? 0;
   const points = series.data?.points ?? [];
   const hourly = series.data?.bucket === "hour";
+  const unit = hourly ? "hour" : "day";
+  const actedOn = (p: (typeof points)[number]) => p.blocked + p.redacted + (p.routed ?? 0);
+  const anyActed = points.some((p) => actedOn(p) > 0);
 
   const facts: [string, ReactNode][] = [
     // The last answer is kept while a check fails; it must not be read as the proxy being up now.
@@ -94,6 +121,64 @@ export function Overview() {
   if (!adminKey || (stats.isError && !s)) {
     return <NoData title="Overview" lede="What the proxy scanned, and what it did about it." adminKey={adminKey} error={stats.error} />;
   }
+
+  // What to look at next, beside the figure: the latest stopped requests, each one a way into the queue.
+  const latest = (
+    <Section
+      id="waiting"
+      title="Stopped most recently"
+      note={
+        <Link as={NextLink} href="/dashboard/security?action=BLOCK">
+          Open the queue
+        </Link>
+      }
+    >
+      {waiting.length === 0 ? (
+        <p className="t-empty">
+          {events.isLoading
+            ? "Reading the stopped requests."
+            : events.isError
+              ? "The stopped requests could not be read."
+              : `No request was stopped in ${RANGE_WORDS[range]}.`}
+        </p>
+      ) : (
+        <ul className="t-queue">
+          <Arriving>
+            {waiting.map((e) => {
+              const f = leadFinding(e);
+              return (
+                <Arrive key={e.request_id}>
+                  <NextLink
+                    href={`/dashboard/security?request_id=${encodeURIComponent(e.request_id)}`}
+                    aria-label={`${f ? kindName(f.category) : "No finding recorded"}, stopped at ${clockTime(e.timestamp)}, ${providerName(e.provider)}. Open the request.`}
+                  >
+                    <time dateTime={e.timestamp}>{clockTime(e.timestamp)}</time>
+                    <span>
+                      {f ? kindName(f.category) : "No finding recorded"}
+                      {e.findings_count > 1 ? <span className="t-note"> and {e.findings_count - 1} more</span> : null}
+                    </span>
+                    <span className="t-where">
+                      {providerName(e.provider)}
+                      {e.model ? `, ${e.model}` : ""}
+                    </span>
+                  </NextLink>
+                </Arrive>
+              );
+            })}
+          </Arriving>
+        </ul>
+      )}
+      {/* The list is the newest few; the proxy counted them all. */}
+      {waiting.length > 0 ? (
+        <p className="t-footnote">
+          {stoppedTotal > waiting.length
+            ? `The latest ${waiting.length} of ${stoppedTotal.toLocaleString("en")} stopped in ${RANGE_WORDS[range]}. `
+            : ""}
+          Each row opens the request in Incidents.
+        </p>
+      ) : null}
+    </Section>
+  );
 
   return (
     <>
@@ -112,8 +197,7 @@ export function Overview() {
           loading={stats.isLoading}
           figure="0"
           sentence={`requests went through the proxy in ${RANGE_WORDS[range]}.`}
-          facts={facts}
-          factsNote={factsNote}
+          beside={latest}
         />
       ) : (
         <Statement
@@ -139,96 +223,41 @@ export function Overview() {
           }
           below={
             <>
-              <div className="t-split" role="img" aria-label={`${blocked} stopped, ${altered} ${alteredWord}, ${passed} passed`}>
+              <div
+                className="t-split"
+                role="img"
+                aria-label={`${percent(blocked, total)} stopped, ${percent(altered, total)} ${alteredWord}, ${percent(passed, total)} passed`}
+              >
                 <Bar data-kind="blocked" share={blocked / total} />
                 <Bar data-kind="altered" share={altered / total} />
               </div>
               <div className="t-splitkey">
-                <span data-kind="blocked">Stopped, {Math.round((blocked / total) * 100)}%</span>
-                <span data-kind="altered">{routed > 0 ? "Redacted or routed" : "Redacted"}, {Math.round((altered / total) * 100)}%</span>
-                <span>Passed, {Math.round((passed / total) * 100)}%</span>
+                <span data-kind="blocked">Stopped, {percent(blocked, total)}</span>
+                <span data-kind="altered">
+                  {routed > 0 ? "Redacted or routed" : "Redacted"}, {percent(altered, total)}
+                </span>
+                <span>Passed, {percent(passed, total)}</span>
               </div>
             </>
           }
-          facts={facts}
-          factsNote={factsNote}
+          beside={latest}
         />
       )}
 
-      <div className="t-columns">
-        <Section id="kinds" title="What was found" note="Findings, not requests: one request can carry several.">
-          <Shares
-            head={["Finding", "Kind", "Count"]}
-            rows={kinds.map(([category, count]) => ({
-              id: category,
-              label: kindName(category),
-              note: typeName(kindType(category)),
-              value: count,
-            }))}
-            empty="Nothing was found in this window."
-          />
-        </Section>
-
-        <Section
-          id="waiting"
-          title="Stopped most recently"
-          note={
-            <Link as={NextLink} href="/dashboard/security">
-              Open the queue
-            </Link>
-          }
-        >
-          {waiting.length === 0 ? (
-            <p className="t-empty">
-              {events.isLoading
-                ? "Reading the stopped requests."
-                : events.isError
-                  ? "The stopped requests could not be read."
-                  : `No request was stopped in ${RANGE_WORDS[range]}.`}
-            </p>
-          ) : (
-            <ul className="t-queue">
-              <Arriving>
-                {waiting.map((e) => {
-                  const f = leadFinding(e);
-                  return (
-                    <Arrive key={e.request_id}>
-                      <time dateTime={e.timestamp}>{clockTime(e.timestamp)}</time>
-                      <span>
-                        {f ? kindName(f.category) : "No finding recorded"}
-                        {e.findings_count > 1 ? <span className="t-note"> and {e.findings_count - 1} more</span> : null}
-                      </span>
-                      <span className="t-where">
-                        {providerName(e.provider)}
-                        {e.model ? `, ${e.model}` : ""}
-                      </span>
-                    </Arrive>
-                  );
-                })}
-              </Arriving>
-            </ul>
-          )}
-          {/* The list is the newest few; the proxy counted them all. */}
-          {stoppedTotal > waiting.length && waiting.length > 0 ? (
-            <p className="t-footnote">
-              The latest {waiting.length} of {stoppedTotal.toLocaleString("en")} stopped in {RANGE_WORDS[range]}.
-            </p>
-          ) : null}
-        </Section>
-      </div>
-
       <Section
         id="days"
-        title={`Requests by ${hourly ? "hour" : "day"}`}
-        note={`Red is stopped, ochre is ${alteredWord}, grey passed.`}
+        title={`Requests acted on, by ${unit}`}
+        note={`Red is stopped, ochre is ${alteredWord}. Passed requests are left out of the columns so both can be read; each ${unit}'s total is in the readout.`}
         style={{ marginTop: "3rem" }}
       >
         {points.length === 0 ? (
           <p className="t-empty">No traffic in this window.</p>
+        ) : !anyActed ? (
+          <p className="t-empty">No request was stopped or {alteredWord} in this window. Every request passed.</p>
         ) : (
           <Columns
-            label={`Requests by ${hourly ? "hour" : "day"}`}
-            idle={`Point at a column, or use the arrow keys, to read that ${hourly ? "hour" : "day"}.`}
+            label={`Requests acted on, by ${unit}`}
+            idle={`Point at a column, or use the arrow keys, to read that ${unit}.`}
             columns={points.map((p) => ({
               key: p.t,
               label: bucketLabel(p.t, hourly),
@@ -236,12 +265,46 @@ export function Overview() {
               parts: [
                 { kind: "blocked" as const, value: p.blocked },
                 { kind: "altered" as const, value: p.redacted + (p.routed ?? 0) },
-                { kind: "passed" as const, value: Math.max(0, p.total - p.blocked - p.redacted - (p.routed ?? 0)) },
               ],
             }))}
           />
         )}
       </Section>
+
+      <div className="t-columns" data-even="true" style={{ marginTop: "3rem" }}>
+        <Section id="kinds" title="What was found" note="Findings, not requests: one request can carry several.">
+          {families.length === 0 ? (
+            <p className="t-empty">Nothing was found in this window.</p>
+          ) : (
+            families.map(({ family, rows, total: familyTotal }) => (
+              <div key={family} className="t-family">
+                <h3>
+                  {typeName(family)}, {familyTotal.toLocaleString("en")}
+                </h3>
+                <Shares
+                  label={typeName(family)}
+                  head={["Finding", "Count"]}
+                  top={topKind}
+                  rows={rows.map(([category, count]) => ({ id: category, label: kindName(category), value: count }))}
+                  empty="Nothing was found in this window."
+                />
+              </div>
+            ))
+          )}
+        </Section>
+
+        <Section
+          id="proxy"
+          title="The proxy now"
+          note={
+            <Link as={NextLink} href="/dashboard/proxy">
+              Proxy status
+            </Link>
+          }
+        >
+          <Facts facts={facts} note={factsNote} />
+        </Section>
+      </div>
       </>
       )}
     </>
