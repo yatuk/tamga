@@ -925,6 +925,25 @@ html {
 }
 .tamga .t-filters .cds--content-switcher {
   width: auto;
+  max-width: 100%;
+}
+/* Each switch is as wide as its words: a count cut to "Stopped 2…" says nothing. */
+.tamga .t-filters .cds--content-switcher-btn {
+  flex: 1 0 auto;
+  width: auto;
+}
+.tamga .t-filters .cds--content-switcher__label {
+  overflow: visible;
+}
+/* On a narrow window the switches go over more than one line. */
+@media (max-width: 42rem) {
+  .tamga .t-filters .cds--content-switcher {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .tamga .t-filters .cds--content-switcher-btn {
+    height: 2.5rem;
+  }
 }
 .tamga .t-filters .cds--dropdown__wrapper {
   width: 12rem;
