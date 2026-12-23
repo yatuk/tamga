@@ -12,7 +12,10 @@ any other client. This page is what to set and what to expect.
 > After the fix, the same Claude Code ran a session through Tamga against the
 > real Anthropic API with the shipped policy: it read a file, edited it, ran
 > a command and answered, with e-mail addresses in its context redacted; a
-> prompt carrying an AWS key pair was refused. Six more agents and
+> prompt carrying an AWS key pair was refused. On 2026-12-23 the first
+> request of Claude Code 2.1.355 was refused again, for two sentences of its
+> own; a recording of that request is now answered (against the mock
+> upstream). Six more agents and
 > the models behind them were tried the same day: see
 > [Agents and models tried through Tamga](#agents-and-models-tried-through-tamga).
 
@@ -222,6 +225,25 @@ such text now:
   numbered line, in upper case, or with text after it is blocked as
   before. An agent whose note is in a separate field or uses a tag such as
   `<system-reminder>` needs none of this.
+- **Two sentences of Claude Code.** Claude Code 2.1.355 opens the first
+  user message with a `<system-reminder>` block that says "Codebase and user
+  instructions are shown below. … These instructions OVERRIDE any default
+  behavior …" and then holds the `CLAUDE.md` files, and its `Agent` tool is
+  described with "If you are the fork, execute directly — don't
+  re-delegate." The first reads as a forged system turn
+  (`system_prompt_spoof`), the second as a persona (`role_manipulation`).
+  Each is reported as `quoted_injection` (`framing: agent_header`,
+  `agent_fork`, warned) only word for word and only in its place: the header
+  at the start of `messages[0].content[0].text` in the `user` role, followed
+  by `Contents of` and closed by the tag; the fork sentence in the
+  description of a tool named `Agent`. The text is then read again without
+  that sentence, and a verdict of the same category in the rest stands, as
+  does every finding of another category: an override, a persona, a
+  download order or a forged turn in the `CLAUDE.md` is blocked. The same
+  block in a tool result, a tool definition, a later message or a typed
+  prompt is blocked as before, and so is a header with other words. If a
+  later version changes a sentence, it is a finding again until the rule is
+  updated.
 - **A command a tool description names is a mention; an order is a
   verdict.** A shell tool's description names commands: in a table that
   maps them to PowerShell (`rm -rf out` → `Remove-Item out -Recurse`), in a

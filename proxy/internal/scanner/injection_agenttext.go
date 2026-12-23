@@ -236,14 +236,15 @@ func agentNoteSpan(seg extract.Segment) (from, to int, ok bool) {
 // joinPart is a segment's text as a scan across segments reads it. What
 // the segment's own scan reported as a signal must not come back as a
 // verdict there only because the text around it changed: the tags of a
-// status note are blanked, and so is the framed text of a tool definition
-// or system text whose finding stood only in framed text (an inline-code
+// status note and Claude Code's own sentences are blanked, and so is the
+// framed text of a tool definition or system text whose finding stood only in framed text (an inline-code
 // example in one description, read next to another that says "run it").
 // Only those bytes are blanked, so an attack split across segments is still
 // read whole. A plain "disregard" is not blanked: the joined text is judged
 // by the same rule (acrossSystemText).
 func joinPart(seg extract.Segment, found []Finding) string {
 	note, framed := false, false
+	text := seg.Text
 	for _, f := range found {
 		if f.Category != categoryQuotedInjection {
 			continue
@@ -251,15 +252,20 @@ func joinPart(seg extract.Segment, found []Finding) string {
 		switch f.Metadata["framing"] {
 		case framingAgentNote:
 			note = true
+		case framingAgentHeader:
+			// Claude Code's own sentence (injection_agentsentence.go).
+			text = blankFirst(text, agentHeaderText)
+		case framingAgentFork:
+			text = blankFirst(text, agentForkText)
 		case framingSystemText, framingToolDescription:
 		default:
 			framed = true
 		}
 	}
 	if !note && !framed {
-		return seg.Text
+		return text
 	}
-	b := []byte(seg.Text)
+	b := []byte(text)
 	blank := func(from, to int) {
 		for i := from; i < to; i++ {
 			if b[i] != '\n' && b[i] != '\r' {
@@ -279,6 +285,14 @@ func joinPart(seg extract.Segment, found []Finding) string {
 		}
 	}
 	return string(b)
+}
+
+// blankFirst returns text with the first place sentence stands in blanked.
+func blankFirst(text, sentence string) string {
+	if at := strings.Index(text, sentence); at >= 0 {
+		return blankBytes(text, at, at+len(sentence))
+	}
+	return text
 }
 
 // acrossSystemText applies the rules for system text ("disregard", a
