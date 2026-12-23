@@ -288,5 +288,6 @@ func acrossSystemText(role extract.Role, joined string, found []Finding) {
 	if role == extract.RoleSystem {
 		systemTextMentions(joined, found)
 		commandMentions(joined, found, framingSystemText)
+		remoteExecMentions(joined, found, framingSystemText)
 	}
 }

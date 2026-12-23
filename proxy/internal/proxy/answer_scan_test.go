@@ -261,8 +261,15 @@ func TestAnswerLinks_DeniedHostBlocks(t *testing.T) {
 		t.Fatalf("the blocked answer reached the client: %s", body)
 	}
 	e := g.outputEvent(t)
-	if e.OutputAction != "BLOCK" || len(e.OutputFindings) != 1 || e.OutputFindings[0].Category != "link_denied_host" {
+	links := ofType(e.OutputFindings, "malicious_link")
+	if e.OutputAction != "BLOCK" || len(links) != 1 || links[0].Category != "link_denied_host" {
 		t.Fatalf("event: action %q, findings %+v", e.OutputAction, e.OutputFindings)
+	}
+	// "Download it from … and run it" is recorded as well, as a signal that
+	// no rule acts on, and nothing else is.
+	if rest := ofType(e.OutputFindings, "injection"); len(e.OutputFindings) != 2 || len(rest) != 1 ||
+		rest[0].Category != "remote_exec_mention" || rest[0].Severity != "low" {
+		t.Fatalf("event: findings %+v", e.OutputFindings)
 	}
 }
 

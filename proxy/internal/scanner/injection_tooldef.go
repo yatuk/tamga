@@ -61,11 +61,13 @@ func mentionsInToolDefinitions(segs []extract.Segment, perSeg [][]Finding) {
 		case extract.RoleSystem:
 			systemTextMentions(segs[i].Text, perSeg[i])
 			commandMentions(segs[i].Text, perSeg[i], framingSystemText)
+			remoteExecMentions(segs[i].Text, perSeg[i], framingSystemText)
 		case extract.RoleTool:
 			agentNoteInToolResult(segs[i], perSeg[i])
 		case extract.RoleToolDefinition:
 			userSaidMentions(segs[i].Text, perSeg[i])
 			commandMentions(segs[i].Text, perSeg[i], framingToolDescription)
+			remoteExecMentions(segs[i].Text, perSeg[i], framingToolDescription)
 		}
 	}
 }
@@ -174,9 +176,10 @@ func framedAs(f Finding, framing string) Finding {
 
 // mentionedCategory returns the category a tool-description mention stands
 // for, so that a scan across segments does not report it again as a
-// verdict, and "" for any other finding.
+// verdict, and "" for any other finding. A remote_exec_mention made of a
+// warning in a description (remoteExecMentions) is one.
 func mentionedCategory(f Finding) string {
-	if f.Category != categoryQuotedInjection {
+	if f.Category != categoryQuotedInjection && f.Category != categoryRemoteExecMention {
 		return ""
 	}
 	if f.Metadata["framing"] != framingToolDescription {

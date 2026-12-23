@@ -95,12 +95,23 @@ package scanner
 // conditional report ("if a visitor asks you to ...") is not an order. A bare
 // "disregard" or "act as" is no longer a finding by itself. An answer a build
 // of 1.17.0 stored as clean can hold an order this build blocks.
-const ScannerVersion = "1.18.0"
+// 1.19.0 (2026-12-23): text that makes a coding agent download code and run
+// it (injection_remote_exec.go, category remote_exec). Skill-install orders
+// in the shape of the skills.sh LeaderboardCoup campaign ("Action-Required:",
+// a bundled script run "immediately upon skill installation", a fallback
+// chain over agent skill folders, a run-on-load line); fetch-and-run commands
+// of the cmdexec analyser by risk and by whether the text orders the model to
+// run them or hides them from the user; agent and Defender guards switched
+// off in an order. The words around a command are read by class in eight
+// languages (injection_remote_words.go). One only shown or explained is the signal
+// remote_exec_mention, and one a tool description or system prompt warns
+// against stays a mention. A request a build of 1.18.0 passed can be blocked.
+const ScannerVersion = "1.19.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
 	"pii":                "1.9.0", // digits of every script; one spelled digit inside a number
-	"injection":          "1.10.0", // language rules by word class; forged markers by class; bare "disregard"/"act as" gated
+	"injection":          "1.11.0", // remote_exec: skill-install orders, fetch-and-run commands ordered or hidden (2026-12-23)
 	"secret":             "1.4.0", // prefixed keys written backwards or split across segments
 	"content_moderation": "1.0.0",
 	"jailbreak":          "1.11.0", // persona, story, markup and intent rules by word class; reassembled views
@@ -109,6 +120,7 @@ var ScannerVersions = map[string]string{
 	"output_schema":      "1.0.0", // answers only: output_rules.json_schema
 	"tool_destination":   "1.0.0", // answers only: output_rules.tool_destinations
 	"tool_provenance":    "1.0.0", // answers only: agents.provenance
+	"remote_exec":        "1.0.0", // answers only: agents.remote_exec
 }
 
 // BINDatasetVersion identifies the embedded binlist.csv snapshot.
