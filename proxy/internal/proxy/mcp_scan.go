@@ -468,6 +468,20 @@ func (g *mcpGateway) judgeCall(ctx context.Context, c *mcpCall, pol *policy.Poli
 	if !ok {
 		return g.unavailable(c, pol), false
 	}
+	// A command that downloads code and runs it, sent to a tool of the
+	// server that runs commands (agents.remote_exec, remote_exec.go).
+	if set, on := pol.RemoteExecSettings(); on {
+		rx := remoteExecWith(ctx, set)
+		if found, act := rx.segmentFindings(in.segs); len(found) > 0 {
+			for i := range found {
+				found[i].Path = mcpCallPath(found[i].Path)
+			}
+			c.add(found, act, "")
+			if act == policy.ActionBlock {
+				return &mcpRefusal{mcpCodeBlocked, mcpMsgBlocked, c.errorData(&mcpVerdict{findings: found})}, false
+			}
+		}
+	}
 	dest := mcpDestinations(pol, c.server.Name, name, in.segs)
 	for i := range dest {
 		dest[i].Path = mcpCallPath(dest[i].Path)

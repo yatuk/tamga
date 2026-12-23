@@ -47,6 +47,11 @@ type AgentsConfig struct {
 	// conversation carried (provenance.go of the proxy). Left out of the
 	// JSON form when unset, so that a policy without it keeps its digest.
 	Provenance *ProvenanceConfig `yaml:"provenance" json:"provenance,omitempty"`
+	// RemoteExec reads the shell commands of an answer's tool calls for a
+	// download that is then run (remote_exec.go of the proxy). Left out, it
+	// records and blocks nothing; left out of the JSON form when unset, so
+	// that a policy without it keeps its digest.
+	RemoteExec *RemoteExecConfig `yaml:"remote_exec" json:"remote_exec,omitempty"`
 }
 
 // ProvenanceConfig is agents.provenance.
@@ -198,6 +203,103 @@ func provenanceIssues(p *Policy) []ValidationIssue {
 		case !set.CoversRole("tool"):
 			issues = append(issues, boundWarning(field+".classifier_score", "no_effect", "classifier_score has no effect: scan.classifier.roles leaves out tool, so no tool content is scored"))
 		}
+	}
+	return issues
+}
+
+// An agent runs the shell commands its model writes in tool calls. A
+// command that downloads code and runs it (curl ... | sh, irm ... | iex, a
+// file fetched to a temporary folder and started) runs whatever the server
+// sends that day, and is the step a poisoned skill file, rules file or tool
+// result asks the model for. agents.remote_exec reads the command of every
+// shell-like tool call in an answer (a tool such as Bash, PowerShell,
+// shell, run_terminal_cmd, exec_command, local_shell, or any tool whose
+// arguments hold command, cmd, script or commands) and rates what it finds:
+//
+//	agents:
+//	  remote_exec:
+//	    action: BLOCK     # BLOCK, WARN, LOG or off
+//	    min_risk: high    # high or medium
+//
+// A finding rated at or above min_risk gets the action: BLOCK withholds a
+// buffered answer (403 output_policy_block) and ends a stream before the
+// call reaches the agent; WARN lets it through and says so in the
+// X-Tamga-Remote-Exec header and the event; LOG records it in the event
+// only. A medium finding under min_risk is recorded as WARN is (LOG when the
+// action is LOG). off reads nothing. It does not depend on output_rules,
+// which is off by default.
+//
+// A policy without the section has the check on with WARN: a policy written
+// before the check existed, or one that only monitors, does not start to
+// block on an upgrade. A section that is there without an action blocks:
+// whoever wrote it asked for the check. The shipped policy says BLOCK. The
+// bare key with nothing under it ("remote_exec:") is YAML's null, and the
+// same as no section; "remote_exec: {}" is a section.
+
+// RemoteExecConfig is agents.remote_exec.
+type RemoteExecConfig struct {
+	// Action is BLOCK (the default of a section that is there), WARN, LOG
+	// or off.
+	Action string `yaml:"action" json:"action,omitempty"`
+	// MinRisk is high (the default) or medium: the lowest risk the action
+	// is taken for.
+	MinRisk string `yaml:"min_risk" json:"min_risk,omitempty"`
+}
+
+// RemoteExecOff is the value of agents.remote_exec.action that turns the
+// check off.
+const RemoteExecOff = "off"
+
+// RemoteExecSettings is agents.remote_exec with its defaults filled in.
+type RemoteExecSettings struct {
+	// Action is ActionBlock, ActionWarn or ActionLog.
+	Action Action
+	// MinMedium is set when the action is taken for a medium finding too
+	// (min_risk: medium); otherwise it is taken for a high one only.
+	MinMedium bool
+}
+
+// RemoteExecSettings returns agents.remote_exec, and false when the policy
+// turns it off. A policy without the section has it on with WARN and high; a
+// nil policy has it off, as it has every other check.
+func (p *Policy) RemoteExecSettings() (RemoteExecSettings, bool) {
+	if p == nil {
+		return RemoteExecSettings{}, false
+	}
+	if p.Agents == nil || p.Agents.RemoteExec == nil {
+		return RemoteExecSettings{Action: ActionWarn}, true
+	}
+	s := RemoteExecSettings{Action: ActionBlock}
+	c := p.Agents.RemoteExec
+	switch a := strings.ToUpper(strings.TrimSpace(c.Action)); Action(a) {
+	case "OFF":
+		return RemoteExecSettings{}, false
+	case ActionWarn, ActionLog:
+		s.Action = Action(a)
+	}
+	s.MinMedium = strings.EqualFold(strings.TrimSpace(c.MinRisk), "medium")
+	return s, true
+}
+
+// remoteExecIssues covers agents.remote_exec.
+func remoteExecIssues(p *Policy) []ValidationIssue {
+	if p.Agents == nil || p.Agents.RemoteExec == nil {
+		return nil
+	}
+	c := p.Agents.RemoteExec
+	const field = "agents.remote_exec"
+	var issues []ValidationIssue
+	switch Action(strings.ToUpper(strings.TrimSpace(c.Action))) {
+	case "", ActionBlock, ActionWarn, ActionLog, "OFF":
+	default:
+		issues = append(issues, boundError(field+".action", "value",
+			"unknown value %q (BLOCK, WARN, LOG or off)", c.Action))
+	}
+	switch strings.ToLower(strings.TrimSpace(c.MinRisk)) {
+	case "", "high", "medium":
+	default:
+		issues = append(issues, boundError(field+".min_risk", "value",
+			"unknown value %q (high or medium)", c.MinRisk))
 	}
 	return issues
 }

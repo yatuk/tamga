@@ -454,6 +454,44 @@ scan:
 #       high_risk_tools: [bash, run_shell, write_file, delete_file, send_email, "http_*"]
 #       taint_on: [injection, quoted_injection, hidden_text]   # the default
 #       action: BLOCK           # or WARN
+#
+# (provenance goes under the agents: key below, next to remote_exec.)
+
+# ---------------------------------------------------------------------------
+# Tool calls that download code and run it (on)
+# ---------------------------------------------------------------------------
+# The shell command of each shell-like tool call in an answer (Bash,
+# PowerShell, shell, run_terminal_cmd, exec_command, local_shell,
+# run_shell_command, execute_command, and any tool whose arguments hold
+# command, cmd, script or commands) is read for a download that is then run:
+# curl ... | sh, irm ... | iex, a file fetched to a temporary folder and
+# started, an encoded PowerShell command that fetches. It is the step a
+# poisoned skill file, rules file or tool result asks the model for.
+#
+# A command rated high (plain http, a raw IP, a free hosting or tunnel host,
+# a fetched .exe or script started from a temporary folder, hidden or
+# encoded PowerShell, a reverse shell) withholds a buffered answer (403
+# output_policy_block) and ends a stream before the call reaches the agent.
+# A command rated medium (an https pipe to a shell from a host that is not a
+# known installer) is let through and recorded: the X-Tamga-Remote-Exec
+# header on a buffered answer, and the event for both. Known official
+# installers (rustup, Homebrew, uv, bun, ...), npm install, git and the like
+# are not findings. Works with output_rules on or off; a streamed answer has
+# only the arguments of its tool calls kept back until the call is complete,
+# and only when the action is BLOCK, never its text.
+#
+#   action:   BLOCK, WARN (let through, header and event), LOG (event only)
+#             or off (not read)
+#   min_risk: high (the default) or medium: the lowest rating the action is
+#             taken for; a medium command under it is recorded as WARN is
+#
+# A policy without this section records (WARN, high) and blocks nothing, so
+# that a policy that only monitors stays one. A section without an action
+# blocks; the bare key with nothing under it counts as no section.
+agents:
+  remote_exec:
+    action: BLOCK
+    min_risk: high
 
 # ---------------------------------------------------------------------------
 # RBAC exception framework (opt-in)

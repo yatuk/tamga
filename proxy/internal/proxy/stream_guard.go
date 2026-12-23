@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/yatuk/tamga/internal/extract"
@@ -158,6 +160,27 @@ type streamGuard struct {
 	heldCalls map[string]bool
 	warned    bool
 
+	// rx is set when agents.remote_exec reads the answer's tool calls
+	// (remote_exec.go): under BLOCK the arguments of a call are kept back
+	// until the call is complete and its command is read then; a command
+	// that downloads code and runs it ends the stream before the call
+	// reaches the client, or is recorded. rxSeen are the commands already
+	// read, by digest; rxLogged says one was recorded under LOG. queue are
+	// the events kept back, queueLen their size, lastOut when one last went
+	// out (remote_exec_stream.go).
+	rx       *remoteExecCheck
+	rxSeen   map[[sha256.Size]byte]bool
+	rxLogged bool
+	queue    []rxQueued
+	queueLen int
+	lastOut  time.Time
+	// callOf and callAt say which channel a chat tool call is on, by its id
+	// and by the index it was last named at (nameCalls).
+	// joined is what came at one index of a chat stream under several ids,
+	// where they may be one call.
+	callOf, callAt map[string]string
+	joined         map[string]*streamChannel
+
 	// What happened, for the event record.
 	findings   []scanner.Finding
 	leaked     bool
@@ -183,6 +206,11 @@ type streamChannel struct {
 	args   []byte
 	last   extract.StreamDelta
 	unread bool
+	// rxCopy is a copy of the arguments of a tool call that are not kept
+	// back here, for agents.remote_exec to read when the call ends. rxOpen
+	// says that events wait in the queue for that.
+	rxCopy []byte
+	rxOpen bool
 	// tool is the name of the tool the arguments are for, from the event
 	// that opened the call.
 	tool string
@@ -295,6 +323,12 @@ func splitEvent(raw []byte) (head, data, tail []byte, ok bool) {
 func (g *streamGuard) event(raw []byte) (out []byte, stop bool) {
 	head, data, tail, ok := splitEvent(raw)
 	if !ok || len(raw) > maxEventBytes {
+		if ok && g.rx != nil {
+			scanner.RecordDegraded("remote_exec_event_unread")
+		}
+		if ok && len(g.queue) > 0 {
+			return g.enqueue(raw, nil)
+		}
 		return raw, false
 	}
 	if string(data) == "[DONE]" {
@@ -305,15 +339,25 @@ func (g *streamGuard) event(raw []byte) (out []byte, stop bool) {
 		return append(flush, raw...), false
 	}
 	ev, ok := extract.ParseStreamEvent(data)
-	for _, tn := range ev.Tools {
-		g.channel(tn.Channel).tool = tn.Name
+	before, stopped := g.nameCalls(&ev)
+	if stopped {
+		return before, true
 	}
+	out, stop = g.parsedEvent(raw, head, data, tail, ev, ok)
+	if len(before) > 0 {
+		out = append(before, out...)
+	}
+	return out, stop
+}
+
+// parsedEvent is event for one that was read.
+func (g *streamGuard) parsedEvent(raw, head, data, tail []byte, ev extract.StreamEvent, ok bool) (out []byte, stop bool) {
 	if g.taint != nil && len(ev.Calls) > 0 && g.holdCalls(ev.Calls) {
 		return g.endBeforeCall(), true
 	}
-	if g.taint != nil && !g.scans() && g.restore == nil && g.canary == "" {
+	if g.callsOnly() {
 		// Nothing else reads this stream: its text goes as it comes.
-		return raw, false
+		return g.eventCalls(raw, ev)
 	}
 	if !ok || (len(ev.Deltas) == 0 && len(ev.Ends) == 0 && !ev.EndsAll && len(ev.Whole) == 0) {
 		return raw, false
@@ -361,17 +405,7 @@ func (g *streamGuard) event(raw []byte) (out []byte, stop bool) {
 	}
 
 	var edits []extract.Edit
-	if ev.WholeChannel != "" {
-		// The values repeat a tool call's arguments without naming the
-		// tool; the channel knows it.
-		if ch, ok := g.channels[ev.WholeChannel]; ok && g.toolOf(ch) != "" {
-			for i := range ev.Whole {
-				if ev.Whole[i].Kind == extract.KindToolArgs && ev.Whole[i].Tool == "" {
-					ev.Whole[i].Tool = g.toolOf(ch)
-				}
-			}
-		}
-	}
+	g.nameWhole(ev)
 	if len(ev.Whole) > 0 {
 		var stopped bool
 		if edits, stopped = g.judgeSegments(ev.Whole, ev.SealedThinking, true); stopped {
@@ -387,10 +421,17 @@ func (g *streamGuard) event(raw []byte) (out []byte, stop bool) {
 		g.stopReason = "redact_stream_event"
 		return g.termination(), true
 	}
-	buf := make([]byte, 0, len(head)+len(body)+len(tail))
-	buf = append(buf, head...)
-	buf = append(buf, body...)
-	buf = append(buf, tail...)
+	same := len(edits) == 0
+	for i := range texts {
+		same = same && texts[i] == ev.Deltas[i].Text
+	}
+	buf := raw
+	if !same {
+		buf = make([]byte, 0, len(head)+len(body)+len(tail))
+		buf = append(buf, head...)
+		buf = append(buf, body...)
+		buf = append(buf, tail...)
+	}
 	if len(ev.Ends) == 0 && !ev.EndsAll {
 		return buf, false
 	}
@@ -443,6 +484,14 @@ func (g *streamGuard) finish() []byte {
 }
 
 func (g *streamGuard) flushAll() ([]byte, bool) {
+	for base := range g.joined {
+		if g.judgeJoined(base) {
+			return g.termination(), true
+		}
+	}
+	if g.callsOnly() {
+		return g.finishCalls()
+	}
 	names := make([]string, 0, len(g.channels))
 	for name := range g.channels {
 		names = append(names, name)
@@ -505,17 +554,28 @@ func (g *streamGuard) takeArgs(ch *streamChannel, d extract.StreamDelta, final b
 	if g.leakCheck(ch, d.Text) || (final && g.leakEnd(ch)) {
 		return "", true
 	}
-	if !g.scans() || ch.unread {
+	if (!g.scans() && !g.rxHolds(ch, d)) || ch.unread {
 		// Not read: the pieces go out as they come, with the vault's
-		// values in place of their placeholders.
+		// values in place of their placeholders. agents.remote_exec reads
+		// a copy when the call ends, and the call is not let end if its
+		// command is withheld.
+		if g.rx != nil && !g.scans() && (!g.copyArgs(ch, d) || (final && g.judgeCopy(ch))) {
+			return "", true
+		}
 		return g.restoreArgs(ch, d.Text, final), false
 	}
-	if len(ch.args)+len(d.Text) > g.argsMax {
+	limit, failOpen := g.argsMax, g.failOpen
+	if !g.scans() && !shellTool(g.toolOf(ch)) {
+		// Kept back for agents.remote_exec alone, and the tool is not known
+		// to run commands (rxOtherArgsMax).
+		limit, failOpen = max(limit, rxOtherArgsMax), true
+	}
+	if len(ch.args)+len(d.Text) > limit {
 		// More than is kept to be scanned as one document. fail_open
 		// decides, as it does for an answer too long to hold to its schema:
 		// the stream ends, or the arguments go out unread and counted.
 		scanner.RecordDegraded("stream_tool_call_too_large")
-		if !g.failOpen {
+		if !failOpen {
 			g.stopReason = "tool_call_unscanned_too_large"
 			return "", true
 		}
@@ -541,6 +601,9 @@ func (g *streamGuard) takeArgs(ch *streamChannel, d extract.StreamDelta, final b
 // cannot be done or shown, the stream ends (redact_tool_call): arguments
 // that were to be masked are not sent as they are.
 func (g *streamGuard) completeArgs(ch *streamChannel) (released string, stopped bool) {
+	if g.judgeCopy(ch) {
+		return "", true
+	}
 	if ch.argsTail != "" {
 		// Arguments that were not kept back: what is left of them.
 		return g.restoreArgs(ch, "", true), false
@@ -729,6 +792,9 @@ func (g *streamGuard) judgeSegments(segs []extract.Segment, sealedThinking, repe
 				return nil, true
 			}
 		}
+	}
+	if g.rx != nil && g.judgeRemoteExec(segs) {
+		return nil, true
 	}
 	if !g.scans() || len(segs) == 0 {
 		return nil, false

@@ -1133,6 +1133,11 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			w.Header().Set("X-Tamga-Provenance", "tainted")
 		}
 	}
+	// agents.remote_exec (remote_exec.go): the answer's shell-like tool
+	// calls are read for a command that downloads code and runs it, with
+	// output_rules on or off. nil when it is off or the request offers the
+	// model no tool.
+	rx := remoteExecFor(r.Context(), pol, body)
 
 	// Canary: inject a unique token into the outgoing system prompt so a later
 	// appearance in the response reveals a system-prompt leak. Must happen
@@ -1352,8 +1357,24 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			// A Connect stream (Cursor's agent) is read by envelope, by the
 			// same guard (connect_output.go).
 			connectStream := isConnectStream(r.Header.Get("Content-Type"), ct) && resp.StatusCode < 300
+			encoded := false
+			if enc := strings.TrimSpace(resp.Header.Get("Content-Encoding")); enc != "" && !strings.EqualFold(enc, "identity") {
+				encoded = true
+			}
+			// What agents.remote_exec cannot read is not kept back for it.
+			// An encoded answer is refused below when the policy may block.
+			rx := rx
+			if resp.StatusCode >= 300 {
+				rx = nil
+			} else if rx != nil && (unreadableAnswer(ct) || (encoded && !rx.blocks())) {
+				scanner.RecordDegraded("remote_exec_answer_unread")
+				rx = nil
+			}
+			// agents.remote_exec reads a server-sent-event stream's tool
+			// calls; a Connect stream's are not named (connect_output.go).
+			rxStream := rx != nil && !connectStream && containsCI(ct, "text/event-stream")
 			guardStream := (containsCI(ct, "text/event-stream") || connectStream) && resp.StatusCode < 300 &&
-				(streamScan || vaultActive || canaryToken != "" || taint != nil)
+				(streamScan || vaultActive || canaryToken != "" || taint != nil || rxStream)
 			outputOn := pol != nil && pol.OutputRules != nil && pol.OutputRules.Enabled
 			// Bedrock's streamed answers are AWS event streams: binary
 			// frames with the text inside base64 or JSON, which the stream
@@ -1377,29 +1398,56 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			// An answer that arrives encoded anyway (the provider was not
 			// asked to) cannot be read. When something is set to read it,
 			// it is not forwarded unread.
-			if enc := strings.TrimSpace(resp.Header.Get("Content-Encoding")); enc != "" && !strings.EqualFold(enc, "identity") {
-				if outputOn || vaultActive || canaryToken != "" || taint != nil {
-					return errUnreadableResponse
-				}
+			if encoded && (outputOn || vaultActive || canaryToken != "" || taint != nil || (rx.blocks() && !connectStream)) {
+				return errUnreadableResponse
 			}
-			// The answer to a tainted request is read for its tool calls
-			// even when output_rules does not read answers; only for them.
+			// The answer to a tainted request, and one agents.remote_exec
+			// reads, is read for its tool calls even when output_rules does
+			// not read answers; only for them.
 			forceBuffer := vaultActive && !guardStream
-			provenanceOnly := taint != nil && !outputOn && !forceBuffer && !isStreamContentType(ct) && !connectStream
+			provenanceOnly := (taint != nil || rx != nil) && !outputOn && !forceBuffer && !isStreamContentType(ct) && !connectStream
 			var respBody []byte
 			var respBuffered bool
-			if !connectStream {
+			// Read for agents.remote_exec alone, by a policy that cannot
+			// block: nothing it does may change or delay the answer more than
+			// a header needs.
+			watchOnly := provenanceOnly && taint == nil && !rx.blocks() && canaryToken == ""
+			brokenOff := false
+			if watchOnly && geminiListStream(r.URL.Path, ct) {
+				// The client reads this list as it comes: a copy is read when
+				// it is over, and the request's event waits for that.
+				provenanceOnly = false
+				done := make(chan struct{})
+				streamDone = done
+				resp.Body = &answerCopy{body: resp.Body, done: func(raw []byte) {
+					defer close(done)
+					if raw == nil {
+						scanner.RecordDegraded("remote_exec_answer_too_large")
+						return
+					}
+					if found, act := answerRemoteExec(rx, provider, raw); len(found) > 0 {
+						recordOutput(ctx, found, act, false)
+						publishOutputEvent(ctx, cfg, requestID, provider, found, act, 0)
+					}
+				}}
+			} else if watchOnly {
+				respBody, resp.Body, respBuffered, brokenOff = readForCalls(resp.Body)
+			} else if !connectStream {
 				var errWrap error
 				respBody, respBuffered, errWrap = wrapResponseForOutputScan(resp, pol, forceBuffer || provenanceOnly)
 				if errWrap != nil {
 					return errWrap
 				}
 			}
-			if provenanceOnly && !respBuffered {
+			if provenanceOnly && !respBuffered && !brokenOff {
 				// Larger than an answer is read whole: it goes out unread,
 				// and says so, as an answer past output_rules.buffer_bytes does.
 				resp.Header.Set("X-Tamga-Output-Scan", "skipped-too-large")
-				scanner.RecordDegraded("provenance_answer_too_large")
+				if taint != nil {
+					scanner.RecordDegraded("provenance_answer_too_large")
+				} else {
+					scanner.RecordDegraded("remote_exec_answer_too_large")
+				}
 			}
 			// outputClean stays true only while nothing was found in the
 			// response; it gates the cache write further down.
@@ -1493,6 +1541,9 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 					g.restore = vaultMapping
 				}
 				g.taint = taint
+				if rxStream {
+					g.rx = rx
+				}
 				if canaryToken != "" {
 					g.canary = canaryToken
 					g.canaryBlocks = pol.Canary != nil && pol.Canary.BlockOnLeak
@@ -1538,6 +1589,8 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 						act = policy.ActionRedact
 					case g.warned:
 						act = policy.ActionWarn
+					case g.rxLogged:
+						act = policy.ActionLog
 					}
 					recordOutput(ctx, g.findings, act, streamScan)
 					publishOutputEvent(ctx, cfg, requestID, provider, g.findings, act, time.Since(streamStart))
@@ -1601,6 +1654,15 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 					resp.Header.Set("X-Tamga-Tool-Provenance", strings.ToLower(string(provAction)))
 				}
 			}
+			// The tool calls of the answer that download code and run it
+			// (agents.remote_exec), with the action the policy gives them.
+			var rxFindings []scanner.Finding
+			rxAction := policy.ActionPass
+			if rx != nil && respBuffered && resp.StatusCode < 300 {
+				if rxFindings, rxAction = answerRemoteExec(rx, provider, respBody); len(rxFindings) > 0 {
+					resp.Header.Set(remoteExecHeader, strings.ToLower(string(rxAction)))
+				}
+			}
 			if respBuffered && len(respBody) > 0 && !provenanceOnly {
 				winMs := 0
 				if pol.OutputRules != nil {
@@ -1620,6 +1682,12 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 					res.findings = append(res.findings, provFindings...)
 					if outputActionRank(string(provAction)) > outputActionRank(string(res.action)) {
 						res.action = provAction
+					}
+				}
+				if len(rxFindings) > 0 {
+					res.findings = append(res.findings, rxFindings...)
+					if outputActionRank(string(rxAction)) > outputActionRank(string(res.action)) {
+						res.action = rxAction
 					}
 				}
 				if err == nil && len(res.findings) == 0 {
@@ -1677,6 +1745,8 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 						blockBody := []byte(`{"error":{"message":"Response blocked by Tamga output policy","type":"output_policy_block","request_id":"` + requestID + `"}}`)
 						if provAction == policy.ActionBlock {
 							blockBody = provenanceBlockBody(requestID)
+						} else if rxAction == policy.ActionBlock {
+							blockBody = remoteExecBlockBody(requestID)
 						}
 						resp.Body = io.NopCloser(bytes.NewReader(blockBody))
 						resp.ContentLength = int64(len(blockBody))
@@ -1696,22 +1766,30 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 					go publishOutputEvent(ctx, cfg, requestID, provider, res.findings, res.action, res.elapsed)
 				}
 			}
-			if provenanceOnly && len(provFindings) > 0 {
+			if provenanceOnly && len(provFindings)+len(rxFindings) > 0 {
 				// output_rules does not read answers: the tool calls were the
 				// one thing read in this one.
 				outputClean = false
-				resp.Header.Set("X-Tamga-Output-Findings", strconv.Itoa(len(provFindings)))
-				resp.Header.Set("X-Tamga-Output-Action", string(provAction))
-				if provAction == policy.ActionBlock {
+				callFindings := append(append([]scanner.Finding(nil), provFindings...), rxFindings...)
+				callAction := provAction
+				if outputActionRank(string(rxAction)) > outputActionRank(string(callAction)) {
+					callAction = rxAction
+				}
+				resp.Header.Set("X-Tamga-Output-Findings", strconv.Itoa(len(callFindings)))
+				resp.Header.Set("X-Tamga-Output-Action", string(callAction))
+				if callAction == policy.ActionBlock {
 					resp.StatusCode = http.StatusForbidden
 					blockBody := provenanceBlockBody(requestID)
+					if provAction != policy.ActionBlock {
+						blockBody = remoteExecBlockBody(requestID)
+					}
 					resp.Body = io.NopCloser(bytes.NewReader(blockBody))
 					resp.ContentLength = int64(len(blockBody))
 					resp.Header.Set("Content-Type", "application/json")
 					resp.Header.Set("Content-Length", strconv.Itoa(len(blockBody)))
 				}
-				recordOutput(ctx, provFindings, provAction, false)
-				go publishOutputEvent(ctx, cfg, requestID, provider, provFindings, provAction, 0)
+				recordOutput(ctx, callFindings, callAction, false)
+				go publishOutputEvent(ctx, cfg, requestID, provider, callFindings, callAction, 0)
 			}
 			// Phase 3C — cache successful responses for later exact-match hits.
 			// This runs after the output scan on purpose: a cache hit is served
@@ -1725,7 +1803,10 @@ func handleProxy(w http.ResponseWriter, r *http.Request, provider, stripPrefix s
 			// nothing is stored when the rules changed while the provider
 			// was answering: the scan above may not have been the one the
 			// key names.
-			if respBuffered && outputClean && cacheKey != "" && resp.StatusCode == http.StatusOK &&
+			// An answer read only for its tool calls (provenanceOnly) is not
+			// stored: output_rules did not read it, as it does not read one
+			// that is not buffered.
+			if respBuffered && !provenanceOnly && outputClean && cacheKey != "" && resp.StatusCode == http.StatusOK &&
 				resp.Header.Get("Content-Encoding") == "" && cacheRulesUnchanged(cfg, pol, cacheScan) {
 				// The policy's TTL is held to the ceiling here, where the
 				// entry is written, whatever validation let through.
