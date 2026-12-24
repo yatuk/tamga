@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.3 (unreleased)
+
+### Fixed
+- `scan.classifier.mode: shadow` stored no scores in the full Compose stack.
+  There a request's record reaches PostgreSQL over NATS, and the reader kept
+  the classifier's scores only when a second, shadow model was running, which
+  the mode does not need. `request_logs.classifier_scores` stayed empty; the
+  live event view and installs without NATS were not affected. Scores of
+  requests made before the update cannot be recovered.
+
 ## v0.10.2 (2026-12-23)
 
 ### Security
