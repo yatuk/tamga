@@ -10,7 +10,7 @@ LOADTEST_VUS  ?= 25
 LOADTEST_DUR  ?= 30s
 
 .PHONY: help build test redteam redteam-report redteam-classifier-report dashboard-build dashboard-test \
-        test-load vuln lint clean tidy classifier-test
+        test-load vuln lint clean tidy classifier-test analyzer-test extension-test sdk-test
 
 help:
 	@echo "Tamga Makefile targets:"
@@ -20,6 +20,9 @@ help:
 	@echo "  dashboard-build   Build the Next.js dashboard"
 	@echo "  dashboard-test    Lint, typecheck and unit-test the dashboard"
 	@echo "  classifier-test   Run the classifier service's tests (stand-in model)"
+	@echo "  analyzer-test     Run the analyzer tests"
+	@echo "  extension-test    Run the browser extension tests"
+	@echo "  sdk-test          Run the Python and TypeScript SDK tests"
 	@echo "  test-load         Run k6 load test against LOADTEST_URL"
 	@echo "  vuln              govulncheck + npm audit (production deps)"
 	@echo "  lint              go vet + eslint"
@@ -81,6 +84,20 @@ redteam-classifier-report:
 # classifier/requirements.txt and pytest installed.
 classifier-test:
 	cd classifier && python -m pytest -q tests
+
+# Needs analyzer/requirements.txt and pytest installed.
+analyzer-test:
+	cd analyzer && python -m pytest -q tests
+
+# Uses the Node.js built-in test runner. Needs Node.js 24.
+extension-test:
+	cd extension && node --test
+
+# Needs the Python SDK installed with its dev extras and npm ci run
+# in sdk/typescript/tamga-client.
+sdk-test:
+	cd sdk/python && python -m pytest -q tests
+	cd sdk/typescript/tamga-client && npm test
 
 dashboard-build:
 	cd $(DASHBOARD_DIR) && npm run build

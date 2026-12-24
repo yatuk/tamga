@@ -89,11 +89,11 @@ the CI workflows in `.github/workflows/` run.
 |------|---------|----------|
 | Go proxy | `cd proxy && go vet ./... && TAMGA_STORE_NO_DOCKER=1 go test -count=1 ./...` | `proxy-go-fast.yml` |
 | Console | `make dashboard-test` (lint, type check, vitest; after `npm ci --legacy-peer-deps` in `dashboard/`) | `dashboard-tests.yml` |
-| Browser extension | `cd extension && node --test` | `extension-tests.yml` |
+| Browser extension | `make extension-test` | `extension-tests.yml` |
 | Classifier | `make classifier-test` (needs `pip install -r classifier/requirements.txt pytest`) | `classifier-ci.yml` |
-| Analyzer | `cd analyzer && pip install pytest && python -m pytest -q tests` | none yet |
-| Python SDK | `cd sdk/python && pip install -e ".[dev]" && python -m pytest -q tests` | none yet |
-| TypeScript SDK | `cd sdk/typescript/tamga-client && npm ci && npm test` | none yet |
+| Analyzer | `make analyzer-test` (needs `pip install -r analyzer/requirements.txt pytest`) | none yet |
+| Python SDK | `make sdk-test` (runs both SDKs; install with `pip install -e "sdk/python[dev]"`) | none yet |
+| TypeScript SDK | `make sdk-test` (runs both SDKs; run `npm ci` in `sdk/typescript/tamga-client/`) | none yet |
 
 Notes:
 
