@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.10.3 (unreleased)
+## v0.10.3 (2026-12-25)
 
 ### Fixed
 - `scan.classifier.mode: shadow` stored no scores in the full Compose stack.
@@ -9,6 +9,10 @@
   the mode does not need. `request_logs.classifier_scores` stayed empty; the
   live event view and installs without NATS were not affected. Scores of
   requests made before the update cannot be recovered.
+
+### Added
+- `make analyzer-test`, `make extension-test` and `make sdk-test`, listed in
+  `make help` and `CONTRIBUTING.md` (by atharvahowale, #206).
 
 ## v0.10.2 (2026-12-23)
 
