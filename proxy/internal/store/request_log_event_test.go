@@ -319,3 +319,22 @@ func TestRequestLogFromEvent_HoldsNoRequestText(t *testing.T) {
 		}
 	}
 }
+
+// scan.classifier.mode: shadow records the scores of the model in service,
+// with no second model running. They reach the row over NATS as they do over
+// the in-process bus.
+func TestRequestLogFromV2_ShadowModeScoresAreKept(t *testing.T) {
+	e := fullRequestEvent()
+	e.Classifier = &events.ClassifierRecord{
+		Model: "guard", Threshold: 0.98, ShadowThreshold: 0.98,
+		Texts: []events.ClassifierText{{Seg: 1, Role: "user", Score: 0.41, Threshold: 0.98}},
+	}
+	direct, ok := RequestLogFromEvent(e, evOrg, nil)
+	if !ok || len(direct.ClassifierScores) == 0 {
+		t.Fatalf("in-process bus: ok=%v scores=%s", ok, direct.ClassifierScores)
+	}
+	over, ok := RequestLogFromV2(overNATS(t, e), evOrg, nil)
+	if !ok || string(over.ClassifierScores) != string(direct.ClassifierScores) {
+		t.Fatalf("over NATS: ok=%v scores=%s, want %s", ok, over.ClassifierScores, direct.ClassifierScores)
+	}
+}

@@ -179,7 +179,9 @@ func eventFromV2(ev events.EventV2) (events.Event, bool) {
 	if _, ok := p["classifier"]; ok {
 		var rec events.ClassifierRecord
 		payloadInto(p, "classifier", &rec)
-		if rec.ShadowModel != "" {
+		// With or without a shadow model: scan.classifier.mode: shadow
+		// records the scores of the model in service alone.
+		if len(rec.Texts) > 0 {
 			e.Classifier = &rec
 		}
 	}
