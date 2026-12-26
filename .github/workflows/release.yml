@@ -2,7 +2,7 @@ name: Release
 
 # Builds, signs and publishes a release from a version tag.
 #
-#   git tag v0.9.0 && git push origin v0.9.0     a release
+#   git tag vX.Y.Z && git push origin vX.Y.Z     a release
 #   Actions > Release > Run workflow             a dry run
 #
 # A dry run builds everything a release builds (binaries, images, chart,

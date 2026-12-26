@@ -5,7 +5,7 @@ yöneticisi için yazıldı. Tek sunucuda Docker Compose ile kurulumu,
 Kubernetes ve Helm ile kurulumu, internete çıkışı olmayan bir ağa kurulumu ve
 şirket hesabıyla oturum açmayı anlatır. Komutlar deponun kök dizininden
 çalıştırılır. Kılavuz 2026-12-17 tarihinde `main` dalına göre güncellendi;
-`v0.9.0` etiketinden sonraki değişiklikler
+son sürümden sonraki değişiklikler
 [CHANGELOG.md](../../CHANGELOG.md) içinde "Unreleased" başlığı altındadır.
 Ayrıntının tamamı İngilizce
 [işletim belgesinde](../operations.md); burada kurulum ve günlük işletim
@@ -57,7 +57,8 @@ destek sözleşmesi ya da yönetilen bir hizmeti yoktur. Sınırların tamamı
 - `git`, `openssl` ve `curl`.
 - Kurulum sırasında internet erişimi: imajlar sunucuda derlenir; derleme
   Docker Hub, PyPI, npm ve GitHub'dan paket indirir. Hazır imajlar
-  yalnızca `v0.9.0` etiketinde vardır; sonraki değişiklikler için imajı derlersiniz.
+  yalnızca sürüm etiketlerinde (ör. `v0.10.3`) vardır; son sürümden sonraki
+  değişiklikler için imajı derlersiniz.
 - Sunucudan model sağlayıcılarına (ör. `api.openai.com`) çıkış izni.
 - Açılan portlar: `8443` (proxy ve yönetim API'si) ve `3000` (console).
   İkisini de TLS'i sonlandıran `edge` servisi (Caddy) açar ve HTTPS sunar;
@@ -122,9 +123,9 @@ git clone https://github.com/yatuk/tamga.git
 cd tamga
 ```
 
-Depoda `v0.9.0` etiketi vardır (SECURITY.md bunu ilk etiketli sürüm olarak
-anar); sonrasındaki değişiklikler `main` dalındadır. Compose imajları
-sunucuda derler; `v0.9.0` için hazır imajlar da vardır. Sürüm dosyalarının ve
+Her sürümün depoda bir etiketi vardır (ilki `v0.9.0`); son sürümden sonraki
+değişiklikler `main` dalındadır. Compose imajları
+sunucuda derler; sürümler için hazır imajlar da vardır. Sürüm dosyalarının ve
 imzaların nasıl doğrulanacağı
 [verifying-a-release.md](../verifying-a-release.md) belgesindedir.
 
@@ -734,8 +735,8 @@ Veritabanına ağ üzerinden erişebildiğiniz kurulumlar için hazır betikler
    operations" ve "Security" başlıklarına bakın.
 2. **Yedek alın** (önceki bölüm).
 3. **Kodu güncelleyin.** `main` dalını izliyorsanız `git pull`; etiketli bir
-   sürüm istiyorsanız `git fetch --tags && git checkout vX.Y.Z` (en son
-   etiket `v0.9.0`). Hangi sürümlere düzeltme geldiği:
+   sürüm istiyorsanız `git fetch --tags && git checkout vX.Y.Z` (etiketler
+   `git tag` ile listelenir). Hangi sürümlere düzeltme geldiği:
    [support-policy.md](../support-policy.md).
 4. **İmajları derleyip servisleri yenileyin:**
 
@@ -856,8 +857,8 @@ NetworkPolicy uygulayan bir ağ eklentisi (uygulamayan eklentide ilkeler
 oluşur ve hiçbir şey yapmaz).
 
 **İmajlar.** Beş imaj vardır (proxy, console, analyzer, scanner-service,
-classifier). Beş imaj `v0.9.0` etiketiyle (`latest` yok) giriş yapmadan çekilebilir
-(`ghcr.io/yatuk/tamga` ve dört kardeşi); sonraki değişiklikler için
+classifier). Beş imaj her sürümün etiketiyle (ör. `v0.10.3`; `latest` yok) giriş yapmadan çekilebilir
+(`ghcr.io/yatuk/tamga` ve dört kardeşi); son sürümden sonraki değişiklikler için
 deponun Dockerfile'larından derleyip kendi kayıt deponuza gönderin. `global.imageRegistry` her imajın kayıt
 deposu adresini değiştirir (paketli PostgreSQL, Redis ve NATS ile migration
 Job'u dahil) ve ondan sonraki yolu korur. `<bileşen>.image.digest` ile imajı
@@ -866,7 +867,7 @@ kodu proxy'yi derlenirken verilen `NEXT_PUBLIC_API_URL` adresinde çağırır;
 çalışan pod'da değiştirmek bir şey yapmaz.
 
 ```bash
-docker build -t registry.example.com/yatuk/tamga-dashboard:v0.9.0 \
+docker build -t registry.example.com/yatuk/tamga-dashboard:v0.10.3 \
   --build-arg NEXT_PUBLIC_API_URL=https://tamga.example.com dashboard
 ```
 
@@ -953,7 +954,7 @@ Ayrıntı: [air-gapped.md](../air-gapped.md).
 
   ```bash
   NEXT_PUBLIC_API_URL=https://tamga.kurum.example:8443 \
-    scripts/airgap/bundle.sh --version v0.9.0 --output tamga-airgap-v0.9.0.tar.gz
+    scripts/airgap/bundle.sh --version v0.10.3 --output tamga-airgap-v0.10.3.tar.gz
   ```
 
   `NEXT_PUBLIC_API_URL`, internetsiz ağdaki tarayıcıların proxy'ye
@@ -966,7 +967,7 @@ Ayrıntı: [air-gapped.md](../air-gapped.md).
   çıkan bir betik o arşivi doğrulayamaz), sonra:
 
   ```bash
-  scripts/airgap/install.sh tamga-airgap-v0.9.0.tar.gz --dest /opt/tamga
+  scripts/airgap/install.sh tamga-airgap-v0.10.3.tar.gz --dest /opt/tamga
   ```
 
   Betik önce `SHA256SUMS`'ı denetler; uyuşmayan özet, `..` içeren ya da mutlak

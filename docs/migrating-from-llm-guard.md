@@ -488,8 +488,9 @@ Tamga's own measurements, from [benchmarks](benchmarks/README.md):
   1.70 ms. Measured 2026-10-03 with Go 1.25.14 on linux/amd64, in a container
   on a 16-core laptop CPU, single process, deterministic scanners only. Three
   runs in a row gave a p95 between 0.65 and 0.84 ms.
-- Large text: about 250 KB a second per core; 1 MB of new text took 1.0 s on
-  that machine.
+- Large text: about 300 KB of prose a second per CPU; 1 MB of new English
+  prose took 0.5 s on a laptop with 16 logical CPUs, 3.5 s on one of them
+  ([more figures](agents.md#speed)).
 - The optional classifier: p50 14–24 ms, p95 23–58 ms, p99 28–93 ms per call
   over four runs, same day, with
   `Horizon-Labs/prompt-injection-guard-small` (int8 ONNX) in its container.

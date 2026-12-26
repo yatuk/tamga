@@ -562,10 +562,11 @@ history pays it each time.
 
 ### Large requests
 
-The latency figures on this page are for chat-sized prompts. Text is scanned
-at about 250 KB a second per core, and a long segment is spread over the
-cores: 1 MB of new text measured 1.0 s on the 16-core machine, 4 s on one
-core. Text the proxy has scanned in the last ten minutes is answered from
+The latency figures on this page are for chat-sized prompts. Prose is
+scanned at about 300 KB a second per CPU, and a long segment is spread over
+the CPUs: 1 MB of new English prose measured 0.5 s on a laptop with 16
+logical CPUs and 3.5 s on one of them. Tool definitions cost more than prose
+of their size ([figures by kind of text](../agents.md#speed)). Text the proxy has scanned in the last ten minutes is answered from
 memory, which also means that a load test repeating prompts of 2 KB or more
 measures the cache for those, not the scanners.
 

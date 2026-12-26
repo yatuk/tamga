@@ -62,9 +62,9 @@ build args are on, OCR models and the scanner health probe.
 From the repository root:
 
 ```bash
-scripts/airgap/bundle.sh --version v0.9.0 --output tamga-airgap-v0.9.0.tar.gz \
+scripts/airgap/bundle.sh --version v0.10.3 --output tamga-airgap-v0.10.3.tar.gz \
   --topics-model models/mdeberta-nli \
-  --sbom tamga-image-proxy_v0.9.0.spdx.json \
+  --sbom tamga-image-proxy_v0.10.3.spdx.json \
   --signature SHA256SUMS.sigstore.json \
   --signature trusted_root.json
 ```
@@ -78,7 +78,7 @@ The console's address of the proxy is fixed when its image is built. Set
 will use before running the script (default `https://localhost:8443`):
 
 ```bash
-NEXT_PUBLIC_API_URL=https://tamga.bank.example:8443 scripts/airgap/bundle.sh --version v0.9.0
+NEXT_PUBLIC_API_URL=https://tamga.bank.example:8443 scripts/airgap/bundle.sh --version v0.10.3
 ```
 
 The architecture is that of the machine that builds: pack on amd64 for amd64.
@@ -108,7 +108,7 @@ SHA-256, taking them out of it (`tar -xzf ... scripts/airgap`) is the same.
 Then:
 
 ```bash
-scripts/airgap/install.sh tamga-airgap-v0.9.0.tar.gz --dest /opt/tamga
+scripts/airgap/install.sh tamga-airgap-v0.10.3.tar.gz --dest /opt/tamga
 ```
 
 The first thing the script does is check `SHA256SUMS`. A hash that does not
@@ -198,7 +198,7 @@ Jaeger and NATS stay on the Compose network. They do not download feeds.
 ## Checking origin
 
 Check the release on the connected machine first, with the identity and
-issuer in [verifying-a-release.md](verifying-a-release.md). Release v0.9.0 is
+issuer in [verifying-a-release.md](verifying-a-release.md). Every release is
 signed; that page says what is and is not recorded as run. Cosign v3 still fetches the Sigstore
 trust root from TUF unless you pass one. `--offline` is the old flag and
 does not stop that fetch. On the connected machine:
@@ -214,7 +214,7 @@ Pack `trusted_root.json` and each `*.sigstore.json` with `--signature`. On
 the disconnected machine, from the install directory:
 
 ```bash
-VERSION=v0.9.0
+VERSION=v0.10.3
 IDENTITY="https://github.com/yatuk/tamga/.github/workflows/release.yml@refs/tags/${VERSION}"
 ISSUER="https://token.actions.githubusercontent.com"
 cosign verify-blob "attestations/signatures/SHA256SUMS" \

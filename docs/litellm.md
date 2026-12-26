@@ -185,7 +185,8 @@ guardrail call.
 - The scan of an answer, all its texts and tool calls together, may take up
   to 10 seconds; one that is not done by then is a 503 with
   `tamga_scan_unavailable`. The size limit above is what keeps a scan well
-  inside that: the scanners read about 250 KB a second on one core.
+  inside that: the scanners read about 300 KB of prose a second on one
+  CPU.
   `output_rules.scan_window_ms` does not apply here, unless it is set longer
   than 10 seconds, and then it is the bound. That window is how long Tamga's
   own proxy path holds a buffered answer back from a waiting client; over
