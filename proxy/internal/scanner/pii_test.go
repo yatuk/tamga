@@ -224,6 +224,38 @@ func TestPIIScanner_Email(t *testing.T) {
 	}
 }
 
+// Claude Code's own co-author address is no finding; anything that is not
+// exactly that address is.
+func TestPIIScanner_AgentTrailerAddress(t *testing.T) {
+	s := NewPIIScanner()
+	for text, want := range map[string]int{
+		"Co-Authored-By: Claude <noreply@anthropic.com>":  0,
+		"co-authored-by: claude <NoReply@Anthropic.com>.": 0,
+		"noreply@anthropic.com":                           0,
+		"from ayse.noreply@anthropic.com":                 1,
+		"from ayse+noreply@anthropic.com":                 1,
+		"from ayse@anthropic.com":                         1,
+		"noreply@anthropic.com.example.org":               1,
+		"noreply@mail.anthropic.com":                      1,
+		"noreply@example.com":                             1,
+		"noreply@anthropic.com, cc ayse@example.com":      1,
+	} {
+		fs, err := s.Scan(context.Background(), []byte(text))
+		if err != nil {
+			t.Fatalf("%q: %v", text, err)
+		}
+		at := map[[2]int]bool{}
+		for _, f := range fs {
+			if f.Category == "email" {
+				at[[2]int{f.StartPos, f.EndPos}] = true
+			}
+		}
+		if len(at) != want {
+			t.Errorf("%q: %d e-mail findings, want %d", text, len(at), want)
+		}
+	}
+}
+
 // The user name and password of a URL are not an e-mail address, though
 // "password@example.com" has the shape of one. An address in a path, in a
 // query, after "mailto:" or in the prose around a URL still is.

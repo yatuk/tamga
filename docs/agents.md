@@ -299,11 +299,13 @@ such text now:
   ends the turn only when the value has no place in the text to mask
   (found only in what a token decodes to), and is then a block. The cost
   is that the model does not see the addresses: a commit trailer it
-  writes from the prompt carries the mask. If the agent needs them, turn
-  on the [vault](#settings-to-change-for-agents), which replaces them with
+  writes from the prompt carries the mask, if the address in it is masked.
+  If the agent needs them, turn on the [vault](#settings-to-change-for-agents), which replaces them with
   placeholders and restores them in the answer.
   A package pinned to a version (`name@4.2.1`) is not read as an address:
-  no top-level domain is all digits.
+  no top-level domain is all digits. Neither is `noreply@anthropic.com`,
+  exactly that: Claude Code names it in the instructions of every request
+  as the co-author of its commits, and it is nobody's mailbox.
 
 ### Numbers and keys in a tool call's arguments
 
