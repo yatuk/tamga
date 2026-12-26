@@ -38,6 +38,9 @@ rules:
     action: BLOCK
     sensitivity: low
 
+  # Blocked in every role, tool results included, where the shipped policy
+  # takes the tool result out and goes on. For agents that should carry on,
+  # add action_by_role: {tool: STRIP} (docs/agents.md).
   injection:
     action: BLOCK
     sensitivity: medium
@@ -66,3 +69,10 @@ rate_limit:
   max_requests_per_minute: 60
   max_tokens_per_day: 500000
   action_on_exceed: BLOCK
+
+# Tool calls that download code and run it: as in the shipped policy
+# (tamga-policy.yaml, "Tool calls that download code and run it").
+agents:
+  remote_exec:
+    action: BLOCK
+    min_risk: high

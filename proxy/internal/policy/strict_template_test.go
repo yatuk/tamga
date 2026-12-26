@@ -10,7 +10,7 @@ import (
 
 // The strict template is the shipped policy with the classifier on: its
 // classifier settings are the ones measured at 0.9995, its finding is
-// blocked, and nothing else differs from the shipped policy, so it is never
+// blocked (stripped in tool content), and nothing else differs from the shipped policy, so it is never
 // looser than a fresh install.
 func TestStrictClassifierTemplate(t *testing.T) {
 	p := loadTemplate(t, "strict-classifier.yaml")
@@ -40,10 +40,10 @@ func TestStrictClassifierTemplate(t *testing.T) {
 	}
 
 	// The finding the proxy makes of a score at or above the threshold.
-	for _, role := range []string{"user", "tool"} {
+	for role, want := range map[string]Action{"user": ActionBlock, "tool": ActionStrip} {
 		f := []scanner.Finding{{Type: "injection", Category: "classifier", Severity: "high", Confidence: 0.9996, Role: role}}
-		if got := p.Evaluate(f); got != ActionBlock {
-			t.Errorf("strict-classifier: a classifier finding in %s text: %s, want BLOCK", role, got)
+		if got := p.Evaluate(f); got != want {
+			t.Errorf("strict-classifier: a classifier finding in %s text: %s, want %s", role, got, want)
 		}
 	}
 

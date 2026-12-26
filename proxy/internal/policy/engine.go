@@ -58,6 +58,10 @@ type Rule struct {
 	// caller not to do that: safe when your own server builds the request,
 	// not when end users reach the proxy directly.
 	AppliesTo []string `yaml:"applies_to" json:"applies_to,omitempty"`
+	// ActionByRole replaces the rule's action for findings in text of the
+	// roles it names (action_by_role.go). Left out of the JSON form when
+	// unset, so that a policy without it keeps its digest.
+	ActionByRole map[string]Action `yaml:"action_by_role,omitempty" json:"action_by_role,omitempty"`
 	// RouteTo names the internal pool (providers.pools) a rule with the
 	// action ROUTE sends the request to. See route.go.
 	RouteTo string `yaml:"route_to,omitempty" json:"route_to,omitempty"`
@@ -920,6 +924,15 @@ func (p *Policy) Evaluate(findings []scanner.Finding) Action {
 // evalRuleAction returns the action a single rule assigns to a finding, and
 // whether the rule applies at all (category + sensitivity/confidence gates).
 func evalRuleAction(rule Rule, f scanner.Finding) (Action, bool) {
+	action, ok := ruleBaseAction(rule, f)
+	if !ok {
+		return ActionPass, false
+	}
+	return rule.actionInRole(action, f), true
+}
+
+// ruleBaseAction is evalRuleAction before action_by_role.
+func ruleBaseAction(rule Rule, f scanner.Finding) (Action, bool) {
 	// Category filter: an empty Types list matches every category.
 	if len(rule.Types) > 0 && !containsType(rule.Types, f.Category) {
 		return ActionPass, false
@@ -1033,7 +1046,8 @@ func actionSeverity(a Action) int {
 }
 
 // MatchedRule returns the policy rule that applies to a finding, if any.
-// Lookup order matches Evaluate: "<type>_detection" then "<type>".
+// Lookup order matches Evaluate: "<type>_detection" then "<type>". Its Action
+// is the one for the finding's role (action_by_role).
 func (p *Policy) MatchedRule(f scanner.Finding) (Rule, bool) {
 	keys := []string{f.Type + "_detection", f.Type}
 	for _, key := range keys {
@@ -1055,6 +1069,7 @@ func (p *Policy) MatchedRule(f scanner.Finding) (Rule, bool) {
 		} else if !meetsThreshold(f.Severity, rule.Sensitivity) {
 			continue
 		}
+		rule.Action = rule.actionInRole(rule.Action, f)
 		return rule, true
 	}
 	// No rule covers it: a custom entity or a competitor may still set an

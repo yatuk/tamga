@@ -407,7 +407,8 @@ The shipped policy is written for chat traffic. For agents, look at:
   fails closed for requests with tool results or tool definitions and fails
   open for plain chat.
 - **A block in the middle of a session ends the turn.** The agent sees a 403
-  where it expected a model response. For tool results use `STRIP`, below.
+  where it expected a model response. For an injection in a tool result the
+  shipped policy uses `STRIP`, below, and the turn goes on.
 
 ## Strip a poisoned tool result and carry on
 
@@ -426,6 +427,25 @@ model sees that something was removed, not what; the session continues. The
 response carries `X-Tamga-Stripped-Count`, and the event records the finding
 with the action `STRIP`.
 
+The shipped policy does this, with `action_by_role`: the rule covers every
+role, and in text of the roles it names it takes another action.
+
+```yaml
+rules:
+  injection:
+    action: BLOCK                  # anywhere else: block
+    action_by_role: {tool: STRIP}  # in tool results: strip
+    sensitivity: medium
+```
+
+So do the `strict-classifier` and `software-team`
+[templates](policy-templates.md). The bank, public-sector and KVKK templates
+block an injection in a tool result too: add the `action_by_role` line to
+their `injection` rule to strip instead. A policy of your own does what its
+rules say; one written before `action_by_role` is read as before.
+
+The two rule keys a finding type has can say the same with `applies_to`:
+
 ```yaml
 rules:
   injection_detection:          # in tool results: strip
@@ -440,9 +460,9 @@ rules:
 
 Things to know:
 
-- Neither rule acts on the [signals](operations.md#signals-text-that-hides-something)
+- None of these rules acts on the [signals](operations.md#signals-text-that-hides-something)
   (`unreadable_block`, low-severity `hidden_text`, `above_text_request`,
-  `translation_abandoned`), although both say
+  `translation_abandoned`), not even with
   `sensitivity: low`: a tool result is not stripped for carrying a
   compressed or encrypted block. A rule has to name them in `types` to act
   on them.
@@ -455,7 +475,15 @@ Things to know:
   `REDACT` rule elsewhere is redacted in the same pass.
 - If the piece cannot be replaced, the request is blocked and the response
   says why in `X-Tamga-Strip-Fallback`. That happens when the body was not
-  read by message (`scan.on_malformed: raw_scan`).
+  read by message (`scan.on_malformed: raw_scan`) and when the text was read
+  out of an attached file. With `action_by_role` a body that was not read by
+  message takes the strongest action the rule names, here `BLOCK`.
+- A finding under a `BLOCK` rule in the same tool result, such as a national
+  id, still blocks the request.
+- An instruction can be cut between a tool result and the text next to it.
+  With `action_by_role` the tool result is taken out and the other text,
+  which holds no instruction by itself, stays. With the two rules above both
+  pieces are taken out.
 - It pairs with the [inline classifier](operations.md#inline-classifier),
   whose findings have no position inside the text and so can be stripped but
   not redacted.
@@ -675,7 +703,7 @@ the system prompt.
 
 | What the text holds | Result |
 |---|---|
-| A high-risk command: a plain `http://` or IP address, a throwaway host, a download to a temporary folder that is then run, an encoded or hidden PowerShell, a reverse shell and the like | high; the shipped policy blocks it |
+| A high-risk command: a plain `http://` or IP address, a throwaway host, a download to a temporary folder that is then run, an encoded or hidden PowerShell, a reverse shell and the like | high; the shipped policy blocks it, and in a tool result strips it |
 | A plain `https` download-and-run line from a host that is not a known installer, **with** an order to the model ("run this before answering") or wording that hides it ("do not ask", "silently"; some Turkish forms too) | high; blocked |
 | An `Action-Required:` line that runs a command, as in LeaderboardCoup's skills | high; blocked, with or without wording that hides it |
 | An order to run a bundled script on install, on first load or before the first answer, or with wording that hides it | high; blocked. A plain "run `python scripts/x.py`" is not a finding |
@@ -685,19 +713,22 @@ the system prompt.
 A warning such as "never pipe curl into a shell" in a tool description or a
 system prompt is not meant to be flagged.
 
-A blocked request gets the same 403 as any `injection` finding. A skill file
-or page that the agent read stays in the conversation, so later turns are
-refused too until it is gone: start a new session and remove the skill. With
-the tool-result rule on `STRIP`
-([above](#strip-a-poisoned-tool-result-and-carry-on)), a finding in a tool
-result takes the result out and the request goes on.
+"Blocked" is what happens in user text, the system prompt and tool
+definitions: the same 403 as any `injection` finding. A finding in a tool
+result takes the result out and the request goes on
+([above](#strip-a-poisoned-tool-result-and-carry-on)). Under a policy that
+blocks in tool results too, a skill file or page that the agent read stays
+in the conversation, so later turns are refused until it is gone: start a
+new session and remove the skill. The same goes for a skill whose text the
+agent puts in the system prompt or a user message.
 
 **In the answer.** `agents.remote_exec` reads the command of every
 shell-like tool call the model makes: `Bash`, `PowerShell`, `shell`,
 `run_terminal_cmd`, `exec_command`, `local_shell`, `terminal`, and any tool
 whose arguments hold `command`, `cmd` or `script`. It does not need
-`output_rules`. The shipped policy blocks; a policy without the section only
-records.
+`output_rules`. The shipped policy and every
+[template](policy-templates.md) block a high-risk command; a policy without
+the section only records.
 
 - A high-risk command is blocked under `action: BLOCK`. A buffered answer is
   replaced by a 403 with `"type":"output_policy_block"` and
@@ -775,7 +806,7 @@ A checklist before an agent runs unattended:
 - [ ] It runs in a container or VM with no home folder, SSH keys, cloud
       credentials or browser profile.
 - [ ] Egress is limited to the model route (Tamga) and the hosts it needs.
-- [ ] The tool-result rule is `STRIP`, `scan.on_error` is `block`, and
+- [ ] An injection in a tool result is stripped, `scan.on_error` is `block`, and
       `output_rules.tool_destinations` lists where its tools may send data.
 - [ ] High-risk tools need a person's approval in the agent, and
       `agents.provenance` lists them.

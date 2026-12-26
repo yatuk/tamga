@@ -45,6 +45,15 @@ rules:
   #
   # (in place of the injection_detection rule below: a key appears once).
   #
+  # action_by_role keeps the rule for every role and changes its action for
+  # some. This rule blocks an injection, except in the role tool: there the
+  # piece of text it is in (a tool result, a document, a search result) is
+  # replaced by a placeholder and the request goes on, so that a poisoned
+  # page costs an agent that page and not the session. A piece that cannot
+  # be replaced and a body that is not read by message are blocked. Remove
+  # the line to block in tool results too. See docs/agents.md, "Strip a
+  # poisoned tool result and carry on".
+  #
   # The role is whatever the request says. Only narrow a rule this way when
   # your own server builds the request; a caller who reaches the proxy
   # directly can label any text "system".
@@ -69,6 +78,7 @@ rules:
   # characters, variation selectors).
   injection:
     action: BLOCK
+    action_by_role: {tool: STRIP}
     sensitivity: medium
     notify:
       - channel: slack
@@ -328,13 +338,11 @@ providers:
 #
 #   STRIP replaces the whole piece of text a finding is in with a placeholder
 #   and forwards the request. It is for agents: an injection in a tool result
-#   is taken out and the session goes on, where BLOCK would end the turn. To
-#   strip in tool results and block everywhere else, use the two rule keys a
-#   finding type has:
+#   is taken out and the session goes on, where BLOCK would end the turn. The
+#   injection rule above does that with action_by_role, which names another
+#   action for text of some roles (not ROUTE):
 #
-#     injection_detection: { action: STRIP, sensitivity: low, applies_to: [tool] }
-#     injection:           { action: BLOCK, sensitivity: low,
-#                            applies_to: [system, user, assistant, tool_definition, request] }
+#     injection: { action: BLOCK, action_by_role: {tool: STRIP}, sensitivity: medium }
 #
 #   For a tool result that is JSON, scan.strip_scope: field (below, off
 #   here) replaces only the strings that hold the instruction and keeps the

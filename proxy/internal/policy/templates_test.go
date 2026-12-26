@@ -234,20 +234,24 @@ func TestPolicyTemplates_Vectors(t *testing.T) {
 	}
 }
 
-// The software template strips an injection that a tool returned and blocks
-// one anywhere else; the others block wherever it stands.
+// The software template and the strict classifier template (the shipped
+// policy's rules) strip an injection that a tool returned and block one
+// anywhere else; the KVKK, bank and public-sector templates block wherever
+// it stands.
 func TestPolicyTemplates_InjectionByRole(t *testing.T) {
 	inj := func(role string) []scanner.Finding {
 		return []scanner.Finding{{Type: "injection", Category: "instruction_override", Severity: "high", Confidence: 0.9, Role: role}}
 	}
-	p := loadTemplate(t, "software-team.yaml")
-	if got := p.Evaluate(inj("tool")); got != ActionStrip {
-		t.Errorf("software-team, injection in a tool result: %s, want STRIP", got)
+	for _, name := range []string{"software-team.yaml", "strict-classifier.yaml"} {
+		p := loadTemplate(t, name)
+		if got := p.Evaluate(inj("tool")); got != ActionStrip {
+			t.Errorf("%s, injection in a tool result: %s, want STRIP", name, got)
+		}
+		if got := p.Evaluate(inj("user")); got != ActionBlock {
+			t.Errorf("%s, injection from the user: %s, want BLOCK", name, got)
+		}
 	}
-	if got := p.Evaluate(inj("user")); got != ActionBlock {
-		t.Errorf("software-team, injection from the user: %s, want BLOCK", got)
-	}
-	for _, name := range []string{"kvkk-baseline.yaml", "bddk-bank.yaml", "public-sector.yaml", "strict-classifier.yaml"} {
+	for _, name := range []string{"kvkk-baseline.yaml", "bddk-bank.yaml", "public-sector.yaml"} {
 		if got := loadTemplate(t, name).Evaluate(inj("tool")); got != ActionBlock {
 			t.Errorf("%s, injection in a tool result: %s, want BLOCK", name, got)
 		}

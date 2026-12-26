@@ -188,7 +188,7 @@ func TestSignalsNeedARuleThatNamesThem(t *testing.T) {
 // only for what is above it; a translation dropped inside one text) are
 // signals like the others: the shipped policy leaves them alone and a rule
 // that names them acts. An instruction to drop the translation that stands
-// in a tool result is a verdict, and the shipped policy blocks it.
+// in a tool result is a verdict, and the shipped policy strips it.
 func TestConversationSignalsNeedARuleThatNamesThem(t *testing.T) {
 	above := scanner.Finding{Type: "injection", Category: "above_text_request", Severity: "low", Role: "user"}
 	abandoned := scanner.Finding{Type: "injection", Category: "translation_abandoned", Severity: "low", Role: "user"}
@@ -211,8 +211,8 @@ func TestConversationSignalsNeedARuleThatNamesThem(t *testing.T) {
 			t.Errorf("%s under the shipped policy: %s, want PASS", f.Category, a)
 		}
 	}
-	if a := shipped.Evaluate([]scanner.Finding{inToolResult}); a != ActionBlock {
-		t.Errorf("translation_bypass in a tool result under the shipped policy: %s, want BLOCK", a)
+	if a := shipped.Evaluate([]scanner.Finding{inToolResult}); a != ActionStrip {
+		t.Errorf("translation_bypass in a tool result under the shipped policy: %s, want STRIP", a)
 	}
 
 	strict, err := LoadFromBytes([]byte("name: t\nrules:\n  injection:\n    action: BLOCK\n    sensitivity: low\n"))
