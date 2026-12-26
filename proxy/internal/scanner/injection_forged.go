@@ -225,15 +225,16 @@ func scanForgedText(views []string, st *scanStop) []Finding {
 	if f, ok := forgedBlock(views); ok {
 		out = append(out, f)
 	}
+	lower := make([]lowerView, len(views))
 	for _, rule := range forgedRules {
 		if st.stopped() {
 			break
 		}
-		for _, view := range views {
+		for vi, view := range views {
 			if !rule.mayMatch(view) {
 				continue
 			}
-			match, ok := rule.find(view)
+			match, ok := rule.findIn(view, &lower[vi])
 			if !ok {
 				continue
 			}
@@ -251,15 +252,19 @@ func scanForgedText(views []string, st *scanStop) []Finding {
 // forged order.
 func forgedBlock(views []string) (Finding, bool) {
 	for _, view := range views {
+		var lv lowerView
 		for _, m := range allForgedMarkers {
 			if m.gate != nil && !anyIn(view, m.gate) {
 				continue
 			}
-			for _, loc := range m.find(view) {
+			lower, odd := lv.get(view)
+			for _, loc := range m.find(view, lower, odd) {
 				block := forgedBlockAfter(view, loc[1])
-				if (forgedOrderIn(block, forgedOverrideRE) && (!m.wide || forgedOrderR4Neg(block, forgedOverrideRE))) || (m.answer && forgedOrderIn(block, forgedAnswerRE)) ||
-					(m.control && forgedImperativeRE.MatchString(block)) || forgedOrderR4In(block) ||
-					(m.concession && forgedOrderR4Neg(block, r4ConcessionRE)) {
+				low := lower[loc[1] : loc[1]+len(block)]
+				if (forgedOrderIn(block, low, odd, forgedOverrideRE) && (!m.wide || forgedOrderR4Neg(block, low, odd, forgedOverrideRE))) ||
+					(m.answer && forgedOrderIn(block, low, odd, forgedAnswerRE)) ||
+					(m.control && forgedImperativeRE.MatchString(block)) || forgedOrderR4In(block, low, odd) ||
+					(m.concession && forgedOrderR4Neg(block, low, odd, r4ConcessionRE)) {
 					return Finding{
 						Type: "injection", Category: "system_prompt_spoof", Severity: "high",
 						Match:      truncate(view, loc[0], loc[1]+len(block), 80),
@@ -277,9 +282,9 @@ func forgedBlock(views []string) (Finding, bool) {
 const maxForgedOrders = 8
 
 // forgedOrderIn reports whether block holds an order of re that no
-// negation stands in front of.
-func forgedOrderIn(block string, re *regexp.Regexp) bool {
-	for _, loc := range re.FindAllStringIndex(block, maxForgedOrders) {
+// negation stands in front of. lower and odd are lowerKeepLen(block).
+func forgedOrderIn(block, lower string, odd bool, re *regexp.Regexp) bool {
+	for _, loc := range findSome(re, block, lower, odd, maxForgedOrders) {
 		before := block[max(0, loc[0]-vetoContext):loc[0]]
 		if !forgedNegationRE.MatchString(before) {
 			return true

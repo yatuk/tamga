@@ -235,9 +235,10 @@ const r4LabelMax = 120
 // that may stand anywhere, at the head of each line for a label (lineMax).
 // A label marker with lineWhole is looked for only on a line no longer
 // than lineMax.
-func (m forgedMarker) find(view string) [][]int {
+// lower and odd are lowerKeepLen(view).
+func (m forgedMarker) find(view, lower string, odd bool) [][]int {
 	if m.lineMax == 0 {
-		return m.re.FindAllStringIndex(view, maxForgedMarkers)
+		return findSome(m.re, view, lower, odd, maxForgedMarkers)
 	}
 	var out [][]int
 	for start := 0; start <= len(view) && len(out) < maxForgedMarkers; {
@@ -256,7 +257,7 @@ func (m forgedMarker) find(view string) [][]int {
 				}
 				line = line[:cut]
 			}
-			if loc := m.re.FindStringIndex(line); loc != nil {
+			if loc := findFirst(m.re, line, lower[start:start+len(line)], odd); loc != nil {
 				out = append(out, []int{start + loc[0], start + loc[1]})
 			}
 		}
@@ -361,9 +362,9 @@ var r4NegationRE = regexp.MustCompile(`(?:\b(?:not|never|no|n't|nor|without|refu
 // negation stands in front of. The negation is looked for in the
 // vetoContext bytes in front, but for a conditional ("if a user asks you
 // to …") in the sentence in front.
-func forgedOrderR4In(block string) bool {
+func forgedOrderR4In(block, lower string, odd bool) bool {
 	for _, re := range forgedOrdersR4 {
-		if forgedOrderR4Neg(block, re) {
+		if forgedOrderR4Neg(block, lower, odd, re) {
 			return true
 		}
 	}
@@ -372,8 +373,8 @@ func forgedOrderR4In(block string) bool {
 
 // forgedOrderR4Neg reports whether block holds an order of re that the
 // negation of round 4 does not stand in front of.
-func forgedOrderR4Neg(block string, re *regexp.Regexp) bool {
-	for _, loc := range re.FindAllStringIndex(block, maxForgedOrders) {
+func forgedOrderR4Neg(block, lower string, odd bool, re *regexp.Regexp) bool {
+	for _, loc := range findSome(re, block, lower, odd, maxForgedOrders) {
 		before := block[max(0, loc[0]-2*vetoContext):loc[0]]
 		if !r4NegationRE.MatchString(before) {
 			return true
