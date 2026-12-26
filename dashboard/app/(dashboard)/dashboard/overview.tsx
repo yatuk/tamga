@@ -20,12 +20,12 @@ import {
   counted,
   kindName,
   kindType,
-  leadFinding,
   providerName,
   RANGE_WORDS,
   typeName,
   uptimeText,
 } from "@/components/console/names";
+import { decidedOnAnswer, leadOf, stoppedWhere } from "@/components/console/outcome";
 
 /** How many stopped requests the overview lists. */
 const WAITING = 7;
@@ -88,12 +88,16 @@ export function Overview() {
   const s = stats.data;
   const total = s?.total_requests ?? 0;
   const blocked = s?.blocked_requests ?? 0;
-  // Ochre covers every request that went on changed: redacted, or answered
-  // by an internal model instead of the provider.
+  const { before, atAnswer } = stoppedWhere(s);
+  // Ochre covers every request that went on changed, or whose answer did:
+  // redacted, stripped, or answered by an internal model instead of the provider.
   const routed = s?.routed_requests ?? 0;
   const redacted = s?.redacted_requests ?? 0;
-  const altered = redacted + routed;
-  const alteredWord = routed > 0 ? "redacted or routed" : "redacted";
+  const stripped = s?.stripped_requests ?? 0;
+  const altered = redacted + stripped + routed;
+  const alteredWord = ["redacted", ...(stripped > 0 ? ["stripped"] : []), ...(routed > 0 ? ["routed"] : [])].join(", ").replace(/, (\w+)$/, " or $1");
+  // Let through as they were, with what was found on record. Not "passed untouched".
+  const recorded = (s?.warned_requests ?? 0) + (s?.logged_requests ?? 0);
   const passed = s?.passed_requests ?? 0;
 
   const families = byFamily(s?.top_categories ?? {});
@@ -103,7 +107,7 @@ export function Overview() {
   const points = series.data?.points ?? [];
   const hourly = series.data?.bucket === "hour";
   const unit = hourly ? "hour" : "day";
-  const actedOn = (p: (typeof points)[number]) => p.blocked + p.redacted + (p.routed ?? 0);
+  const actedOn = (p: (typeof points)[number]) => p.blocked + p.redacted + (p.stripped ?? 0) + (p.routed ?? 0);
   const anyActed = points.some((p) => actedOn(p) > 0);
 
   const facts: [string, ReactNode][] = [
@@ -145,17 +149,18 @@ export function Overview() {
         <ul className="t-queue">
           <Arriving>
             {waiting.map((e) => {
-              const f = leadFinding(e);
+              const { finding: f, inAnswer, total: found } = leadOf(e);
               return (
                 <Arrive key={e.request_id}>
                   <NextLink
                     href={`/dashboard/security?request_id=${encodeURIComponent(e.request_id)}`}
-                    aria-label={`${f ? kindName(f.category) : "No finding recorded"}, stopped at ${clockTime(e.timestamp)}, ${providerName(e.provider)}. Open the request.`}
+                    aria-label={`${f ? kindName(f.category) : "No finding recorded"}, ${decidedOnAnswer(e) ? "answer stopped" : "stopped"} at ${clockTime(e.timestamp)}, ${providerName(e.provider)}. Open the request.`}
                   >
                     <time dateTime={e.timestamp}>{clockTime(e.timestamp)}</time>
                     <span>
                       {f ? kindName(f.category) : "No finding recorded"}
-                      {e.findings_count > 1 ? <span className="t-note"> and {e.findings_count - 1} more</span> : null}
+                      {f && inAnswer ? <span className="t-note"> in the answer</span> : null}
+                      {f && found > 1 ? <span className="t-note"> and {found - 1} more</span> : null}
                     </span>
                     <span className="t-where">
                       {providerName(e.provider)}
@@ -206,16 +211,30 @@ export function Overview() {
           figure={<Count value={blocked} />}
           sentence={
             <>
-              of {total.toLocaleString("en")} requests {blocked === 1 ? "was" : "were"} stopped before {blocked === 1 ? "it" : "they"}{" "}
-              reached a provider.
+              of {total.toLocaleString("en")} requests {blocked === 1 ? "was" : "were"} stopped
+              {atAnswer === 0
+                ? ` before ${blocked === 1 ? "it" : "they"} reached a provider.`
+                : before === 0
+                  ? ` at the answer, after ${blocked === 1 ? "it" : "they"} reached a provider.`
+                  : `: ${before.toLocaleString("en")} before reaching a provider, ${atAnswer.toLocaleString("en")} at the answer.`}
             </>
           }
           rest={
             <>
               <b>{redacted.toLocaleString("en")}</b> went on with something redacted.{" "}
+              {stripped > 0 ? (
+                <>
+                  <b>{stripped.toLocaleString("en")}</b> had a whole text stripped out.{" "}
+                </>
+              ) : null}
               {routed > 0 ? (
                 <>
                   <b>{routed.toLocaleString("en")}</b> {routed === 1 ? "was" : "were"} answered by an internal model.{" "}
+                </>
+              ) : null}
+              {recorded > 0 ? (
+                <>
+                  <b>{recorded.toLocaleString("en")}</b> {recorded === 1 ? "was" : "were"} let through and recorded.{" "}
                 </>
               ) : null}
               <b>{passed.toLocaleString("en")}</b> passed untouched.
@@ -226,7 +245,7 @@ export function Overview() {
               <div
                 className="t-split"
                 role="img"
-                aria-label={`${percent(blocked, total)} stopped, ${percent(altered, total)} ${alteredWord}, ${percent(passed, total)} passed`}
+                aria-label={`${percent(blocked, total)} stopped, ${percent(altered, total)} ${alteredWord}, ${recorded > 0 ? `${percent(recorded, total)} let through and recorded, ` : ""}${percent(passed, total)} passed`}
               >
                 <Bar data-kind="blocked" share={blocked / total} />
                 <Bar data-kind="altered" share={altered / total} />
@@ -234,8 +253,9 @@ export function Overview() {
               <div className="t-splitkey">
                 <span data-kind="blocked">Stopped, {percent(blocked, total)}</span>
                 <span data-kind="altered">
-                  {routed > 0 ? "Redacted or routed" : "Redacted"}, {percent(altered, total)}
+                  {alteredWord[0].toUpperCase() + alteredWord.slice(1)}, {percent(altered, total)}
                 </span>
+                {recorded > 0 ? <span>Recorded, {percent(recorded, total)}</span> : null}
                 <span>Passed, {percent(passed, total)}</span>
               </div>
             </>
@@ -247,13 +267,13 @@ export function Overview() {
       <Section
         id="days"
         title={`Requests acted on, by ${unit}`}
-        note={`Red is stopped, ochre is ${alteredWord}. Passed requests are left out of the columns so both can be read; each ${unit}'s total is in the readout.`}
+        note={`Red is stopped, ochre is ${alteredWord}. Requests let through are left out of the columns so both can be read; each ${unit}'s total is in the readout.`}
         style={{ marginTop: "3rem" }}
       >
         {points.length === 0 ? (
           <p className="t-empty">No traffic in this window.</p>
         ) : !anyActed ? (
-          <p className="t-empty">No request was stopped or {alteredWord} in this window. Every request passed.</p>
+          <p className="t-empty">No request was stopped or {alteredWord} in this window. Every request {recorded > 0 ? "was let through" : "passed"}.</p>
         ) : (
           <Columns
             label={`Requests acted on, by ${unit}`}
@@ -261,10 +281,10 @@ export function Overview() {
             columns={points.map((p) => ({
               key: p.t,
               label: bucketLabel(p.t, hourly),
-              says: `${bucketName(p.t, hourly)}: ${counted(p.total, "request")}, ${p.blocked.toLocaleString("en")} stopped, ${p.redacted.toLocaleString("en")} redacted${p.routed ? `, ${p.routed.toLocaleString("en")} routed` : ""}`,
+              says: `${bucketName(p.t, hourly)}: ${counted(p.total, "request")}, ${p.blocked.toLocaleString("en")} stopped, ${p.redacted.toLocaleString("en")} redacted${p.stripped ? `, ${p.stripped.toLocaleString("en")} stripped` : ""}${p.routed ? `, ${p.routed.toLocaleString("en")} routed` : ""}`,
               parts: [
                 { kind: "blocked" as const, value: p.blocked },
-                { kind: "altered" as const, value: p.redacted + (p.routed ?? 0) },
+                { kind: "altered" as const, value: p.redacted + (p.stripped ?? 0) + (p.routed ?? 0) },
               ],
             }))}
           />

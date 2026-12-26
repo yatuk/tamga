@@ -10,11 +10,13 @@ import { type ActionFilter, useEventsPage } from "./useEventsPage";
 import type { SSEStatus } from "./useLiveEventsStream";
 
 /** Each filter, its word, the mark it carries, and which of the window's totals counts it. */
-const ACTIONS: [ActionFilter, string, string, "blocked" | "redacted" | "routed" | "warned" | "passed"][] = [
+const ACTIONS: [ActionFilter, string, string, "blocked" | "redacted" | "stripped" | "routed" | "warned" | "logged" | "passed"][] = [
   ["block", "Stopped", "BLOCK", "blocked"],
   ["redact", "Redacted", "REDACT", "redacted"],
+  ["strip", "Stripped", "STRIP", "stripped"],
   ["route", "Routed", "ROUTE", "routed"],
   ["warn", "Warned", "WARN", "warned"],
+  ["log", "Logged", "LOG", "logged"],
   ["pass", "Passed", "PASS", "passed"],
 ];
 const ANY_PROVIDER = "Any provider";
@@ -91,6 +93,8 @@ export function EventsView() {
           <div role="group" aria-labelledby="only-show">
             {ACTIONS.map(([action, word, mark, key]) => {
               const on = filters.actions.includes(action);
+              // The rare kinds are offered once the window holds one, as the incident queue does.
+              if ((key === "stripped" || key === "logged") && !on && windowTotals[key] === 0) return null;
               return (
                 <button key={action} type="button" aria-pressed={on} onClick={() => p.toggleAction(action)}>
                   <span className="t-action" data-action={mark}>
@@ -119,7 +123,12 @@ export function EventsView() {
           </Button>
         ) : null}
       </div>
-      {windowTotals.known ? <p className="t-footnote">Each count is the proxy's count of the whole window.</p> : null}
+      {windowTotals.known ? (
+        <p className="t-footnote">
+          Each count is the proxy&apos;s count of the whole window. A request is counted once, by the stronger of what was done about it and about its answer;
+          the filters match either.
+        </p>
+      ) : null}
 
       {/* What arrived since the list was read is said above the rows, not pushed into the filters while you aim at them. */}
       <AnimatePresence initial={false}>

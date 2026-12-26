@@ -314,10 +314,15 @@ func (s *PostgresStore) SearchSecurityEvents(ctx context.Context, orgID string, 
 	}
 	offset := (page - 1) * limit
 
-	w, args := eventSearchWhere(org, p)
-
 	ctx2, cancel := context.WithTimeout(ctx, getStatsTimeout)
 	defer cancel()
+
+	p = s.searchable(ctx2, p)
+	w, args := eventSearchWhere(org, p)
+	outputAction, outputFindings := "COALESCE(output_action,'')", "output_findings"
+	if p.noOutput {
+		outputAction, outputFindings = "''", "NULL::jsonb"
+	}
 
 	countSQL := "SELECT COUNT(*) FROM request_logs " + w
 	var total int
@@ -329,11 +334,12 @@ func (s *PostgresStore) SearchSecurityEvents(ctx context.Context, orgID string, 
 	offPos := len(args) + 2
 	args2 := append(append([]interface{}{}, args...), limit, offset)
 	dataSQL := fmt.Sprintf(`
-SELECT request_id, COALESCE(provider,''), COALESCE(model,''), action_taken, findings, findings_count, created_at
+SELECT request_id, COALESCE(provider,''), COALESCE(model,''), action_taken, findings, findings_count, created_at,
+  %s, %s
 FROM request_logs
 %s
 ORDER BY created_at DESC
-LIMIT $%d OFFSET $%d`, w, limPos, offPos)
+LIMIT $%d OFFSET $%d`, outputAction, outputFindings, w, limPos, offPos)
 
 	rows, err := s.pool.Query(ctx2, dataSQL, args2...)
 	if err != nil {
@@ -345,9 +351,13 @@ LIMIT $%d OFFSET $%d`, w, limPos, offPos)
 	for rows.Next() {
 		var ev SecurityEvent
 		var prov, mod string
-		var findings []byte
-		if err := rows.Scan(&ev.RequestID, &prov, &mod, &ev.ActionTaken, &findings, &ev.FindingsCount, &ev.CreatedAt); err != nil {
+		var findings, outputFound []byte
+		if err := rows.Scan(&ev.RequestID, &prov, &mod, &ev.ActionTaken, &findings, &ev.FindingsCount, &ev.CreatedAt,
+			&ev.OutputAction, &outputFound); err != nil {
 			return nil, 0, err
+		}
+		if len(outputFound) > 0 {
+			ev.OutputFindings = json.RawMessage(outputFound)
 		}
 		ev.Provider = prov
 		ev.Model = mod

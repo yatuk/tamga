@@ -118,18 +118,18 @@ func (cfg Config) handleIncidentPdfReport(w http.ResponseWriter, r *http.Request
 	to := time.Now().UTC()
 	from := to.Add(-window)
 
-	var total, blocked, redacted, warned int64
+	var counts requestStats
 	source := sourceDatabase
 	periodHours := int64(window / time.Hour)
 	if st, ok := cfg.storedStats(r.Context(), "reports/incident/pdf", from, to); ok {
-		total, blocked, redacted, warned = st.total, st.blocked, st.redacted, st.warned
+		counts = *st
 	} else {
 		// As GET /stats does without a database, or with one that does not
 		// answer: the counters of this process. They count since it started
 		// whatever range was asked, and the report says that period, not the
 		// range.
 		var ok bool
-		if total, blocked, redacted, warned, ok = cfg.processCounts(); !ok {
+		if counts, ok = cfg.processCounts(); !ok {
 			reportError(w, http.StatusServiceUnavailable, codeReportCountsUnavailable,
 				"The report was not generated: the request counts could not be read")
 			return
@@ -145,10 +145,10 @@ func (cfg Config) handleIncidentPdfReport(w http.ResponseWriter, r *http.Request
 
 	out := url.Values{}
 	out.Set("range", rng)
-	out.Set("total_requests", strconv.FormatInt(total, 10))
-	out.Set("blocked", strconv.FormatInt(blocked, 10))
-	out.Set("redacted", strconv.FormatInt(redacted, 10))
-	out.Set("warned", strconv.FormatInt(warned, 10))
+	out.Set("total_requests", strconv.FormatInt(counts.total, 10))
+	out.Set("blocked", strconv.FormatInt(counts.blocked, 10))
+	out.Set("redacted", strconv.FormatInt(counts.redacted, 10))
+	out.Set("warned", strconv.FormatInt(counts.warned, 10))
 	out.Set("period_hours", strconv.FormatInt(periodHours, 10))
 	cfg.proxyReportToAnalyzer(w, r, analyzerIncidentPdfPath, out, map[string]string{
 		dataSourceHeader:        source,

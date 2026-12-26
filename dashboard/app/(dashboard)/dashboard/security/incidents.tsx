@@ -8,7 +8,8 @@ import { api } from "@/lib/api";
 import { useAdminKey } from "@/hooks/useAdminKey";
 import { useEnumParam } from "@/hooks/useUrlState";
 import { EventTable, useFresh, useOpenEvent } from "@/components/console/events";
-import { ACTION_WORDS, kindName, leadFinding, providerName, RANGE_WORDS } from "@/components/console/names";
+import { ACTION_WORDS, kindName, providerName, RANGE_WORDS } from "@/components/console/names";
+import { leadOf } from "@/components/console/outcome";
 
 /** What puts a request in the queue: the proxy did something about it. */
 const ACTED = ["BLOCK", "ROUTE", "REDACT", "STRIP", "WARN"] as const;
@@ -65,6 +66,8 @@ export function Incidents() {
   /** How many requests the proxy counted for this list; `incidents` is the newest of them. */
   const listTotal = list.data?.total ?? 0;
   const capped = incidents.length < listTotal;
+  /** Listed under this kind for one direction, and counted under a stronger one for what was done the other way. */
+  const stronger = action === "All" || list.isPlaceholderData ? 0 : listTotal - (list.data?.action_counts?.[action] ?? listTotal);
   const queueTotal = all.data?.total ?? 0;
   const counts = all.data?.action_counts;
   const switches = offered(all.data ? queueTotal : undefined, counts, action);
@@ -81,7 +84,7 @@ export function Incidents() {
     if (provider !== "All providers" && providerName(e.provider) !== provider) return false;
     if (!query.trim()) return true;
     const q = query.trim().toLowerCase();
-    const f = leadFinding(e);
+    const f = leadOf(e).finding;
     return [e.request_id, e.model, e.provider, f?.category, f ? kindName(f.category) : ""].some((v) => v?.toLowerCase().includes(q));
   });
 
@@ -156,6 +159,12 @@ export function Incidents() {
               : `${listTotal.toLocaleString("en")} listed`}
         </span>
       </div>
+
+      {stronger > 0 ? (
+        <p className="t-footnote">
+          {stronger.toLocaleString("en")} of these {stronger === 1 ? "is" : "are"} counted under a stronger action, taken on the other side of the same request.
+        </p>
+      ) : null}
 
       {list.isLoading ? (
         <div style={{ marginTop: "1.5rem" }}>

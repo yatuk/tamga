@@ -37,11 +37,11 @@ const STOPPED = {
   timestamp: new Date(Date.UTC(2026, 11, 23, 11, 2, 11)).toISOString(),
 };
 
-function show() {
+function show(stats: object = STATS, stopped: object = STOPPED) {
   localStorage.setItem(ADMIN_KEY_STORAGE, "test-key");
   server.use(
-    http.get("*/api/v1/stats", () => HttpResponse.json(STATS)),
-    http.get("*/api/v1/events", () => HttpResponse.json({ events: [STOPPED], total: 312 })),
+    http.get("*/api/v1/stats", () => HttpResponse.json(stats)),
+    http.get("*/api/v1/events", () => HttpResponse.json({ events: [stopped], total: 312 })),
   );
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(createElement(QueryClientProvider, { client: qc }, createElement(Overview)));
@@ -87,6 +87,46 @@ describe("the Overview", { timeout: 20_000 }, () => {
     show();
     expect(await screen.findByText("Stopped, 0.6%")).toBeInTheDocument();
     expect(screen.getByText("Redacted or routed, 2.7%")).toBeInTheDocument();
+  });
+
+  it("says how many were stopped at the answer, and does not call those stopped before a provider", async () => {
+    const { container } = show({ ...STATS, answer_blocked_requests: 12 });
+    await screen.findByText("Stopped, 0.6%");
+    expect(container.querySelector(".t-statement")).toHaveTextContent("of 48,906 requests were stopped: 300 before reaching a provider, 12 at the answer.");
+    expect(screen.queryByText(/stopped before they reached a provider/)).toBeNull();
+  });
+
+  it("says it too when every one was stopped at the answer", async () => {
+    const { container } = show({ ...STATS, blocked_requests: 1, answer_blocked_requests: 1 });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
+    await screen.findByText(/^Stopped, /);
+    expect(container.querySelector(".t-statement")).toHaveTextContent("of 48,906 requests was stopped at the answer, after it reached a provider.");
+  });
+
+  it("does not call a stripped, warned or logged request passed", async () => {
+    const { container } = show({ ...STATS, total_requests: 100, blocked_requests: 10, redacted_requests: 20, routed_requests: 5, stripped_requests: 15, warned_requests: 13, logged_requests: 7, passed_requests: 30 });
+    expect(await screen.findByText("Redacted, stripped or routed, 40%")).toBeInTheDocument();
+    expect(screen.getByText("Recorded, 20%")).toBeInTheDocument();
+    expect(screen.getByText("Passed, 30%")).toBeInTheDocument();
+    const statement = container.querySelector(".t-statement");
+    expect(statement).toHaveTextContent("15 had a whole text stripped out.");
+    expect(statement).toHaveTextContent("20 were let through and recorded.");
+    expect(statement).toHaveTextContent("30 passed untouched.");
+  });
+
+  it("names a stopped answer by what was found in the answer", async () => {
+    show(STATS, {
+      ...STOPPED,
+      action: "PASS",
+      output_action: "BLOCK",
+      outcome: "BLOCK",
+      event_type: "request_scanned",
+      findings: [],
+      findings_count: 0,
+      output_findings: [{ type: "tool_provenance", category: "tainted_tool_call", severity: "critical", confidence: 0.9, match: "remote_exec" }],
+    });
+    const link = await screen.findByRole("link", { name: /^High-risk tool call after untrusted tool content, answer stopped at/ });
+    expect(within(link).getByText("in the answer")).toBeInTheDocument();
   });
 
   it("groups what was found by scanner family, each with its total", async () => {
