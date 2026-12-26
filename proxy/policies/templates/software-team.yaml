@@ -74,3 +74,10 @@ body_limits:
   per_provider:
     anthropic:
       max_bytes: 33554432
+
+# Tool calls that download code and run it: as in the shipped policy
+# (tamga-policy.yaml, "Tool calls that download code and run it").
+agents:
+  remote_exec:
+    action: BLOCK
+    min_risk: high

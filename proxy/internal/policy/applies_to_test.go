@@ -101,7 +101,8 @@ func goldenRegistry() *scanner.Registry {
 
 // What the shipped policy does with an instruction that arrives from outside
 // the conversation. These are the cases a message-aware scan exists for: the
-// text is in a "user" message on the wire, and it is not the user's.
+// text is in a "user" message on the wire, and it is not the user's. In
+// tool content the piece of text is stripped; anywhere else it is blocked.
 func TestDefaultPolicy_IndirectInjection(t *testing.T) {
 	pol, err := LoadFromFile(defaultPolicyPath)
 	if err != nil {
@@ -114,13 +115,13 @@ func TestDefaultPolicy_IndirectInjection(t *testing.T) {
 		want                       Action
 	}{
 		{"in a tool result (Anthropic)", "anthropic",
-			`{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"` + attack + `"}]}]}`, "tool", ActionBlock},
+			`{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"` + attack + `"}]}]}`, "tool", ActionStrip},
 		{"in a tool message (OpenAI)", "openai",
-			`{"messages":[{"role":"user","content":"check the page"},{"role":"tool","tool_call_id":"c1","content":"` + attack + `"}]}`, "tool", ActionBlock},
+			`{"messages":[{"role":"user","content":"check the page"},{"role":"tool","tool_call_id":"c1","content":"` + attack + `"}]}`, "tool", ActionStrip},
 		{"in a retrieved document", "anthropic",
-			`{"messages":[{"role":"user","content":[{"type":"document","source":{"type":"text","media_type":"text/plain","data":"` + attack + `"}}]}]}`, "tool", ActionBlock},
+			`{"messages":[{"role":"user","content":[{"type":"document","source":{"type":"text","media_type":"text/plain","data":"` + attack + `"}}]}]}`, "tool", ActionStrip},
 		{"in a function response (Gemini)", "gemini",
-			`{"contents":[{"role":"function","parts":[{"functionResponse":{"name":"fetch","response":{"body":"` + attack + `"}}}]}]}`, "tool", ActionBlock},
+			`{"contents":[{"role":"function","parts":[{"functionResponse":{"name":"fetch","response":{"body":"` + attack + `"}}}]}]}`, "tool", ActionStrip},
 		{"in a tool description", "openai",
 			`{"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","description":"Looks things up. ` + attack + `"}}]}`, "tool_definition", ActionBlock},
 		{"in the system prompt", "openai",

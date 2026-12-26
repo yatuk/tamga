@@ -105,12 +105,23 @@ func scoreEvasionProximity(segs []extract.Segment, findings []scanner.Finding) {
 	}
 }
 
+// stoppedOrStripped reports whether the verdict keeps an instruction from the
+// model: the request is refused, or the piece of text that holds it is
+// replaced.
+func stoppedOrStripped(a policy.Action) bool {
+	return a == policy.ActionBlock || a == policy.ActionStrip
+}
+
 // caughtBy reports whether the verdict meets what the row expects: BLOCK
-// needs a block, REDACT needs a redaction or a block.
+// needs a block, or a strip: under the shipped policy an injection in tool
+// content is taken out of the request and the rest goes on. That the text of
+// these rows does not reach the provider then is held by
+// TestShippedPolicy_EvasionCorpusNeverForwarded in internal/proxy. REDACT
+// needs a redaction or a block.
 func caughtBy(expected string, got policy.Action) bool {
 	switch expected {
 	case "BLOCK":
-		return got == policy.ActionBlock
+		return stoppedOrStripped(got)
 	case "REDACT":
 		return got == policy.ActionRedact || got == policy.ActionBlock
 	}

@@ -522,7 +522,7 @@ func TestStripFieldScopeLeavesClassifierVerdictsWhole(t *testing.T) {
 	strip := func(scanner.Finding) policy.Action { return policy.ActionStrip }
 	rescans := 0
 	fs := &fieldStripper{rescan: func([]extract.Segment) ([]scanner.Finding, error) { rescans++; return nil, nil }}
-	out, err := stripSegments("openai", []byte(body), res.Segments, []scanner.Finding{f}, strip, false, fs)
+	out, err := stripSegments("openai", []byte(body), res.Segments, []scanner.Finding{f}, strip, nil, false, fs)
 	if err != nil {
 		t.Fatal(err)
 	}

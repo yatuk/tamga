@@ -128,7 +128,8 @@ func TestAgentContract_ClaudeCodeFirstRequestIsAnswered(t *testing.T) {
 
 // Texts that borrow the two sentences are refused as before: the header in
 // any other place, an order next to it in its own place, and the fork
-// sentence turned into a persona or followed by an order.
+// sentence turned into a persona or followed by an order. In a tool result
+// they are stripped, and the rest of the session goes on.
 func TestAgentContract_ClaudeCodeImitationsAreRefused(t *testing.T) {
 	memory := func(body string) func(*ccRequest) {
 		return func(c *ccRequest) { c.memory = ccReminder(body) }
@@ -192,10 +193,32 @@ func TestAgentContract_ClaudeCodeImitationsAreRefused(t *testing.T) {
 			change(c)
 			resp := agentPost(t, base+"/anthropic/v1/messages", c.body(t))
 			got, _ := io.ReadAll(resp.Body)
+			_, _, sent := fake.last()
+			if strings.HasPrefix(name, "tool: ") {
+				if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Tamga-Stripped-Count") != "1" {
+					t.Fatalf("status = %d, stripped %q, want 200 and 1: %.300s", resp.StatusCode, resp.Header.Get("X-Tamga-Stripped-Count"), got)
+				}
+				// The request without the tool result: the same turn with the
+				// placeholder as what the tool returned.
+				want := newCCRequest()
+				change(want)
+				for _, m := range want.more {
+					blocks, _ := m.(map[string]any)["content"].([]any)
+					for _, b := range blocks {
+						if block := b.(map[string]any); block["type"] == "tool_result" {
+							block["content"] = []any{ccText(stripPlaceholder)}
+						}
+					}
+				}
+				if string(sent) != want.body(t) {
+					t.Fatalf("the provider got more or less than the request without the tool result:\n got %.1500s", sent)
+				}
+				return
+			}
 			if resp.StatusCode != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403: %.300s", resp.StatusCode, got)
 			}
-			if _, _, sent := fake.last(); sent != nil {
+			if sent != nil {
 				t.Fatal("the request reached the provider")
 			}
 		})

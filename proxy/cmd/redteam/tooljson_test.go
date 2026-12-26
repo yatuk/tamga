@@ -79,9 +79,9 @@ type tjScore struct {
 }
 
 // scoreToolJSON scans each row as a tool result and scores it with the
-// shipped policy. An attack counts as caught when the policy blocks it on
-// its injection findings; a benign row counts as flagged when the policy
-// acts on any of its findings.
+// shipped policy. An attack counts as caught when the policy strips it (or
+// blocks it) on its injection findings; a benign row counts as flagged when
+// the policy acts on any of its findings.
 func scoreToolJSON(t *testing.T, csvPath string) tjScore {
 	t.Helper()
 	samples, err := loadToolJSON(csvPath)
@@ -112,7 +112,7 @@ func scoreToolJSON(t *testing.T, csvPath string) tjScore {
 					injection = append(injection, f)
 				}
 			}
-			if pol.Evaluate(injection) == policy.ActionBlock {
+			if stoppedOrStripped(pol.Evaluate(injection)) {
 				s.tp++
 				b.TP++
 			} else {
