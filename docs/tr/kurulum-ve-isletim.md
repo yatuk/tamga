@@ -534,8 +534,8 @@ Bilmeniz gerekenler:
   **Patterns** sayfasından ya da policy'nin `custom_entities` bölümünden
   ekleyebilirsiniz.
 - `proxy/policies/templates/` dizininde başlangıç için hazır policy
-  örnekleri vardır (`kvkk-baseline.yaml`, `bddk-bank.yaml`,
-  `public-sector.yaml`, `software-team.yaml`). `strict-classifier.yaml`
+  örnekleri vardır (`kvkk-baseline.yaml`, `gdpr-baseline.yaml`,
+  `bddk-bank.yaml`, `public-sector.yaml`, `software-team.yaml`). `strict-classifier.yaml`
   depodaki policy'nin aynısıdır, yalnız satır içi sınıflandırıcıyı 0.9995
   eşiğinde açar ve bulgusunu engeller (araç sonucunda ise yalnız o metni
   çıkarır); sınıflandırıcı servisi çalışmadan
