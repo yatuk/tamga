@@ -388,10 +388,9 @@ func TestStartPlacesOnCorpora(t *testing.T) {
 // for each rule, strings it matches, whole, cut short, with a character
 // changed or with long white space, between words that open other matches.
 func TestStartPlacesOnGeneratedTexts(t *testing.T) {
+	// The same under -race: one text for each rule reaches three rules in
+	// four, too few for the check at the end.
 	rounds := 6
-	if raceDetector {
-		rounds = 1
-	}
 	if diffAll() {
 		rounds = 40
 	}
