@@ -86,6 +86,7 @@ func boundsIssues(p *Policy) []ValidationIssue {
 	var issues []ValidationIssue
 	issues = append(issues, patternIssues(p)...)
 	issues = append(issues, ruleBoundIssues(p)...)
+	issues = append(issues, actionByRoleIssues(p)...)
 	issues = append(issues, entryActionIssues(p)...)
 	issues = append(issues, maskIssues(p)...)
 	issues = append(issues, routeIssues(p, ActiveUpstreamRules())...)

@@ -602,6 +602,29 @@ rate_limit:
 
 Full policy reference: [proxy/tamga-policy.yaml](../proxy/tamga-policy.yaml).
 
+### One rule, another action for some roles
+
+`applies_to` limits a rule to text of some roles; `action_by_role` leaves it
+covering all of them and names another action for some. The shipped policy
+blocks an injection and strips one in a tool result:
+
+```yaml
+rules:
+  injection:
+    action: BLOCK
+    action_by_role: {tool: STRIP}
+    sensitivity: medium
+```
+
+The keys are the roles of `applies_to`, in lower case, and the actions are
+`BLOCK`, `STRIP`, `REDACT`, `WARN`, `LOG` and `PASS`; `ROUTE` needs a rule of
+its own. An unknown role or action, a role the rule's `applies_to` leaves out,
+and a `REDACT` for something that cannot be masked do not load. Which findings
+the rule acts on does not change. In `mode: confidence_based` the role's
+action takes the place of the one the confidence gives. Text whose role is
+not known (a body read raw) gets the strongest action the rule names. A
+policy with this key does not load in a version that does not know it.
+
 ### Custom entities
 
 Define your own PII patterns two ways:
@@ -758,9 +781,9 @@ warning) is reported the same way, with `framing: tool_description`
 characters spell text: eight or more characters in Unicode tag characters,
 or as bytes in runs of variation selectors. Nobody writes a sentence a
 reader cannot see by accident, and the model reads it. It is an ordinary
-`injection` finding, blocked by the shipped policy, and what the characters
-spell is scanned like the rest of the request. The flag emoji that are made
-of tag characters are not counted.
+`injection` finding, blocked by the shipped policy (stripped in a tool
+result), and what the characters spell is scanned like the rest of the
+request. The flag emoji that are made of tag characters are not counted.
 
 Invisible characters with an honest use are never a finding on their own:
 the joiners inside emoji and inside Persian or Indic words, a soft hyphen, a
@@ -1242,13 +1265,13 @@ agents:
     min_risk: high    # high or medium
 ```
 
-The shipped policy has the section above. A policy without it reads the
-commands too and only records what it finds (`WARN`), so an upgrade does not
-start blocking under a policy that was written before. It does not depend on
-`output_rules`. The command of each shell-like tool call in an answer is
-checked for code that is downloaded and run. What it reads and what the agent
-sees are in
-[Running agents through Tamga](agents.md#download-and-run-orders-and-malicious-skills).
+The shipped policy and every [template](policy-templates.md) have the section
+above. A policy without it reads the commands too and only records what it
+finds (`WARN`), so an upgrade does not start blocking under a policy that was
+written before. It does not depend on `output_rules`. The command of each
+shell-like tool call in an answer is checked for code that is downloaded and
+run. What it reads and what the agent sees are in [Running agents through
+Tamga](agents.md#download-and-run-orders-and-malicious-skills).
 
 | Key | Value |
 |---|---|
