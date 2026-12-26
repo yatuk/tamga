@@ -8,6 +8,7 @@ import { permissionDenied } from "@/lib/api/fetch-core";
 import { toast } from "@/lib/toast";
 import { toUpperEn, toLowerEn } from "@/lib/utils/case";
 import { useAdminKey } from "@/hooks/useAdminKey";
+import { outcomeOf, stoppedWhere } from "@/components/console/outcome";
 import { useCsvExport } from "@/hooks/useCsvExport";
 import { useDownload } from "@/hooks/useDownload";
 import { useRangeParam } from "@/hooks/useRangeParam";
@@ -118,6 +119,9 @@ export function useReportsPage() {
     const totalRequests = stats?.total_requests ?? 0;
     const totalBlocked = stats?.blocked_requests ?? 0;
     const totalRedacted = stats?.redacted_requests ?? 0;
+    const totalStripped = stats?.stripped_requests ?? 0;
+    // Let through as they were, with what was found on record.
+    const totalRecorded = (stats?.warned_requests ?? 0) + (stats?.logged_requests ?? 0);
     const totalFindings = Object.values(stats?.top_finding_types || {}).reduce(
       (a, v) => a + Number(v), 0,
     );
@@ -129,7 +133,10 @@ export function useReportsPage() {
     return {
       totalRequests,
       totalBlocked,
+      stoppedAtAnswer: stoppedWhere(stats).atAnswer,
       totalRedacted,
+      totalStripped,
+      totalRecorded,
       totalFindings,
       criticalCount,
       topFinding,
@@ -142,13 +149,15 @@ export function useReportsPage() {
   const { exportCsv: doExport } = useCsvExport();
 
   const exportBlockedCsv = () => {
-    const headers = ["request_id", "timestamp", "provider", "model", "action"];
+    const headers = ["request_id", "timestamp", "provider", "model", "action", "output_action", "outcome"];
     const rows = recentBlocked.map((e) => [
       e.request_id,
       e.timestamp,
       e.provider || "",
       e.model || "",
       toUpperEn(e.action || ""),
+      toUpperEn(e.output_action || ""),
+      outcomeOf(e),
     ]);
     doExport(`tamga-reports-blocked-${range}.csv`, headers, rows, { quote: true });
   };

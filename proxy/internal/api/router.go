@@ -395,11 +395,6 @@ func apiKeyScopeToRole(scope string) string {
 
 func (cfg Config) handleStats(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	var totalRequests int64
-	var blockedRequests int64
-	var redactedRequests int64
-	var warnedRequests int64
-
 	// Respect ?range= query param (default 7d) for consistency with timeseries/breakdown.
 	rng := strings.ToLower(r.URL.Query().Get("range"))
 	if rng == "" {
@@ -413,23 +408,14 @@ func (cfg Config) handleStats(w http.ResponseWriter, r *http.Request) {
 	// request_logs: the counts and what is said about them (providers,
 	// findings, latency, risk) describe the same requests.
 	if st, ok := cfg.storedStats(ctx, "stats", from, to); ok {
-		passed := st.total - st.blocked - st.redacted - st.warned - st.routed
-		if passed < 0 {
-			passed = 0
-		}
 		body := map[string]interface{}{
-			"total_requests":         st.total,
-			"blocked_requests":       st.blocked,
-			"redacted_requests":      st.redacted,
-			"warned_requests":        st.warned,
-			"routed_requests":        st.routed,
-			"passed_requests":        passed,
 			"top_providers":          st.providers,
 			"top_finding_types":      st.findingTypes,
 			"top_categories":         st.categories,
 			"uptime":                 uptime.String(),
 			"scanner_latency_avg_ms": st.scanAvgMs,
 		}
+		st.addCounts(body)
 		if st.avgRiskPct != nil {
 			body["avg_input_risk_pct"] = *st.avgRiskPct
 		}
@@ -440,34 +426,21 @@ func (cfg Config) handleStats(w http.ResponseWriter, r *http.Request) {
 	// Without a database (or with one that does not answer): the
 	// process-local counters, which count since this process started
 	// whatever the range.
-	totalRequests, blockedRequests, redactedRequests, warnedRequests, _ = cfg.processCounts()
-
-	var routedRequests int64
-	if cfg.Metrics != nil {
-		routedRequests = cfg.Metrics.Routed.Load()
-	}
-	passedRequests := totalRequests - blockedRequests - redactedRequests - warnedRequests - routedRequests
-	if passedRequests < 0 {
-		passedRequests = 0
-	}
+	st, _ := cfg.processCounts()
 
 	topProviders, topFindingTypes, topCategories, avgScanMs := statsEnrichment(cfg.Recent)
 	avgInputRisk := avgInputRiskPct(cfg.Recent)
 
-	writeSourced(w, sourceMemory, map[string]interface{}{
-		"total_requests":         totalRequests,
-		"blocked_requests":       blockedRequests,
-		"redacted_requests":      redactedRequests,
-		"warned_requests":        warnedRequests,
-		"routed_requests":        routedRequests,
-		"passed_requests":        passedRequests,
+	body := map[string]interface{}{
 		"top_providers":          topProviders,
 		"top_finding_types":      topFindingTypes,
 		"top_categories":         topCategories,
 		"uptime":                 uptime.String(),
 		"scanner_latency_avg_ms": avgScanMs,
 		"avg_input_risk_pct":     avgInputRisk,
-	})
+	}
+	st.addCounts(body)
+	writeSourced(w, sourceMemory, body)
 }
 
 func (cfg Config) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -505,13 +478,19 @@ func (cfg Config) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Search asks match about every event it holds, once: the counts are of
-	// all that match, not of the page returned.
+	// all that match, not of the page returned. Only a request's own event is
+	// a row, as in the database: the buffer also holds the events published
+	// besides it about its answer.
 	counts := map[string]int{}
 	match := func(e events.Event) bool {
-		if !cfg.ownEvent(e) || !events.MatchEventSearch(e, p.Action, p.Provider, p.ShadowOnly, p.FindingType, p.Severity, p.Category, p.Technique, p.Q, p.Since, p.Until) {
+		if !requestEvent(e) || !cfg.ownEvent(e) {
 			return false
 		}
-		counts[storedAction(e.Action)]++
+		side, judged := e.Side(p.Direction)
+		if !judged || !events.MatchEventSearch(side, p.Action, p.Provider, p.ShadowOnly, p.FindingType, p.Severity, p.Category, p.Technique, p.Q, p.Since, p.Until) {
+			return false
+		}
+		counts[events.Outcome(side.Action, side.OutputAction)]++
 		return true
 	}
 	evs, total := cfg.Recent.Search(p.Page, p.Limit, match)
@@ -629,8 +608,16 @@ func (cfg Config) handleEventDetail(w http.ResponseWriter, r *http.Request) {
 	if ev.CacheStatus != "" {
 		detail["cache_status"] = ev.CacheStatus
 	}
+	if requestEvent(ev) {
+		detail["outcome"] = ev.Outcome()
+	}
 	if ev.OutputAction != "" {
 		detail["output_action"] = ev.OutputAction
+	}
+	if ev.OutputScanned || len(ev.OutputFindings) > 0 {
+		// As in the stored detail: empty when the answer was scanned and
+		// clean, absent when it was not scanned.
+		detail["output_findings"] = outputFindingDetails(ev.OutputFindings, ev.OutputAction)
 	}
 	if ev.RoutePool != "" {
 		detail["route_pool"] = ev.RoutePool
@@ -686,7 +673,7 @@ func statsEnrichment(recent *events.RecentBuffer) (map[string]int64, map[string]
 			topProviders[e.Provider]++
 			scanLatencySum += e.ScanLatencyMs
 			scanLatencyCount++
-			for _, f := range e.Findings {
+			for _, f := range e.AllFindings() {
 				if f.Type != "" {
 					topFindingTypes[f.Type]++
 				}

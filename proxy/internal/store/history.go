@@ -77,18 +77,21 @@ type RequestRecord struct {
 	ClassifierScores json.RawMessage
 }
 
-// RequestCount is the number of requests for one provider and action, with
-// the sum of their scan latencies.
+// RequestCount is the number of requests for one provider, action and action
+// on the answer, with the sum of their scan latencies. What such a request
+// counts as is events.Outcome of the two actions.
 type RequestCount struct {
 	Provider         string
 	Action           string // upper case
+	OutputAction     string // upper case; empty when nothing was decided about the answer
 	Requests         int64
 	ScanLatencySumMs float64
 	// ScanSamples is the number of those requests that have a scan latency.
 	ScanSamples int64
 }
 
-// RequestBucket is one bucket of a request timeseries.
+// RequestBucket is one bucket of a request timeseries. Each request is in
+// Total and in at most one of the others, by its outcome (events.Outcome).
 type RequestBucket struct {
 	Start       time.Time // UTC
 	Total       int64
@@ -96,6 +99,8 @@ type RequestBucket struct {
 	Redacted    int64
 	Warned      int64
 	Routed      int64 // answered by an internal pool (action ROUTE)
+	Stripped    int64
+	Logged      int64
 	ScanP95Ms   float64
 	ScanSamples int64
 }
@@ -182,8 +187,50 @@ func (s *PostgresStore) GetRequestRecord(ctx context.Context, orgID, requestID s
 	return &rec, nil
 }
 
-// RequestCounts counts the organisation's requests in [from, to] by provider
-// and action. A scan latency of zero is one that was not recorded (older
+// SQL for the action of a request_logs row in one direction, in upper case.
+// Rows written by older versions hold either case.
+const (
+	inputActionSQL  = `upper(btrim(action_taken))`
+	outputActionSQL = `upper(btrim(COALESCE(output_action, '')))`
+	noActionSQL     = `''::text`
+)
+
+// outcomeSQL is events.Outcome in SQL, for two expressions that give an
+// action in upper case. It is built from events.ActionOrder, so there is one
+// order.
+func outcomeSQL(input, output string) string {
+	var b strings.Builder
+	b.WriteString("CASE")
+	for _, a := range events.ActionOrder() {
+		fmt.Fprintf(&b, " WHEN '%s' IN (%s, %s) THEN '%s'", a, input, output, a)
+	}
+	b.WriteString(" ELSE 'PASS' END")
+	return b.String()
+}
+
+// litellmAnswerSQL is true for a row that is an answer LiteLLM handed over
+// (events.Event.Direction is "output"): the request is a row of its own, and
+// this one holds the answer's verdict and findings in the columns of both
+// directions. The endpoint is what says so in the table.
+const litellmAnswerSQL = `(COALESCE(provider, '') = '` + providers.LiteLLMBridge + `' AND COALESCE(endpoint, '') LIKE '% (response)')`
+
+// outputActionColumn is outputActionSQL, or no action on a table that has no
+// column for it yet.
+func (s *PostgresStore) outputActionColumn(ctx context.Context) string {
+	if s.requestLogSchema(ctx).hasOutput() {
+		return outputActionSQL
+	}
+	return noActionSQL
+}
+
+// searchable is p with what the table can be searched by.
+func (s *PostgresStore) searchable(ctx context.Context, p EventSearchParams) EventSearchParams {
+	p.noOutput = !s.requestLogSchema(ctx).hasOutput()
+	return p
+}
+
+// RequestCounts counts the organisation's requests in [from, to] by provider,
+// action and the action on the answer. A scan latency of zero is one that was not recorded (older
 // versions stored whole milliseconds, or nothing), so it is in neither the
 // sum nor the samples.
 func (s *PostgresStore) RequestCounts(ctx context.Context, orgID string, from, to time.Time) ([]RequestCount, error) {
@@ -194,13 +241,13 @@ func (s *PostgresStore) RequestCounts(ctx context.Context, orgID string, from, t
 	ctx2, cancel := context.WithTimeout(ctx, getStatsTimeout)
 	defer cancel()
 	rows, err := s.pool.Query(ctx2, `
-SELECT COALESCE(provider,''), upper(btrim(action_taken)), COUNT(*),
+SELECT COALESCE(provider,''), `+inputActionSQL+`, `+s.outputActionColumn(ctx2)+`, COUNT(*),
   COALESCE(SUM(scan_latency_ms::float8) FILTER (WHERE scan_latency_ms > 0), 0)::float8,
   COUNT(*) FILTER (WHERE scan_latency_ms > 0)
 FROM request_logs
 WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3
-GROUP BY 1, 2
-ORDER BY 3 DESC
+GROUP BY 1, 2, 3
+ORDER BY 4 DESC
 LIMIT $4`, org, from.UTC(), to.UTC(), historyGroupLimit+1)
 	if err != nil {
 		return nil, err
@@ -209,7 +256,7 @@ LIMIT $4`, org, from.UTC(), to.UTC(), historyGroupLimit+1)
 	var out []RequestCount
 	for rows.Next() {
 		var c RequestCount
-		if err := rows.Scan(&c.Provider, &c.Action, &c.Requests, &c.ScanLatencySumMs, &c.ScanSamples); err != nil {
+		if err := rows.Scan(&c.Provider, &c.Action, &c.OutputAction, &c.Requests, &c.ScanLatencySumMs, &c.ScanSamples); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -225,7 +272,8 @@ LIMIT $4`, org, from.UTC(), to.UTC(), historyGroupLimit+1)
 
 // RequestTimeseries counts the organisation's requests in [from, to] per
 // bucket ("minute", "hour" or "day"), ascending. Buckets start on UTC
-// boundaries; a bucket with no requests has no row. The p95 is over the
+// boundaries; a bucket with no requests has no row. A request is counted by
+// its outcome over both directions (see RequestBucket). The p95 is over the
 // requests that have a scan latency (see RequestCounts).
 func (s *PostgresStore) RequestTimeseries(ctx context.Context, orgID string, from, to time.Time, bucket string) ([]RequestBucket, error) {
 	org, err := uuid.Parse(orgID)
@@ -242,15 +290,20 @@ func (s *PostgresStore) RequestTimeseries(ctx context.Context, orgID string, fro
 	rows, err := s.pool.Query(ctx2, `
 SELECT date_trunc($4::text, created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS bucket,
   COUNT(*),
-  COUNT(*) FILTER (WHERE upper(btrim(action_taken)) = 'BLOCK'),
-  COUNT(*) FILTER (WHERE upper(btrim(action_taken)) = 'REDACT'),
-  COUNT(*) FILTER (WHERE upper(btrim(action_taken)) = 'WARN'),
-  COUNT(*) FILTER (WHERE upper(btrim(action_taken)) = 'ROUTE'),
+  COUNT(*) FILTER (WHERE outcome = 'BLOCK'),
+  COUNT(*) FILTER (WHERE outcome = 'REDACT'),
+  COUNT(*) FILTER (WHERE outcome = 'WARN'),
+  COUNT(*) FILTER (WHERE outcome = 'ROUTE'),
+  COUNT(*) FILTER (WHERE outcome = 'STRIP'),
+  COUNT(*) FILTER (WHERE outcome = 'LOG'),
   COALESCE(round((percentile_disc(0.95) WITHIN GROUP (ORDER BY scan_latency_ms)
     FILTER (WHERE scan_latency_ms > 0))::numeric, 3), 0)::float8,
   COUNT(*) FILTER (WHERE scan_latency_ms > 0)
-FROM request_logs
-WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3
+FROM (
+  SELECT created_at, scan_latency_ms, `+outcomeSQL(inputActionSQL, s.outputActionColumn(ctx2))+` AS outcome
+  FROM request_logs
+  WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3
+) r
 GROUP BY 1
 ORDER BY 1 ASC
 LIMIT $5`, org, from.UTC(), to.UTC(), bucket, timeseriesLimit+1)
@@ -261,7 +314,7 @@ LIMIT $5`, org, from.UTC(), to.UTC(), bucket, timeseriesLimit+1)
 	var out []RequestBucket
 	for rows.Next() {
 		var b RequestBucket
-		if err := rows.Scan(&b.Start, &b.Total, &b.Blocked, &b.Redacted, &b.Warned, &b.Routed, &b.ScanP95Ms, &b.ScanSamples); err != nil {
+		if err := rows.Scan(&b.Start, &b.Total, &b.Blocked, &b.Redacted, &b.Warned, &b.Routed, &b.Stripped, &b.Logged, &b.ScanP95Ms, &b.ScanSamples); err != nil {
 			return nil, err
 		}
 		b.Start = b.Start.UTC()
@@ -277,7 +330,9 @@ LIMIT $5`, org, from.UTC(), to.UTC(), bucket, timeseriesLimit+1)
 }
 
 // FindingCounts counts the findings of the organisation's requests in
-// [from, to] by type, category and severity.
+// [from, to], and of their answers, by type, category and severity. A row
+// that is an answer LiteLLM handed over holds its findings in both columns,
+// and they are counted once.
 func (s *PostgresStore) FindingCounts(ctx context.Context, orgID string, from, to time.Time) ([]FindingCount, error) {
 	org, err := uuid.Parse(orgID)
 	if err != nil {
@@ -285,12 +340,22 @@ func (s *PostgresStore) FindingCounts(ctx context.Context, orgID string, from, t
 	}
 	ctx2, cancel := context.WithTimeout(ctx, getStatsTimeout)
 	defer cancel()
+	found := `
+  SELECT findings AS list FROM request_logs
+  WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3
+    AND findings_count > 0 AND jsonb_typeof(findings) = 'array'`
+	if s.requestLogSchema(ctx2).hasOutput() {
+		found += `
+  UNION ALL
+  SELECT output_findings FROM request_logs
+  WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3
+    AND jsonb_typeof(output_findings) = 'array' AND NOT ` + litellmAnswerSQL
+	}
 	rows, err := s.pool.Query(ctx2, `
 SELECT COALESCE(f->>'type',''), COALESCE(f->>'category',''), lower(COALESCE(f->>'severity','')), COUNT(*)
-FROM request_logs r
-CROSS JOIN LATERAL jsonb_array_elements(r.findings) AS f
-WHERE r.org_id = $1 AND r.created_at >= $2 AND r.created_at <= $3
-  AND r.findings_count > 0 AND jsonb_typeof(r.findings) = 'array'
+FROM (`+found+`
+) r
+CROSS JOIN LATERAL jsonb_array_elements(r.list) AS f
 GROUP BY 1, 2, 3
 ORDER BY 4 DESC
 LIMIT $4`, org, from.UTC(), to.UTC(), historyGroupLimit+1)
@@ -430,9 +495,9 @@ func (s *PostgresStore) ExportRequestRecords(ctx context.Context, orgID string, 
 	if max < 1 || max > ExportMaxRows {
 		max = ExportMaxRows
 	}
-	where, args := eventSearchWhere(org, p)
 	ctx2, cancel := context.WithTimeout(ctx, exportTimeout)
 	defer cancel()
+	where, args := eventSearchWhere(org, s.searchable(ctx2, p))
 	rows, err := s.pool.Query(ctx2, fmt.Sprintf(`
 SELECT `+s.requestLogSchema(ctx2).selectSQL+`
 FROM request_logs
@@ -460,8 +525,10 @@ LIMIT $%d`, where, len(args)+1), append(args, max+1)...)
 	return out, false, nil
 }
 
-// EventActionCounts counts the organisation's rows that match p, by action
-// (upper case; a row with none counts as PASS). Page and Limit in p are
+// EventActionCounts counts the organisation's rows that match p, by outcome
+// (events.Outcome): each row once, as the stronger of the action on the
+// request and the one on its answer. With p.Direction set it is the action in
+// that direction. Page and Limit in p are
 // ignored: the counts are of every matching row, so a list that shows one
 // page of them can say how many there are of each kind.
 func (s *PostgresStore) EventActionCounts(ctx context.Context, orgID string, p EventSearchParams) (map[string]int, error) {
@@ -469,11 +536,12 @@ func (s *PostgresStore) EventActionCounts(ctx context.Context, orgID string, p E
 	if err != nil {
 		return nil, fmt.Errorf("org id: %w", err)
 	}
-	where, args := eventSearchWhere(org, p)
 	ctx2, cancel := context.WithTimeout(ctx, getStatsTimeout)
 	defer cancel()
+	p = s.searchable(ctx2, p)
+	where, args := eventSearchWhere(org, p)
 	rows, err := s.pool.Query(ctx2, `
-SELECT COALESCE(NULLIF(upper(btrim(action_taken)), ''), 'PASS'), COUNT(*)
+SELECT `+outcomeSQL(searchedActions(p))+`, COUNT(*)
 FROM request_logs
 `+where+`
 GROUP BY 1`, args...)
@@ -504,8 +572,42 @@ func shadowCondition(arg int) (string, []string) {
 		providers.NotShadow()
 }
 
+// searchedActions are the expressions for the two actions a search with p
+// looks at. A search of one direction sees the other as not judged
+// (events.Event.Side).
+func searchedActions(p EventSearchParams) (input, output string) {
+	input, output = inputActionSQL, outputActionSQL
+	if p.noOutput {
+		output = noActionSQL
+	}
+	switch p.Direction {
+	case events.DirectionInput:
+		output = noActionSQL
+	case events.DirectionOutput:
+		input, output = output, noActionSQL
+	}
+	return input, output
+}
+
+// searchedFindings is the expression for the findings a search with p looks
+// at, as one JSON array: the request's, the answer's, or both.
+func searchedFindings(p EventSearchParams) string {
+	const output = `COALESCE(output_findings, '[]'::jsonb)`
+	switch {
+	case p.noOutput && p.Direction == events.DirectionOutput:
+		return `'[]'::jsonb`
+	case p.noOutput || p.Direction == events.DirectionInput:
+		return `findings`
+	case p.Direction == events.DirectionOutput:
+		return output
+	}
+	return `(findings || ` + output + `)`
+}
+
 // eventSearchWhere builds the WHERE clause and its arguments for a search of
 // one organisation's request_logs. The window defaults to the last 7 days.
+// It is events.MatchEventSearch in SQL: a filter by action or by finding
+// matches either direction of a request unless p.Direction names one.
 func eventSearchWhere(org uuid.UUID, p EventSearchParams) (string, []interface{}) {
 	until := p.Until
 	if until.IsZero() {
@@ -523,9 +625,21 @@ func eventSearchWhere(org uuid.UUID, p EventSearchParams) (string, []interface{}
 		return len(args) + 1
 	}
 
+	input, output := searchedActions(p)
+	findings := searchedFindings(p)
+	// One direction only: the rows in which something was judged there.
+	switch p.Direction {
+	case events.DirectionInput:
+		where.WriteString(" AND NOT " + litellmAnswerSQL)
+	case events.DirectionOutput:
+		where.WriteString(" AND " + input + " <> ''")
+	}
 	if wanted := events.ActionSet(p.Action); len(wanted) > 0 {
+		// PASS asks for what passed untouched, so it is matched by the
+		// outcome; any other action by either direction.
 		i := next()
-		fmt.Fprintf(&where, " AND upper(action_taken) = ANY($%d)", i)
+		fmt.Fprintf(&where, " AND (%[2]s = ANY(array_remove($%[1]d::text[], 'PASS')) OR %[3]s = ANY(array_remove($%[1]d::text[], 'PASS')) OR ('PASS' = ANY($%[1]d::text[]) AND %[4]s = 'PASS'))",
+			i, input, output, outcomeSQL(input, output))
 		args = append(args, wanted)
 	}
 	prov := strings.ToLower(strings.TrimSpace(p.Provider))
@@ -540,28 +654,28 @@ func eventSearchWhere(org uuid.UUID, p EventSearchParams) (string, []interface{}
 	}
 	if ft := strings.TrimSpace(p.FindingType); ft != "" {
 		i := next()
-		fmt.Fprintf(&where, ` AND EXISTS (SELECT 1 FROM jsonb_array_elements(findings) elem WHERE lower(elem->>'type') = lower($%d))`, i)
+		fmt.Fprintf(&where, ` AND EXISTS (SELECT 1 FROM jsonb_array_elements(%s) elem WHERE lower(elem->>'type') = lower($%d))`, findings, i)
 		args = append(args, ft)
 	}
 	if sev := strings.TrimSpace(p.Severity); sev != "" {
 		i := next()
-		fmt.Fprintf(&where, ` AND EXISTS (SELECT 1 FROM jsonb_array_elements(findings) elem WHERE lower(elem->>'severity') = lower($%d))`, i)
+		fmt.Fprintf(&where, ` AND EXISTS (SELECT 1 FROM jsonb_array_elements(%s) elem WHERE lower(elem->>'severity') = lower($%d))`, findings, i)
 		args = append(args, sev)
 	}
 	if cat := strings.TrimSpace(p.Category); cat != "" {
 		i := next()
-		fmt.Fprintf(&where, ` AND EXISTS (SELECT 1 FROM jsonb_array_elements(findings) elem WHERE elem->>'category' ILIKE $%d)`, i)
+		fmt.Fprintf(&where, ` AND EXISTS (SELECT 1 FROM jsonb_array_elements(%s) elem WHERE elem->>'category' ILIKE $%d)`, findings, i)
 		args = append(args, "%"+cat+"%")
 	}
 	if tech := strings.TrimSpace(p.Technique); tech != "" {
 		i := next()
-		fmt.Fprintf(&where, " AND findings::text ILIKE $%d", i)
+		fmt.Fprintf(&where, " AND %s::text ILIKE $%d", findings, i)
 		args = append(args, "%"+tech+"%")
 	}
 	if q := strings.TrimSpace(p.Q); q != "" {
 		pat := "%" + q + "%"
 		i := next()
-		fmt.Fprintf(&where, " AND (request_id ILIKE $%d OR findings::text ILIKE $%d)", i, i)
+		fmt.Fprintf(&where, " AND (request_id ILIKE $%d OR %s::text ILIKE $%d)", i, findings, i)
 		args = append(args, pat)
 	}
 	if rid := strings.TrimSpace(p.RequestID); rid != "" {

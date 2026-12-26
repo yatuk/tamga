@@ -23,21 +23,41 @@ func (cfg Config) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.1.1; charset=utf-8")
 
 	if cfg.Metrics != nil {
+		// A request is in at most one of the counters by action: by the
+		// stronger of what was done about it and about its answer. What is
+		// left of tamga_requests_total passed untouched.
 		_, _ = fmt.Fprintln(w, "# HELP tamga_requests_total Total proxied requests scanned.")
 		_, _ = fmt.Fprintln(w, "# TYPE tamga_requests_total counter")
 		_, _ = fmt.Fprintf(w, "tamga_requests_total %d\n", cfg.Metrics.TotalRequests.Load())
-		_, _ = fmt.Fprintln(w, "# HELP tamga_blocked_total Total requests blocked by policy.")
+		_, _ = fmt.Fprintln(w, "# HELP tamga_blocked_total Total requests blocked by policy, or whose answer was.")
 		_, _ = fmt.Fprintln(w, "# TYPE tamga_blocked_total counter")
 		_, _ = fmt.Fprintf(w, "tamga_blocked_total %d\n", cfg.Metrics.Blocked.Load())
-		_, _ = fmt.Fprintln(w, "# HELP tamga_redacted_total Total requests redacted inline.")
+		_, _ = fmt.Fprintln(w, "# HELP tamga_redacted_total Total requests with something redacted in them or in their answer.")
 		_, _ = fmt.Fprintln(w, "# TYPE tamga_redacted_total counter")
 		_, _ = fmt.Fprintf(w, "tamga_redacted_total %d\n", cfg.Metrics.Redacted.Load())
-		_, _ = fmt.Fprintln(w, "# HELP tamga_warned_total Total requests that triggered a WARN action.")
+		_, _ = fmt.Fprintln(w, "# HELP tamga_warned_total Total requests that triggered a WARN action, on the way in or in the answer.")
 		_, _ = fmt.Fprintln(w, "# TYPE tamga_warned_total counter")
 		_, _ = fmt.Fprintf(w, "tamga_warned_total %d\n", cfg.Metrics.Warned.Load())
 		_, _ = fmt.Fprintln(w, "# HELP tamga_routed_total Total requests answered by an internal pool (action ROUTE).")
 		_, _ = fmt.Fprintln(w, "# TYPE tamga_routed_total counter")
 		_, _ = fmt.Fprintf(w, "tamga_routed_total %d\n", cfg.Metrics.Routed.Load())
+		_, _ = fmt.Fprintln(w, "# HELP tamga_stripped_total Total requests that went on with a whole text stripped out (action STRIP).")
+		_, _ = fmt.Fprintln(w, "# TYPE tamga_stripped_total counter")
+		_, _ = fmt.Fprintf(w, "tamga_stripped_total %d\n", cfg.Metrics.Stripped.Load())
+		_, _ = fmt.Fprintln(w, "# HELP tamga_logged_total Total requests let through unchanged with their findings recorded (action LOG).")
+		_, _ = fmt.Fprintln(w, "# TYPE tamga_logged_total counter")
+		_, _ = fmt.Fprintf(w, "tamga_logged_total %d\n", cfg.Metrics.Logged.Load())
+		// The answers alone, whatever was done about their requests. One
+		// answer is counted once, however many parts of a stream were judged.
+		_, _ = fmt.Fprintln(w, "# HELP tamga_answer_actions_total Answers an action was taken on, by action.")
+		_, _ = fmt.Fprintln(w, "# TYPE tamga_answer_actions_total counter")
+		answers := loadCounters(&cfg.Metrics.Answers)
+		for _, a := range []struct {
+			action string
+			count  int64
+		}{{"block", answers.blocked}, {"strip", answers.stripped}, {"redact", answers.redacted}, {"warn", answers.warned}, {"log", answers.logged}} {
+			_, _ = fmt.Fprintf(w, "tamga_answer_actions_total{action=%q} %d\n", a.action, a.count)
+		}
 	}
 
 	// Latency histogram approximation from RecentBuffer — real bucket metrics

@@ -115,6 +115,12 @@ WHERE $14::timestamptz IS NULL OR NOT EXISTS (
 	return sc
 }
 
+// hasOutput reports whether the table has the columns that describe the
+// answer (migration 003).
+func (sc *requestLogSchema) hasOutput() bool {
+	return sc.has["output_action"] && sc.has["output_findings"]
+}
+
 // insertArgs are the arguments of insertSQL for one row.
 func (sc *requestLogSchema) insertArgs(org interface{}, r RequestLog) []interface{} {
 	var inTok, outTok interface{}

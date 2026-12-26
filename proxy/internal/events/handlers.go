@@ -33,6 +33,9 @@ func LogHandler(log zerolog.Logger) func(Event) {
 			Int("findings", len(e.Findings)).
 			Time("timestamp", e.Timestamp).
 			Logger()
+		if e.OutputAction != "" {
+			ev = ev.With().Str("output_action", e.OutputAction).Int("output_findings", len(e.OutputFindings)).Logger()
+		}
 		if n := max(e.BodyBytes, len(e.Body)); n > 0 {
 			ev = ev.With().Int("body_bytes", n).Logger()
 		}
@@ -51,39 +54,61 @@ func LogHandler(log zerolog.Logger) func(Event) {
 	}
 }
 
-// Metrics holds in-memory counters for the proxy (best-effort; process-local).
-type Metrics struct {
-	TotalRequests atomic.Int64
-	Blocked       atomic.Int64
-	Redacted      atomic.Int64
-	Warned        atomic.Int64
+// ActionCounters is one counter for each action that is more than a PASS.
+type ActionCounters struct {
+	Blocked  atomic.Int64
+	Redacted atomic.Int64
+	Warned   atomic.Int64
 	// Routed counts requests answered by an internal pool (action ROUTE).
-	Routed atomic.Int64
+	Routed   atomic.Int64
+	Stripped atomic.Int64
+	Logged   atomic.Int64
 }
 
-// MetricsHandler updates counters from event stream.
+func (c *ActionCounters) add(action string) {
+	switch normalAction(action) {
+	case "BLOCK":
+		c.Blocked.Add(1)
+	case "ROUTE":
+		c.Routed.Add(1)
+	case "STRIP":
+		c.Stripped.Add(1)
+	case "REDACT":
+		c.Redacted.Add(1)
+	case "WARN":
+		c.Warned.Add(1)
+	case "LOG":
+		c.Logged.Add(1)
+	}
+}
+
+// Metrics holds in-memory counters for the proxy (best-effort; process-local).
+// Each request is in TotalRequests and in at most one of the embedded
+// counters, by its outcome (Event.Outcome); one in none of them passed
+// untouched.
+type Metrics struct {
+	TotalRequests atomic.Int64
+	ActionCounters
+	// Answers counts the answers an action was taken on, whatever was done
+	// about their requests.
+	Answers ActionCounters
+}
+
+// MetricsHandler updates counters from event stream. A request and its answer
+// are both counted from the request's own event, which is published once,
+// when the answer is over. The output_scanned events published besides it are
+// not counted: there may be none, or several, for one answer.
 func MetricsHandler(m *Metrics) func(Event) {
 	if m == nil {
 		return func(Event) {}
 	}
 	return func(e Event) {
-		switch e.EventType {
-		case "request_blocked":
-			m.Blocked.Add(1)
-			m.TotalRequests.Add(1)
-		case "request_scanned":
-			m.TotalRequests.Add(1)
-			switch e.Action {
-			case "REDACT":
-				m.Redacted.Add(1)
-			case "WARN":
-				m.Warned.Add(1)
-			case "ROUTE":
-				m.Routed.Add(1)
-			}
-		case "output_scan_hint":
-			// not counted toward request totals
+		if !e.isRequest() {
+			return
 		}
+		m.TotalRequests.Add(1)
+		m.add(e.Outcome())
+		m.Answers.add(e.OutputAction)
 	}
 }
 
