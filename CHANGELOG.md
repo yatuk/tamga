@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **The shipped policy no longer refuses a request over an injection in a
+  tool result.** It takes the tool result out, with a note in its place, and
+  forwards the rest, so an agent that read a poisoned page can go on. The
+  answer is a 200 with `X-Tamga-Stripped-Count`, not a 403: look at alerts
+  and clients that wait for the 403. An injection anywhere else is still
+  blocked, and so is one in a tool result under the KVKK, GDPR, bank and
+  public-sector templates
+  ([details](docs/agents.md#strip-a-poisoned-tool-result-and-carry-on)).
+- **The shipped policy acts on UK and EU identifiers**: national numbers are
+  blocked, EU VAT numbers and the Portuguese NIF masked. **A policy of your
+  own that lists `types` leaves them alone until you add them** (`eu_ids`,
+  `uk_ids`); a `pii` rule without `types` acts on all of them.
+- **A French social security number the text names is `fr_nir`, no longer
+  `credit_card`.** A policy that lists categories has to add `fr_nir` or
+  `eu_ids` to keep blocking it.
+- **`tamga_blocked_total` and the other action counters now include
+  answers**, and a request is in one of them at most. Where answers are
+  checked, blocked goes up and passed goes down: review alerts built on them.
+- The KVKK, bank, public-sector and software-team templates block a high-risk
+  command in a model's tool call that downloads code and runs it, as the
+  shipped policy does. Before, they only recorded it.
+
+### Added
+- UK National Insurance and NHS numbers, the national or tax numbers of
+  Germany, France, Spain, Italy, the Netherlands, Poland, Portugal, Belgium
+  and Sweden, and the VAT numbers of the EU and Northern Ireland. They are
+  found where the text names them, in the country's language or in English;
+  an Italian codice fiscale also without
+  ([list and limits](docs/operations.md#national-and-tax-identifiers)). US
+  phone numbers in national format, `(212) 555-0147`, are found too. Scanner
+  version 1.20.0.
+- The groups `tr_ids`, `eu_ids`, `uk_ids` and `us_ids` in a rule's `types`.
+- `gdpr-baseline.yaml`, a sixth
+  [policy template](docs/policy-templates.md).
+- `action_by_role` in a rule: another action for text of some roles
+  ([details](docs/operations.md#one-rule-another-action-for-some-roles)).
+  **An older version does not load a policy with this key**, the shipped one
+  included: put the older policy file back too when you roll back.
+- Answer-side and stripped and logged counts in `/stats` and `/timeseries`,
+  `outcome` and `output_findings` on an event, `direction` on `/events` and
+  its export, and `tamga_stripped_total`, `tamga_logged_total` and
+  `tamga_answer_actions_total` in `/metrics`.
+
+### Fixed
+- A request whose answer was blocked, masked or warned about was counted and
+  shown as passed: in the console, `/stats`, `/timeseries`, the exports and
+  `/metrics`. It was missing from Incidents. A request that was stripped or
+  only recorded counted as passed too, and a period with nothing but warnings
+  said "Every request passed".
+
 ## v0.10.3 (2026-12-25)
 
 ### Fixed
