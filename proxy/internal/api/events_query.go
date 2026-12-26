@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,12 +33,18 @@ func parseEventSearchQuery(r *http.Request) (store.EventSearchParams, error) {
 		Limit: limit,
 		// One value, several separated by commas, or the parameter repeated.
 		Action:      strings.Join(q["action"], ","),
+		Direction:   strings.ToLower(strings.TrimSpace(q.Get("direction"))),
 		Provider:    strings.TrimSpace(q.Get("provider")),
 		FindingType: strings.TrimSpace(q.Get("finding_type")),
 		Severity:    strings.TrimSpace(q.Get("severity")),
 		Category:    strings.TrimSpace(q.Get("category")),
 		Technique:   strings.TrimSpace(q.Get("technique")),
 		Q:           strings.TrimSpace(q.Get("q")),
+	}
+	switch p.Direction {
+	case "", events.DirectionInput, events.DirectionOutput:
+	default:
+		return p, errors.New("direction must be input or output")
 	}
 	if q.Get("shadow") == "1" || q.Get("shadow") == "true" {
 		p.ShadowOnly = true
@@ -84,13 +91,16 @@ func storeSecurityEventToJSON(ev store.SecurityEvent) events.EventJSON {
 		action = "PASS"
 	}
 	return events.EventJSON{
-		RequestID:     ev.RequestID,
-		Provider:      ev.Provider,
-		Model:         ev.Model,
-		EventType:     "request_scanned",
-		Action:        action,
-		Findings:      findings,
-		FindingsCount: ev.FindingsCount,
-		Timestamp:     ev.CreatedAt,
+		RequestID:      ev.RequestID,
+		Provider:       ev.Provider,
+		Model:          ev.Model,
+		EventType:      "request_scanned",
+		Action:         action,
+		Findings:       findings,
+		FindingsCount:  ev.FindingsCount,
+		Timestamp:      ev.CreatedAt,
+		OutputAction:   strings.ToUpper(strings.TrimSpace(ev.OutputAction)),
+		OutputFindings: storedFindings(ev.OutputFindings),
+		Outcome:        events.Outcome(ev.ActionTaken, ev.OutputAction),
 	}
 }

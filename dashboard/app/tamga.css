@@ -518,7 +518,9 @@ html {
 }
 .tamga .t-splitkey {
   display: flex;
-  gap: 2rem;
+  /* An entry that does not fit goes to the next line whole, its share with it. */
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
   margin-top: 0.5rem;
   font-size: 0.8125rem;
   color: var(--cds-text-secondary);

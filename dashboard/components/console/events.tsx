@@ -17,18 +17,18 @@ import {
 import { ScrollTable } from "./page";
 import { Close } from "@carbon/icons-react";
 import { api } from "@/lib/api";
-import type { IncidentStatus, SecurityEvent, SecurityEventDetail } from "@/lib/api/types-core";
+import type { IncidentStatus, SecurityEvent, SecurityEventDetail, SecurityEventDetailFinding, SecurityFinding } from "@/lib/api/types-core";
 import { useStringParam } from "@/hooks/useUrlState";
 import { EXPRESSIVE, PRODUCTIVE } from "./motion";
 import { useEscape, usePanelFocus, useRows, useSwap } from "./rows";
-import { ACTION_WORDS, clockTime, dayLabel, kindName, leadFinding, providerName, roleName, typeName } from "./names";
-
-/** A request the proxy only looked at: nothing to triage. */
-const untouched = (action?: string) => !action || action === "PASS" || action === "LOG";
+import { ACTION_WORDS, clockTime, dayLabel, kindName, providerName, roleName, typeName } from "./names";
+import { alsoDone, decidedOnAnswer, foundIn, leadOf, outcomeOf, untouched } from "./outcome";
 
 function fromDetail(d: SecurityEventDetail): SecurityEvent {
-  const findings = (d.findings ?? []).map((f) => ({ ...f, start_pos: f.position.start, end_pos: f.position.end }));
-  return { ...d, event_type: d.event_type ?? "", findings, findings_count: findings.length };
+  const flat = (list?: SecurityEventDetailFinding[] | null) =>
+    (list ?? []).map((f) => ({ ...f, start_pos: f.position.start, end_pos: f.position.end }));
+  const findings = flat(d.findings);
+  return { ...d, event_type: d.event_type ?? "", findings, findings_count: findings.length, output_findings: flat(d.output_findings) };
 }
 
 /**
@@ -104,6 +104,37 @@ export function ActionMark({ action }: { action?: string }) {
   );
 }
 
+/** What was done about an answer. ACTION_WORDS are said of the request. */
+const ANSWER_WORDS: Record<string, string> = {
+  BLOCK: "Answer stopped",
+  REDACT: "Answer redacted",
+  STRIP: "Answer stripped",
+  WARN: "Answer warned about",
+  LOG: "Answer logged",
+};
+
+/**
+ * The mark of a request over both directions: what was done, said of the
+ * answer when it was the answer it was done about, and what was done the
+ * other way when something was.
+ */
+export function EventMark({ event }: { event: SecurityEvent }) {
+  const outcome = outcomeOf(event);
+  const also = alsoDone(event);
+  return (
+    <>
+      <span className="t-action" data-action={outcome}>
+        {(decidedOnAnswer(event) ? ANSWER_WORDS[outcome] : undefined) ?? ACTION_WORDS[outcome] ?? outcome}
+      </span>
+      {also ? (
+        <span className="t-note">
+          , {also.answer ? "answer" : "request"} {(ACTION_WORDS[also.action] ?? also.action).toLowerCase()}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Requests as rows, with the open one shown beside them. The panel's track
  * widens in CSS and the panel slides into it; the table drops the columns the
@@ -163,7 +194,7 @@ export function EventTable({
           </TableHead>
           <TableBody key={swapKey} data-swap={swap}>
             {events.map((e) => {
-              const f = leadFinding(e);
+              const { finding: f, inAnswer, total } = leadOf(e);
               const selected = e.request_id === openId;
               return (
                 <TableRow
@@ -177,13 +208,13 @@ export function EventTable({
                     {clockTime(e.timestamp)} <span className="t-note">{dayLabel(e.timestamp)}</span>
                   </TableCell>
                   <TableCell>
-                    <ActionMark action={e.action} />
+                    <EventMark event={e} />
                   </TableCell>
                   <TableCell className="t-clip">
                     {f ? kindName(f.category) : <span className="t-note">Nothing found</span>}
-                    {e.findings_count > 1 ? <span className="t-note"> and {e.findings_count - 1} more</span> : null}
+                    {f && total > 1 ? <span className="t-note"> and {total - 1} more</span> : null}
                   </TableCell>
-                  {shown ? null : <TableCell>{f ? roleName(f.role) : ""}</TableCell>}
+                  {shown ? null : <TableCell>{f ? (inAnswer ? "Answer" : roleName(f.role)) : ""}</TableCell>}
                   {shown ? null : (
                     <TableCell>
                       {providerName(e.provider)}
@@ -246,9 +277,9 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
     queryFn: () => api.getEventDetail(adminKey, event.request_id),
     enabled: !!adminKey,
   });
-  const lead = leadFinding(event);
-  // The proxy sends null, not an empty list, for a request with no findings.
-  const findings = event.findings ?? [];
+  const { finding: lead } = leadOf(event);
+  const found = foundIn(event);
+  const findings = found.request.length + found.answer.length;
   const tokens = !!detail.data && (detail.data.input_tokens ?? 0) + (detail.data.output_tokens ?? 0) > 0;
   // The internal pool a ROUTE verdict named. On a stopped request it is the
   // pool that could not take it.
@@ -267,11 +298,11 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
     >
       <header>
         <div>
-          <ActionMark action={event.action} />
+          <EventMark event={event} />
           <h2>{lead ? kindName(lead.category) : "Nothing was found"}</h2>
           <p className="t-note" style={{ marginTop: "0.25rem" }}>
             {dayLabel(event.timestamp)}, {clockTime(event.timestamp)}. {providerName(event.provider)}
-            {event.model ? `, ${event.model}` : ""}.{findings.length > 1 ? ` ${findings.length} findings.` : ""}
+            {event.model ? `, ${event.model}` : ""}.{findings > 1 ? ` ${findings} findings.` : ""}
           </p>
         </div>
         <IconButton kind="ghost" size="sm" label="Close" align="left" onClick={onClose}>
@@ -280,35 +311,10 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
       </header>
 
       {/* What the analyst does with it comes first, above the evidence, so it is never below the fold. */}
-      {untouched(event.action) ? null : <Triage requestId={event.request_id} adminKey={adminKey} />}
+      {untouched(event) ? null : <Triage requestId={event.request_id} adminKey={adminKey} />}
 
-      {findings.length > 0 ? (
-        <section>
-          <h3>{findings.length === 1 ? "What was found" : `What was found (${findings.length})`}</h3>
-          {findings.map((f, i) => (
-            <div className="t-finding" key={i}>
-              <strong>{kindName(f.category)}</strong> <span className="t-note">{typeName(f.type)}</span>
-              <dl>
-                <dt>Found in</dt>
-                <dd>{roleName(f.role)}</dd>
-                {f.path ? (
-                  <>
-                    <dt>Location</dt>
-                    <dd className="t-data">{f.path}</dd>
-                  </>
-                ) : null}
-                <dt>Matched</dt>
-                <dd className="t-data">{f.match || "Not recorded"}</dd>
-                <dt>Confidence</dt>
-                <dd>
-                  {Math.round(f.confidence * 100)}%
-                  {f.confidence_score?.reasoning ? <span className="t-note"> ({reasons(f.confidence_score.reasoning)})</span> : null}
-                </dd>
-              </dl>
-            </div>
-          ))}
-        </section>
-      ) : null}
+      <Found title="What was found" findings={found.request} />
+      <Found title="What was found in the answer" findings={found.answer} answer />
 
       <section>
         <h3>Request</h3>
@@ -316,6 +322,15 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
           <dl>
             <dt>Request ID</dt>
             <dd className="t-data">{event.request_id}</dd>
+            {/* Said only when the answer was judged: which way each thing was done. */}
+            {event.output_action ? (
+              <>
+                <dt>On the way in</dt>
+                <dd>{ACTION_WORDS[(event.action || "PASS").toUpperCase()] ?? event.action}</dd>
+                <dt>Answer</dt>
+                <dd>{ACTION_WORDS[event.output_action.toUpperCase()] ?? event.output_action}</dd>
+              </>
+            ) : null}
             <dt>Endpoint</dt>
             <dd className="t-data">{event.endpoint ?? detail.data?.endpoint ?? "Not recorded"}</dd>
             <dt>Policy</dt>
@@ -366,6 +381,38 @@ function EventDetail({ event, adminKey, onClose }: { event: SecurityEvent; admin
         ) : null}
       </section>
     </motion.div>
+  );
+}
+
+/** The findings of one direction, each with where it was and what matched. */
+function Found({ title, findings, answer }: { title: string; findings: SecurityFinding[]; answer?: boolean }) {
+  if (findings.length === 0) return null;
+  return (
+    <section>
+      <h3>{findings.length === 1 ? title : `${title} (${findings.length})`}</h3>
+      {findings.map((f, i) => (
+        <div className="t-finding" key={i}>
+          <strong>{kindName(f.category)}</strong> <span className="t-note">{typeName(f.type)}</span>
+          <dl>
+            <dt>Found in</dt>
+            <dd>{answer ? "Answer" : roleName(f.role)}</dd>
+            {f.path ? (
+              <>
+                <dt>Location</dt>
+                <dd className="t-data">{f.path}</dd>
+              </>
+            ) : null}
+            <dt>Matched</dt>
+            <dd className="t-data">{f.match || "Not recorded"}</dd>
+            <dt>Confidence</dt>
+            <dd>
+              {Math.round(f.confidence * 100)}%
+              {f.confidence_score?.reasoning ? <span className="t-note"> ({reasons(f.confidence_score.reasoning)})</span> : null}
+            </dd>
+          </dl>
+        </div>
+      ))}
+    </section>
   );
 }
 

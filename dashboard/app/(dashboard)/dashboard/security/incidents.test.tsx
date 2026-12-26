@@ -130,6 +130,31 @@ describe("the incident queue", { timeout: 20_000 }, () => {
     expect(await screen.findByText("3 listed")).toBeInTheDocument();
   });
 
+  it("shows a request whose answer was stopped as that, and finds it by what the answer held", async () => {
+    const answered = {
+      ...row(0, "PASS"),
+      request_id: "req-answer-0000",
+      output_action: "BLOCK",
+      outcome: "BLOCK",
+      output_findings: [{ type: "tool_provenance", category: "tainted_tool_call", severity: "critical", confidence: 0.9, match: "remote_exec" }],
+    };
+    server.use(http.get("*/api/v1/events", () => HttpResponse.json({ events: [answered, row(1, "REDACT")], total: 2, action_counts: { BLOCK: 1, REDACT: 1 } })));
+    show();
+    expect(await screen.findByText("Answer stopped")).toHaveAttribute("data-action", "BLOCK");
+    expect(within(screen.getByRole("table")).queryByText("Passed")).toBeNull();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search incidents" }), "tainted_tool_call");
+    expect(await screen.findByText("1 of the 2 listed match")).toBeInTheDocument();
+  });
+
+  it("says when a kind lists requests that are counted under a stronger one", async () => {
+    const both = { ...row(0, "REDACT"), output_action: "BLOCK", outcome: "BLOCK" };
+    server.use(http.get("*/api/v1/events", () => HttpResponse.json({ events: [both, row(1, "REDACT")], total: 2, action_counts: { BLOCK: 1, REDACT: 1 } })));
+    show();
+    await userEvent.click(await screen.findByRole("tab", { name: "Redacted 1" }));
+    expect(await screen.findByText(/^1 of these is counted under a stronger action/)).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText(", request redacted")).toBeInTheDocument();
+  });
+
   it("counts nothing itself when the proxy sends no counts by action", async () => {
     // A proxy older than the field: the total is still its own.
     server.use(http.get("*/api/v1/events", () => HttpResponse.json({ events: [row(0, "BLOCK"), row(1, "REDACT")], total: 2 })));

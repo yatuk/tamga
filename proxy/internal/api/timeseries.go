@@ -19,7 +19,9 @@ import (
 //
 // The response is:
 //
-//	{ "range": "...", "bucket": "...", "points": [ { "t": ISO, "total", "blocked", "redacted", "warned", "routed", "scan_p95" } ] }
+//	{ "range": "...", "bucket": "...", "points": [ { "t": ISO, "total", "blocked", "redacted", "warned", "routed", "stripped", "logged", "scan_p95" } ] }
+//
+// A request is counted once, by its outcome over both directions.
 func (cfg Config) handleTimeseries(w http.ResponseWriter, r *http.Request) {
 	rng := strings.ToLower(r.URL.Query().Get("range"))
 	if rng == "" {
@@ -57,13 +59,13 @@ func (cfg Config) handleTimeseries(w http.ResponseWriter, r *http.Request) {
 			for _, row := range rows {
 				key := (row.Start.UTC().UnixMilli() / bucketMs) * bucketMs
 				points[key] = &tsPoint{
-					T:        time.UnixMilli(key).UTC(),
-					Total:    int(row.Total),
-					Blocked:  int(row.Blocked),
-					Redacted: int(row.Redacted),
-					Warned:   int(row.Warned),
-					Routed:   int(row.Routed),
-					scanP95:  row.ScanP95Ms,
+					T:     time.UnixMilli(key).UTC(),
+					Total: int(row.Total),
+					actionCounts: actionCounts{
+						blocked: row.Blocked, redacted: row.Redacted, warned: row.Warned,
+						routed: row.Routed, stripped: row.Stripped, logged: row.Logged,
+					},
+					scanP95: row.ScanP95Ms,
 				}
 			}
 			dbServed = true
@@ -92,16 +94,7 @@ func (cfg Config) handleTimeseries(w http.ResponseWriter, r *http.Request) {
 			switch e.EventType {
 			case "request_scanned", "request_blocked":
 				p.Total++
-				switch strings.ToUpper(e.Action) {
-				case "BLOCK":
-					p.Blocked++
-				case "REDACT":
-					p.Redacted++
-				case "WARN":
-					p.Warned++
-				case "ROUTE":
-					p.Routed++
-				}
+				p.add(e.Outcome(), 1)
 				p.scanLatencies = append(p.scanLatencies, e.ScanLatencyMs)
 			}
 		}
@@ -133,10 +126,12 @@ func (cfg Config) handleTimeseries(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]interface{}{
 			"t":        p.T,
 			"total":    p.Total,
-			"blocked":  p.Blocked,
-			"redacted": p.Redacted,
-			"warned":   p.Warned,
-			"routed":   p.Routed,
+			"blocked":  p.blocked,
+			"redacted": p.redacted,
+			"warned":   p.warned,
+			"routed":   p.routed,
+			"stripped": p.stripped,
+			"logged":   p.logged,
 			"scan_p95": p95,
 		})
 	}
@@ -153,12 +148,9 @@ func (cfg Config) handleTimeseries(w http.ResponseWriter, r *http.Request) {
 }
 
 type tsPoint struct {
-	T             time.Time
-	Total         int
-	Blocked       int
-	Redacted      int
-	Warned        int
-	Routed        int
+	T     time.Time
+	Total int
+	actionCounts
 	scanP95       float64 // from the database; the buffer path fills scanLatencies
 	scanLatencies []float64
 }
@@ -242,7 +234,7 @@ func (cfg Config) handleBreakdown(w http.ResponseWriter, r *http.Request) {
 			if e.EventType != "request_scanned" && e.EventType != "request_blocked" {
 				continue
 			}
-			for _, f := range e.Findings {
+			for _, f := range e.AllFindings() {
 				if f.Type != "" {
 					byType[f.Type]++
 				}
