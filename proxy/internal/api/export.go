@@ -23,7 +23,8 @@ import (
 // Query params (all optional):
 //
 //	format=csv|json (default csv)
-//	action=BLOCK|REDACT|WARN|LOG|PASS
+//	action=BLOCK|ROUTE|STRIP|REDACT|WARN|LOG|PASS
+//	direction=input|output (default: either)
 //	provider=openai|anthropic|...|shadow
 //	range=24h|7d|30d (default 7d)
 //	request_id=<substring>
@@ -34,7 +35,6 @@ func (cfg Config) handleEventsExport(w http.ResponseWriter, r *http.Request) {
 	if format == "" {
 		format = "csv"
 	}
-	actions := events.ActionSet(strings.Join(q["action"], ","))
 	provider := strings.ToLower(strings.TrimSpace(q.Get("provider")))
 	rng := strings.ToLower(q.Get("range"))
 	if rng == "" {
@@ -44,7 +44,11 @@ func (cfg Config) handleEventsExport(w http.ResponseWriter, r *http.Request) {
 
 	// The filters and the window of the event list, so the file holds the
 	// rows the list shows. The range is read as before ("1h" is one hour).
-	p, _ := parseEventSearchQuery(r)
+	p, err := parseEventSearchQuery(r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad_query"})
+		return
+	}
 	if strings.TrimSpace(q.Get("since")) == "" {
 		p.Since = time.Now().UTC().Add(-time.Duration(rangeMillis(rng)) * time.Millisecond)
 	}
@@ -74,13 +78,12 @@ func (cfg Config) handleEventsExport(w http.ResponseWriter, r *http.Request) {
 			if e.Timestamp.IsZero() || e.Timestamp.Before(p.Since) || e.Timestamp.After(p.Until) {
 				continue
 			}
-			if !cfg.ownEvent(e) {
+			// A request's own event only, as in the database.
+			if !requestEvent(e) || !cfg.ownEvent(e) {
 				continue
 			}
-			if !events.MatchEventSearch(e, "", "", false, p.FindingType, p.Severity, p.Category, p.Technique, p.Q, time.Time{}, time.Time{}) {
-				continue
-			}
-			if len(actions) > 0 && !events.ActionIn(actions, e.Action) {
+			side, judged := e.Side(p.Direction)
+			if !judged || !events.MatchEventSearch(side, p.Action, "", false, p.FindingType, p.Severity, p.Category, p.Technique, p.Q, time.Time{}, time.Time{}) {
 				continue
 			}
 			if provider != "" && provider != "all" {
@@ -114,7 +117,7 @@ func (cfg Config) handleEventsExport(w http.ResponseWriter, r *http.Request) {
 	default:
 		var buf bytes.Buffer
 		cw := csv.NewWriter(&buf)
-		_ = cw.Write([]string{"request_id", "timestamp", "provider", "model", "action", "event_type", "findings_count", "scan_latency_ms", "input_risk_pct"})
+		_ = cw.Write([]string{"request_id", "timestamp", "provider", "model", "action", "event_type", "findings_count", "scan_latency_ms", "input_risk_pct", "output_action", "outcome"})
 		for _, row := range rows {
 			_ = cw.Write([]string{
 				csvSafe(row.RequestID),
@@ -126,6 +129,8 @@ func (cfg Config) handleEventsExport(w http.ResponseWriter, r *http.Request) {
 				fmt.Sprintf("%d", row.FindingsCount),
 				fmt.Sprintf("%.2f", row.ScanLatencyMs),
 				fmt.Sprintf("%d", row.InputRiskPct),
+				csvSafe(row.OutputAction),
+				csvSafe(row.Outcome),
 			})
 		}
 		cw.Flush()

@@ -93,17 +93,70 @@ func historyUnavailable(endpoint string, err error) {
 		Msg("request history unavailable; answering from the in-memory buffer, which holds recent events only")
 }
 
-// requestStats is what GET /stats reports about a window.
+// actionCounts is how many requests (or answers) each action that is more
+// than a PASS was taken on.
+type actionCounts struct {
+	blocked, redacted, warned int64
+	// routed: requests answered by an internal pool (action ROUTE).
+	routed           int64
+	stripped, logged int64
+}
+
+// add counts n of an action as events.Outcome spells it.
+func (c *actionCounts) add(action string, n int64) {
+	switch action {
+	case "BLOCK":
+		c.blocked += n
+	case "ROUTE":
+		c.routed += n
+	case "STRIP":
+		c.stripped += n
+	case "REDACT":
+		c.redacted += n
+	case "WARN":
+		c.warned += n
+	case "LOG":
+		c.logged += n
+	}
+}
+
+// passed is how many of total passed untouched: nothing was done about them
+// or about their answers, not even a line in the log.
+func (c actionCounts) passed(total int64) int64 {
+	return max(0, total-c.blocked-c.routed-c.stripped-c.redacted-c.warned-c.logged)
+}
+
+// requestStats is what GET /stats reports about a window. Each request is in
+// total and in at most one of the embedded counts, by its outcome over both
+// directions (events.Outcome); answers counts what was done about the
+// answers, whatever was done about their requests.
 type requestStats struct {
-	total, blocked, redacted, warned int64
-	providers                        map[string]int64
-	findingTypes                     map[string]int64
-	categories                       map[string]int64
-	scanAvgMs                        float64
+	total int64
+	actionCounts
+	answers      actionCounts
+	providers    map[string]int64
+	findingTypes map[string]int64
+	categories   map[string]int64
+	scanAvgMs    float64
 	// avgRiskPct is nil when it could not be worked out.
 	avgRiskPct *int
-	// routed: requests answered by an internal pool (action ROUTE).
-	routed int64
+}
+
+// addCounts puts the request counts into the body of GET /stats.
+func (st *requestStats) addCounts(body map[string]interface{}) {
+	body["total_requests"] = st.total
+	body["blocked_requests"] = st.blocked
+	body["redacted_requests"] = st.redacted
+	body["warned_requests"] = st.warned
+	body["routed_requests"] = st.routed
+	body["stripped_requests"] = st.stripped
+	body["logged_requests"] = st.logged
+	body["passed_requests"] = st.passed(st.total)
+	body["answer_blocked_requests"] = st.answers.blocked
+	body["answer_redacted_requests"] = st.answers.redacted
+	body["answer_stripped_requests"] = st.answers.stripped
+	body["answer_warned_requests"] = st.answers.warned
+	body["answer_logged_requests"] = st.answers.logged
 }
 
 // loadRequestStats reads a window's statistics from the request history.
@@ -119,16 +172,8 @@ func loadRequestStats(ctx context.Context, h requestHistory, orgID string, from,
 	var latencySamples int64
 	for _, c := range counts {
 		st.total += c.Requests
-		switch c.Action {
-		case "BLOCK":
-			st.blocked += c.Requests
-		case "REDACT":
-			st.redacted += c.Requests
-		case "WARN":
-			st.warned += c.Requests
-		case "ROUTE":
-			st.routed += c.Requests
-		}
+		st.add(events.Outcome(c.Action, c.OutputAction), c.Requests)
+		st.answers.add(events.Outcome(c.OutputAction, ""), c.Requests)
 		st.providers[c.Provider] += c.Requests
 		latencySum += c.ScanLatencySumMs
 		latencySamples += c.ScanSamples
@@ -186,13 +231,23 @@ func (cfg Config) storedStats(ctx context.Context, endpoint string, from, to tim
 
 // processCounts are the process-local counters: what was scanned since this
 // process started, whatever window was asked for. ok is false when the
-// process keeps none.
-func (cfg Config) processCounts() (total, blocked, redacted, warned int64, ok bool) {
+// process keeps none. Only the counts of the result are filled in.
+func (cfg Config) processCounts() (st requestStats, ok bool) {
 	if cfg.Metrics == nil {
-		return 0, 0, 0, 0, false
+		return st, false
 	}
-	return cfg.Metrics.TotalRequests.Load(), cfg.Metrics.Blocked.Load(),
-		cfg.Metrics.Redacted.Load(), cfg.Metrics.Warned.Load(), true
+	return requestStats{
+		total:        cfg.Metrics.TotalRequests.Load(),
+		actionCounts: loadCounters(&cfg.Metrics.ActionCounters),
+		answers:      loadCounters(&cfg.Metrics.Answers),
+	}, true
+}
+
+func loadCounters(c *events.ActionCounters) actionCounts {
+	return actionCounts{
+		blocked: c.Blocked.Load(), redacted: c.Redacted.Load(), warned: c.Warned.Load(),
+		routed: c.Routed.Load(), stripped: c.Stripped.Load(), logged: c.Logged.Load(),
+	}
 }
 
 // findingBreakdown turns grouped finding counts into the maps the breakdown
@@ -293,6 +348,8 @@ func storedEventJSON(rec store.RequestRecord) events.EventJSON {
 		CostUSD:        rec.CostUSD,
 		CacheStatus:    rec.CacheStatus,
 		OutputAction:   strings.ToUpper(rec.OutputAction),
+		OutputFindings: storedFindings(rec.OutputFindings),
+		Outcome:        events.Outcome(rec.ActionTaken, rec.OutputAction),
 		PolicyName:     rec.PolicyName,
 		PolicyVersion:  rec.PolicyVersion,
 		RoutePool:      rec.RoutePool,
@@ -320,6 +377,7 @@ func storedEventDetail(rec store.RequestRecord) map[string]interface{} {
 		"provider":   rec.Provider,
 		"model":      rec.Model,
 		"action":     action,
+		"outcome":    events.Outcome(rec.ActionTaken, rec.OutputAction),
 		"input_risk": scanner.CalculateRisk(findings),
 		"findings":   findingsOut,
 		"endpoint":   rec.Endpoint,
@@ -357,21 +415,23 @@ func storedEventDetail(rec store.RequestRecord) map[string]interface{} {
 		out["output_action"] = strings.ToUpper(rec.OutputAction)
 	}
 	if len(rec.OutputFindings) > 0 {
-		outputFindings := storedFindings(rec.OutputFindings)
-		outAction := policy.Action(strings.ToUpper(rec.OutputAction))
-		if outAction == "" {
-			outAction = policy.ActionPass
-		}
-		list := make([]map[string]interface{}, 0, len(outputFindings))
-		for _, f := range outputFindings {
-			list = append(list, eventFindingDetail(nil, f, outAction))
-		}
-		out["output_findings"] = list
+		out["output_findings"] = outputFindingDetails(storedFindings(rec.OutputFindings), rec.OutputAction)
 	}
 	if risk := storedOutputRisk(rec.OutputRisk); risk != nil {
 		out["output_risk"] = risk
 	}
 	return out
+}
+
+// outputFindingDetails is the findings of an answer as a detail shows them,
+// each with the action taken on the answer.
+func outputFindingDetails(findings []scanner.Finding, outputAction string) []map[string]interface{} {
+	action := policy.Action(storedAction(outputAction))
+	list := make([]map[string]interface{}, 0, len(findings))
+	for _, f := range findings {
+		list = append(list, eventFindingDetail(nil, f, action))
+	}
+	return list
 }
 
 // requestEvent reports whether e is the event of a scanned request, the kind

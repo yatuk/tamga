@@ -116,6 +116,20 @@ describe("Reports: the figures", () => {
     expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
   });
 
+  it("tells stopped answers, stripped and recorded requests apart from the rest", async () => {
+    server.use(
+      http.get("*/api/v1/stats", () =>
+        HttpResponse.json({
+          total_requests: 100, blocked_requests: 10, answer_blocked_requests: 4, redacted_requests: 7, stripped_requests: 3, warned_requests: 5, logged_requests: 6, passed_requests: 69, top_finding_types: {},
+        }),
+      ),
+    );
+    const { container } = show();
+    await waitFor(() => expect(container.querySelector(".t-prose")).toHaveTextContent("Of those stopped, 4 were stopped at the answer."));
+    expect(container.querySelector(".t-prose")).toHaveTextContent("3 had a whole text stripped out.");
+    expect(container.querySelector(".t-prose")).toHaveTextContent("11 were let through and recorded.");
+  });
+
   it("shows the notice and no figures when the read fails", { timeout: 20_000 }, async () => {
     server.use(http.get("*/api/v1/stats", () => HttpResponse.json({ error: "boom" }, { status: 500 })));
     const { container } = show();

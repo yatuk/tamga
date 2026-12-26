@@ -44,7 +44,9 @@ func (b *RecentBuffer) Add(e Event) {
 		delete(b.byID, old.RequestID)
 	}
 	b.buf = append(b.buf, e)
-	if e.RequestID != "" {
+	// An answer's own event may arrive after its request's. The request's has
+	// both directions on it, so it stays the one the id is looked up by.
+	if e.RequestID != "" && (e.isRequest() || !b.byID[e.RequestID].isRequest()) {
 		b.byID[e.RequestID] = e
 	}
 }
@@ -184,7 +186,31 @@ func ActionIn(wanted []string, action string) bool {
 	return false
 }
 
+// isRequest reports whether e is a request's own event, which exists once for
+// each request, and not one about its answer or about the proxy.
+func (e Event) isRequest() bool {
+	return e.EventType == "request_scanned" || e.EventType == "request_blocked"
+}
+
+// matchesAction is the action filter over both directions: a request matches
+// an action taken on it or on its answer. PASS asks for what passed
+// untouched, so it is matched by the outcome: a request that was redacted
+// and whose answer was clean did not pass untouched.
+func matchesAction(e Event, wanted []string) bool {
+	if ActionIn(wanted, "PASS") && Outcome(e.Action, e.OutputAction) == "PASS" {
+		return true
+	}
+	for _, a := range []string{e.Action, e.OutputAction} {
+		if normalAction(a) != "PASS" && ActionIn(wanted, a) {
+			return true
+		}
+	}
+	return false
+}
+
 // MatchEventSearch mirrors store.EventSearchParams semantics for RAM buffer.
+// The filters by action and by finding match either direction of a request;
+// Event.Side narrows an event to one before it is asked about.
 func MatchEventSearch(e Event, action, provider string, shadowOnly bool, findingType, severity, category, technique, q string, since, until time.Time) bool {
 	if !since.IsZero() && e.Timestamp.Before(since) {
 		return false
@@ -192,9 +218,10 @@ func MatchEventSearch(e Event, action, provider string, shadowOnly bool, finding
 	if !until.IsZero() && e.Timestamp.After(until) {
 		return false
 	}
-	if wanted := ActionSet(action); len(wanted) > 0 && !ActionIn(wanted, e.Action) {
+	if wanted := ActionSet(action); len(wanted) > 0 && !matchesAction(e, wanted) {
 		return false
 	}
+	findings := e.AllFindings()
 	p := strings.ToLower(strings.TrimSpace(provider))
 	if shadowOnly || p == "shadow" {
 		if !providers.IsShadow(e.Provider) {
@@ -207,7 +234,7 @@ func MatchEventSearch(e Event, action, provider string, shadowOnly bool, finding
 	}
 	if ft := strings.TrimSpace(findingType); ft != "" {
 		ok := false
-		for _, f := range e.Findings {
+		for _, f := range findings {
 			if strings.EqualFold(f.Type, ft) {
 				ok = true
 				break
@@ -219,7 +246,7 @@ func MatchEventSearch(e Event, action, provider string, shadowOnly bool, finding
 	}
 	if sev := strings.TrimSpace(severity); sev != "" {
 		ok := false
-		for _, f := range e.Findings {
+		for _, f := range findings {
 			if strings.EqualFold(f.Severity, sev) {
 				ok = true
 				break
@@ -231,7 +258,7 @@ func MatchEventSearch(e Event, action, provider string, shadowOnly bool, finding
 	}
 	if cat := strings.TrimSpace(category); cat != "" {
 		ok := false
-		for _, f := range e.Findings {
+		for _, f := range findings {
 			if strings.Contains(strings.ToLower(f.Category), strings.ToLower(cat)) {
 				ok = true
 				break
@@ -242,14 +269,14 @@ func MatchEventSearch(e Event, action, provider string, shadowOnly bool, finding
 		}
 	}
 	if tech := strings.TrimSpace(technique); tech != "" {
-		raw, _ := json.Marshal(e.Findings)
+		raw, _ := json.Marshal(findings)
 		if !strings.Contains(strings.ToLower(string(raw)), strings.ToLower(tech)) {
 			return false
 		}
 	}
 	if qq := strings.TrimSpace(q); qq != "" {
 		ql := strings.ToLower(qq)
-		raw, _ := json.Marshal(e.Findings)
+		raw, _ := json.Marshal(findings)
 		if !strings.Contains(strings.ToLower(e.RequestID), ql) && !strings.Contains(strings.ToLower(string(raw)), ql) {
 			return false
 		}
@@ -284,13 +311,18 @@ type EventJSON struct {
 	InputRisk      *scanner.RiskScore `json:"input_risk,omitempty"`
 	OutputRisk     *scanner.RiskScore `json:"output_risk,omitempty"`
 	// Absent when not known: a token count or a cost that is missing is not zero.
-	InputTokens   *int     `json:"input_tokens,omitempty"`
-	OutputTokens  *int     `json:"output_tokens,omitempty"`
-	CostUSD       *float64 `json:"cost_usd,omitempty"`
-	CacheStatus   string   `json:"cache_status,omitempty"`
-	OutputAction  string   `json:"output_action,omitempty"`
-	PolicyName    string   `json:"policy_name,omitempty"`
-	PolicyVersion string   `json:"policy_version,omitempty"`
+	InputTokens  *int     `json:"input_tokens,omitempty"`
+	OutputTokens *int     `json:"output_tokens,omitempty"`
+	CostUSD      *float64 `json:"cost_usd,omitempty"`
+	CacheStatus  string   `json:"cache_status,omitempty"`
+	OutputAction string   `json:"output_action,omitempty"`
+	// OutputFindings is what was found in the answer; absent when nothing was.
+	OutputFindings []scanner.Finding `json:"output_findings,omitempty"`
+	// Outcome is the stronger of Action and OutputAction (see Outcome); set
+	// on a request's own event only.
+	Outcome       string `json:"outcome,omitempty"`
+	PolicyName    string `json:"policy_name,omitempty"`
+	PolicyVersion string `json:"policy_version,omitempty"`
 	// RoutePool: see Event.RoutePool.
 	RoutePool string `json:"route_pool,omitempty"`
 }
@@ -332,6 +364,8 @@ func EventToJSON(e Event) EventJSON {
 		}
 		j.CacheStatus = e.CacheStatus
 		j.OutputAction = e.OutputAction
+		j.OutputFindings = e.OutputFindings
+		j.Outcome = e.Outcome()
 		j.PolicyName = e.PolicyName
 		j.PolicyVersion = e.PolicyVersion
 		j.RoutePool = e.RoutePool

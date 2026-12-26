@@ -675,6 +675,16 @@ export interface paths {
          *     `/events/export`. `avg_input_risk_pct` is left out when it could not
          *     be worked out.
          *
+         *     A request is counted once, by its outcome: the stronger of what was
+         *     done about the request and what was done about its answer, in the
+         *     order `BLOCK`, `ROUTE`, `STRIP`, `REDACT`, `WARN`, `LOG`, `PASS`. The
+         *     counts from `blocked_requests` to `passed_requests` add up to
+         *     `total_requests`. The `answer_*` counts are of the answers alone,
+         *     and overlap with them.
+         *
+         *     `top_finding_types` and `top_categories` count the findings of
+         *     requests and of their answers.
+         *
          *     `scanner_latency_avg_ms` is the average over the requests that have a
          *     scan latency stored, in milliseconds with a fraction. Requests stored
          *     by versions that recorded whole milliseconds, or none, hold zero and
@@ -768,8 +778,21 @@ export interface paths {
                 query?: {
                     page?: number;
                     limit?: number;
-                    /** @description BLOCK, ROUTE, STRIP, REDACT, WARN, LOG or PASS */
+                    /**
+                     * @description BLOCK, ROUTE, STRIP, REDACT, WARN, LOG or PASS; several are
+                     *     separated by commas. A request matches when the action was taken
+                     *     on it or on its answer, so one that was redacted and had its
+                     *     answer blocked matches both. PASS matches only when neither side
+                     *     did more than pass. See `direction`.
+                     */
                     action?: string;
+                    /**
+                     * @description Which side of a request `action` and the finding filters look at.
+                     *     `input` is the request, `output` its answer; with `output` only
+                     *     requests whose answer was judged are listed. Left out, a request
+                     *     matches when either side does. Any other value is refused with 400.
+                     */
+                    direction?: "input" | "output";
                     /** @description Küçük harf provider adı veya `shadow` */
                     provider?: string;
                     /** @description true ise yalnızca enterprise olmayan provider'lar */
@@ -808,7 +831,9 @@ export interface paths {
                              */
                             total?: number;
                             /**
-                             * @description The matching requests by action (upper case: `BLOCK`,
+                             * @description The matching requests by outcome (`outcome` of
+                             *     SecurityEvent, or with `direction` the action of that
+                             *     side; upper case: `BLOCK`,
                              *     `ROUTE`, `REDACT`, `STRIP`, `WARN`, `LOG`, `PASS`), counted over
                              *     every match in the window and not over the page. The
                              *     values add up to `total`. An action with no match is
@@ -821,7 +846,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Bad query parameters */
+                /** @description Bad query parameters, or an unknown `direction` */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -874,6 +899,7 @@ export interface paths {
          *       shadow model's for each text it was asked about, without the text,
          *       when the classifier service ran a shadow model for the request.
          *       Absent on every other request.
+         *     - `outcome` is the stronger of `action` and `output_action`.
          *     - `output_action`, `output_findings` and `output_risk` describe the
          *       scan of the response, and are absent when it was not scanned.
          *       `output_findings` is `[]` for a response that was scanned and
@@ -941,19 +967,30 @@ export interface paths {
          * Export filtered events as CSV or JSON
          * @description With a database the rows come from the stored request logs, newest
          *     first, with the filters and window of `GET /api/v1/events`
-         *     (`finding_type`, `severity`, `category`, `technique`, `q`, `since`,
+         *     (`direction`, `finding_type`, `severity`, `category`, `technique`, `q`, `since`,
          *     `until` are accepted as well as the parameters below). One export
          *     returns at most 50000 rows; when more matched, the response carries
          *     `X-Tamga-Export-Truncated: true` and the file is the newest 50000:
          *     narrow the window with `since`/`until` to get the rest. Without a
-         *     database the rows are the events still in process memory
+         *     database the rows are the requests still in process memory
          *     (`X-Tamga-Data-Source: memory`).
+         *
+         *     The CSV's `action` is what was done about the request; the last two
+         *     columns, `output_action` and `outcome`, are what was done about its
+         *     answer and the stronger of the two.
          */
         get: {
             parameters: {
                 query?: {
                     format?: "csv" | "json";
                     action?: string;
+                    /**
+                     * @description Which side of a request `action` and the finding filters look at.
+                     *     `input` is the request, `output` its answer; with `output` only
+                     *     requests whose answer was judged are listed. Left out, a request
+                     *     matches when either side does. Any other value is refused with 400.
+                     */
+                    direction?: "input" | "output";
                     provider?: string;
                     range?: components["schemas"]["ReportRange"];
                     request_id?: string;
@@ -976,6 +1013,13 @@ export interface paths {
                             total?: number;
                         };
                     };
+                };
+                /** @description `bad_query`: an unknown `direction` */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 403: components["responses"]["PermissionDenied"];
             };
@@ -1246,7 +1290,8 @@ export interface paths {
          * Bucketed time series for the overview chart
          * @description Hour and day buckets start on UTC boundaries. With a database the
          *     counts and `scan_p95` come from the stored request logs for the
-         *     whole range, and add up to `GET /api/v1/stats` for the same range;
+         *     whole range, and add up to `GET /api/v1/stats` for the same range: a
+         *     request is counted by its outcome over both directions, as there;
          *     see `X-Tamga-Data-Source` there.
          */
         get: {
@@ -1296,7 +1341,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Finding type, category, and severity breakdown */
+        /**
+         * Finding type, category, and severity breakdown
+         * @description Counts findings, not requests, over requests and their answers.
+         */
         get: {
             parameters: {
                 query?: {
@@ -3502,7 +3550,14 @@ export interface paths {
         };
         /**
          * Prometheus text-format metrics snapshot
-         * @description Includes `tamga_request_log_unrecorded_total{reason}`: scanned
+         * @description `tamga_blocked_total`, `tamga_routed_total`, `tamga_stripped_total`,
+         *     `tamga_redacted_total`, `tamga_warned_total` and `tamga_logged_total`
+         *     count each request of `tamga_requests_total` at most once, by the
+         *     stronger of what was done about it and about its answer.
+         *     `tamga_answer_actions_total{action}` counts the answers alone, one
+         *     per request, streamed or not.
+         *
+         *     Includes `tamga_request_log_unrecorded_total{reason}`: scanned
          *     requests that could not be stored in the request log, so the console
          *     does not count them. `org_not_uuid` is a request whose key names an
          *     organisation that is not a UUID; `insert_failed` is a batch the
@@ -5235,12 +5290,32 @@ export interface components {
         };
         DashboardStatsV2: {
             total_requests?: number;
+            /** @description Requests that were blocked, or whose answer was. */
             blocked_requests?: number;
+            /** @description Requests with something redacted in them or in their answer, and nothing stronger done. */
             redacted_requests?: number;
             warned_requests?: number;
             /** @description Requests answered by an internal pool (action ROUTE). Not counted in `passed_requests`. */
             routed_requests?: number;
+            /** @description Requests with a whole text stripped out (action STRIP). */
+            stripped_requests?: number;
+            /** @description Requests let through unchanged with their findings recorded (action LOG). */
+            logged_requests?: number;
+            /** @description Requests that passed untouched. Neither the request nor its answer had more than PASS. */
             passed_requests?: number;
+            /**
+             * @description Requests whose answer was blocked. Of `blocked_requests`, these
+             *     had reached a provider; the rest had not.
+             */
+            answer_blocked_requests?: number;
+            /** @description Requests whose answer was redacted, whatever was done about the request. */
+            answer_redacted_requests?: number;
+            /** @description Requests whose answer had text stripped out, whatever was done about the request. */
+            answer_stripped_requests?: number;
+            /** @description Requests whose answer was let through with a warning, whatever was done about the request. */
+            answer_warned_requests?: number;
+            /** @description Requests whose answer was let through with its findings recorded, whatever was done about the request. */
+            answer_logged_requests?: number;
             top_providers?: {
                 [key: string]: number;
             };
@@ -5291,7 +5366,10 @@ export interface components {
             provider?: string;
             model?: string;
             event_type?: string;
+            /** @description The action taken on the request. */
             action?: string;
+            /** @description The stronger of `action` and `output_action`, upper case. Absent on an event that is not a request's own. */
+            outcome?: string;
             findings?: components["schemas"]["SecurityFinding"][];
             findings_count?: number;
             endpoint?: string;
@@ -5315,6 +5393,8 @@ export interface components {
             cache_status?: "hit" | "miss" | "bypass";
             /** @description The action taken on the response. Absent when nothing was decided about it. */
             output_action?: string;
+            /** @description What the scan of the response found. Absent when it found nothing or the response was not scanned. */
+            output_findings?: components["schemas"]["SecurityFinding"][];
             policy_name?: string;
             policy_version?: string;
             /**
@@ -5351,6 +5431,8 @@ export interface components {
             cost_usd?: number;
             /** @enum {string} */
             cache_status?: "hit" | "miss" | "bypass";
+            /** @description The stronger of `action` and `output_action`, upper case. */
+            outcome?: string;
             /** @description The action taken on the response. */
             output_action?: string;
             /** @description What the scan of the response found, masked as `findings` are. Empty when it was scanned and clean; absent when it was not scanned. */
@@ -5407,6 +5489,10 @@ export interface components {
             warned?: number;
             /** @description Answered by an internal pool (action ROUTE). */
             routed?: number;
+            /** @description A whole text was stripped out (action STRIP). */
+            stripped?: number;
+            /** @description Let through unchanged with the findings recorded (action LOG). */
+            logged?: number;
             scan_p95?: number;
         };
         TimeseriesResponse: {

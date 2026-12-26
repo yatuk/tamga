@@ -58,6 +58,11 @@ export interface DashboardHealthDetail extends DashboardHealthDetailed {
   retention_last_run?: string;
 }
 
+/**
+ * A request is counted once, by the stronger of what was done about it and
+ * about its answer: the counts from `blocked_requests` to `passed_requests`
+ * add up to `total_requests`.
+ */
 export interface DashboardStatsV2 {
   total_requests: number;
   blocked_requests: number;
@@ -65,7 +70,17 @@ export interface DashboardStatsV2 {
   warned_requests: number;
   /** Requests answered by an internal pool (action ROUTE). Absent from a proxy older than the action. */
   routed_requests?: number;
+  /** Absent from an older proxy, as are the ones below; it counted these as passed. */
+  stripped_requests?: number;
+  logged_requests?: number;
+  /** Passed untouched: nothing was done about the request or its answer, not even a line in the log. */
   passed_requests: number;
+  /** Requests whose answer an action was taken on, whatever was done about the request. */
+  answer_blocked_requests?: number;
+  answer_redacted_requests?: number;
+  answer_stripped_requests?: number;
+  answer_warned_requests?: number;
+  answer_logged_requests?: number;
   top_providers: Record<string, number>;
   top_finding_types: Record<string, number>;
   top_categories: Record<string, number>;
@@ -118,9 +133,16 @@ export interface SecurityEvent {
   provider?: string;
   model?: string;
   event_type: string;
+  /** What was done about the request. */
   action?: string;
+  /** What was done about its answer. Absent when nothing was decided about it. */
+  output_action?: string;
+  /** The stronger of the two. Absent from an older proxy. See components/console/outcome. */
+  outcome?: string;
   findings: SecurityFinding[];
   findings_count: number;
+  /** What was found in the answer. Absent when nothing was. */
+  output_findings?: SecurityFinding[] | null;
   endpoint?: string;
   scan_latency_ms?: number;
   total_latency_ms?: number;
@@ -138,6 +160,21 @@ export interface SecurityEvent {
   route_pool?: string;
 }
 
+/** A finding as the detail of a request carries it. */
+export interface SecurityEventDetailFinding {
+  type: string;
+  category: string;
+  severity: string;
+  match: string;
+  confidence: number;
+  action_taken: string;
+  /** Who the text speaks for: system, user, assistant, tool, tool_definition, request. */
+  role?: string;
+  /** Location of the text in the request body. */
+  path?: string;
+  position: { start: number; end: number };
+}
+
 /** Detail response from GET /api/v1/events/{request_id} */
 export interface SecurityEventDetail {
   request_id: string;
@@ -145,23 +182,16 @@ export interface SecurityEventDetail {
   provider?: string;
   model?: string;
   action?: string;
+  /** See SecurityEvent. */
+  output_action?: string;
+  outcome?: string;
   event_type?: string;
   input_risk: RiskScore;
   output_risk: RiskScore;
   /** null, not an empty array, when the request had no findings. */
-  findings: Array<{
-    type: string;
-    category: string;
-    severity: string;
-    match: string;
-    confidence: number;
-    action_taken: string;
-    /** Who the text speaks for: system, user, assistant, tool, tool_definition, request. */
-    role?: string;
-    /** Location of the text in the request body. */
-    path?: string;
-    position: { start: number; end: number };
-  }> | null;
+  findings: SecurityEventDetailFinding[] | null;
+  /** Empty for an answer that was scanned and clean, absent for one that was not scanned. */
+  output_findings?: SecurityEventDetailFinding[] | null;
   scan_latency_ms: number;
   total_latency_ms: number;
   policy_name: string;
@@ -197,6 +227,8 @@ export interface TimeseriesPoint {
   warned: number;
   /** Answered by an internal pool (action ROUTE). Absent from a proxy older than the action. */
   routed?: number;
+  stripped?: number;
+  logged?: number;
   scan_p95: number;
 }
 
