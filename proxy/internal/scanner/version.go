@@ -113,21 +113,30 @@ package scanner
 // of its Agent tool are quoted_injection signals when the text read without
 // that exact sentence has no verdict of the same category. Everything around
 // them, and the same words anywhere else, are judged as in 1.19.0.
-const ScannerVersion = "1.19.1"
+// 1.20.0 (2026-12-26): national and tax identifiers of the United Kingdom
+// and nine EU states (uk_nino, uk_nhs, de_steuer_id, fr_nir, es_dni,
+// it_codice_fiscale, nl_bsn, pl_pesel, pt_nif, be_national_number,
+// se_personnummer) and VAT numbers of the EU and Northern Ireland (eu_vat),
+// read where the text names them; a codice fiscale also without its name. A
+// number named as one of them is no longer a credit_card, tc_kimlik, vkn or
+// phone_tr finding. US phone numbers in national format are phone findings.
+// An answer a build of 1.19.1 stored as clean can hold one of them, which a
+// policy that lists it in output_rules masks or blocks.
+const ScannerVersion = "1.20.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
-	"pii":                "1.9.0", // digits of every script; one spelled digit inside a number
+	"pii":                "1.10.0", // national and tax identifiers of the UK and the EU; US phone numbers in national format
 	"injection":          "1.11.0", // remote_exec: skill-install orders, fetch-and-run commands ordered or hidden (2026-12-23)
-	"secret":             "1.4.0", // prefixed keys written backwards or split across segments
+	"secret":             "1.4.0",  // prefixed keys written backwards or split across segments
 	"content_moderation": "1.0.0",
 	"jailbreak":          "1.11.0", // persona, story, markup and intent rules by word class; reassembled views
-	"custom":             "1.2.0", // its readings get the digit folds and decoded texts too
-	"malicious_link":     "1.1.0", // look-alikes of protected names written in Latin letters only
-	"output_schema":      "1.0.0", // answers only: output_rules.json_schema
-	"tool_destination":   "1.0.0", // answers only: output_rules.tool_destinations
-	"tool_provenance":    "1.0.0", // answers only: agents.provenance
-	"remote_exec":        "1.0.0", // answers only: agents.remote_exec
+	"custom":             "1.2.0",  // its readings get the digit folds and decoded texts too
+	"malicious_link":     "1.1.0",  // look-alikes of protected names written in Latin letters only
+	"output_schema":      "1.0.0",  // answers only: output_rules.json_schema
+	"tool_destination":   "1.0.0",  // answers only: output_rules.tool_destinations
+	"tool_provenance":    "1.0.0",  // answers only: agents.provenance
+	"remote_exec":        "1.0.0",  // answers only: agents.remote_exec
 }
 
 // BINDatasetVersion identifies the embedded binlist.csv snapshot.
