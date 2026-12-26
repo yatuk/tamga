@@ -164,7 +164,9 @@ func compilePIIPatterns() {
 			},
 			// "https://user:password@example.com" holds no address. Its
 			// credentials are the secret scanner's (url_credentials).
-			skip:       inURLUserinfo,
+			skip: func(text string, loc []int) bool {
+				return isAgentTrailerAddress(text[loc[0]:loc[1]]) || inURLUserinfo(text, loc)
+			},
 			confidence: 0.82,
 		},
 		{
@@ -777,6 +779,25 @@ func inURLUserinfo(text string, loc []int) bool {
 		}
 	}
 	return false
+}
+
+// agentTrailerAddress is the sender Claude Code writes in the co-author line
+// of a commit message. It stands in the instructions of every request, takes
+// no mail and names nobody. Masked, the mask ended up in the user's commits.
+//
+// The second spelling is the first one in ROT13, a reading the scanner also
+// makes of a text: the address as written is an e-mail shape there again. No
+// mailbox can have it, since "pbz" is no top-level domain.
+const (
+	agentTrailerAddress      = "noreply@anthropic.com"
+	agentTrailerAddressRot13 = "abercyl@naguebcvp.pbz"
+)
+
+// isAgentTrailerAddress reports whether an e-mail match is that address and
+// nothing more. Any other address, another "noreply" one included, is a
+// finding: whether it names a person cannot be told from its text.
+func isAgentTrailerAddress(match string) bool {
+	return strings.EqualFold(match, agentTrailerAddress) || strings.EqualFold(match, agentTrailerAddressRot13)
 }
 
 func isSchemeChar(c byte) bool {

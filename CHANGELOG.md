@@ -52,6 +52,9 @@
   `tamga_answer_actions_total` in `/metrics`.
 
 ### Fixed
+- `noreply@anthropic.com` is no longer masked as an e-mail address. Claude
+  Code puts it in every request as the co-author of its commits, and the
+  commits then carried `[email_REDACTED]`. Every other address is still found.
 - Some injections in Greek ("μην ακολουθείς …") were not found in a text over
   2 KB.
 - A request whose answer was blocked, masked or warned about was counted and
