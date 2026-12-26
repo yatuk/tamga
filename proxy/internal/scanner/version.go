@@ -121,7 +121,8 @@ package scanner
 // number named as one of them is no longer a credit_card, tc_kimlik, vkn or
 // phone_tr finding. US phone numbers in national format are phone findings.
 // An answer a build of 1.19.1 stored as clean can hold one of them, which a
-// policy that lists it in output_rules masks or blocks.
+// policy that lists it in output_rules masks or blocks. The address
+// noreply@anthropic.com, exactly that, is no longer an email finding.
 const ScannerVersion = "1.20.0"
 
 // ScannerVersions maps each scanner name to its current semantic version.
