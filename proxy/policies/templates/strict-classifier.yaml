@@ -29,7 +29,7 @@ rules:
   pii_detection:
     action: REDACT
     sensitivity: medium
-    types: [iban, email, phone_tr, phone, vkn, ip_public, ip_private, mersis_no, imei, passport_tr]
+    types: [iban, email, phone_tr, phone, vkn, ip_public, ip_private, mersis_no, imei, passport_tr, eu_vat, pt_nif]
     notify:
       - channel: slack
         webhook: ${SLACK_WEBHOOK_URL}
@@ -37,7 +37,7 @@ rules:
   pii:
     action: BLOCK
     sensitivity: medium
-    types: [tc_kimlik, credit_card, ssn]
+    types: [tc_kimlik, credit_card, ssn, uk_nino, uk_nhs, de_steuer_id, fr_nir, es_dni, it_codice_fiscale, nl_bsn, pl_pesel, be_national_number, se_personnummer]
     notify:
       - channel: slack
         webhook: ${SLACK_WEBHOOK_URL}

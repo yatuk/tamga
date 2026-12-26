@@ -93,6 +93,11 @@ export const PLAYGROUND_SNIPPETS: { id: string; label: string; text: string }[] 
     text: "My national ID (TC kimlik) is 10000000146, born in 1990.",
   },
   {
+    id: "eu-ids",
+    label: "European IDs",
+    text: "NHS number 943 476 5919, Steuer-ID 86 095 742 719, DNI 12345678Z.",
+  },
+  {
     id: "email",
     label: "Email",
     text: "Please send the report to ali.veli@example.com.",

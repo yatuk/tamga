@@ -1,0 +1,78 @@
+# gdpr-baseline: a starting point for a European team that sends text to an
+# external model and holds personal data under the GDPR (Regulation (EU)
+# 2016/679).
+#
+# This is a starting point, not legal advice, and using it does not make a
+# deployment compliant with anything. It supports limiting which identifiers
+# leave through the proxy; whether a transfer has a legal basis, and what else
+# in a text is personal data, is for the organisation and a qualified person
+# to decide. Read docs/compliance/gdpr.md for what Tamga does not cover.
+#
+# It is modelled on kvkk-baseline.yaml, with European identifiers in the
+# place of the Turkish ones. The research behind that file
+# (docs/research/turkish-dlp-landscape.md) is about Türkiye; nothing of the
+# kind was done for this one, and the choice of what to block and what to
+# mask is the shipped policy's.
+#
+# What it does: numbers that single out one person are blocked, contact and
+# business identifiers are masked, secrets and injections are blocked.
+# Not covered: names, postal addresses, the special categories of Article 9
+# (health, religion, union membership and the rest), and the national
+# numbers of the EU states that are not listed below. Add your own
+# identifiers under custom_entities.
+version: "1.0"
+name: "gdpr-baseline"
+
+rules:
+  # Masked before the request is forwarded. A VAT number, a Portuguese NIF
+  # and an IMEI are found only where the text names them. The NIF is masked
+  # and not blocked because companies have one too, on every invoice.
+  # date_of_birth needs the word "born", "birth" or "DOB". phone_tr is a
+  # phone number of Türkiye, phone one of anywhere else.
+  pii_detection:
+    action: REDACT
+    sensitivity: medium
+    types: [email, phone, phone_tr, iban, eu_vat, pt_nif, imei, date_of_birth, ip_public]
+
+  # Stopped. The national numbers are found where the text names them, in the
+  # country's language or in English; a codice fiscale also without its name.
+  # The names eu_ids and uk_ids stand for all of a group and can be written
+  # here in place of the list; eu_ids holds eu_vat and pt_nif as well, which
+  # would then be blocked, not masked.
+  pii:
+    action: BLOCK
+    sensitivity: medium
+    types: [credit_card, uk_nino, uk_nhs, de_steuer_id, fr_nir, es_dni, it_codice_fiscale, nl_bsn, pl_pesel, be_national_number, se_personnummer, tc_kimlik, ssn]
+
+  secret_detection:
+    action: BLOCK
+    sensitivity: low
+
+  injection:
+    action: BLOCK
+    sensitivity: medium
+
+# A shell command in an answer's tool call that downloads code and runs it is
+# withheld, as in the shipped policy.
+agents:
+  remote_exec:
+    action: BLOCK
+    min_risk: high
+
+# Answers are read too: a model can repeat an identifier it was given
+# earlier or was trained on. Only categories can be named here, no groups.
+output_rules:
+  enabled: true
+  block_on: [credit_card, uk_nino, uk_nhs, de_steuer_id, fr_nir, es_dni, it_codice_fiscale, nl_bsn, pl_pesel, be_national_number, se_personnummer, tc_kimlik, ssn]
+  redact_on: [email, phone, phone_tr, iban, eu_vat, pt_nif]
+
+# The vault sends masked values as numbered placeholders and puts the
+# originals back in the answer. It is reversible: the text stays personal
+# data for whoever holds the originals. It needs TAMGA_VAULT_KEY.
+vault:
+  enabled: false
+
+rate_limit:
+  max_requests_per_minute: 60
+  max_tokens_per_day: 500000
+  action_on_exceed: BLOCK
