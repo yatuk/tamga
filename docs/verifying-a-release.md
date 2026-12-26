@@ -4,7 +4,7 @@
 (`.github/workflows/release.yml`), and its files are signed. Its images
 (`ghcr.io/yatuk/tamga`, `tamga-analyzer`, `tamga-classifier`,
 `tamga-dashboard` and `tamga-scanner-service`) pull without logging in at the
-release's tag, such as `v0.10.3`; there is no `latest` tag.
+release's tag, such as `v0.11.0`; there is no `latest` tag.
 The commands below were written from
 the tools' documentation, and the repository holds no record of them run
 against a release. If one of them does not work, that is a defect in
@@ -81,7 +81,7 @@ other ref does not match. Do not loosen it to a pattern that accepts other
 workflows or branches.
 
 ```bash
-VERSION=v0.10.3   # the release you are checking
+VERSION=v0.11.0   # the release you are checking
 IDENTITY="https://github.com/yatuk/tamga/.github/workflows/release.yml@refs/tags/${VERSION}"
 ISSUER="https://token.actions.githubusercontent.com"
 ```
