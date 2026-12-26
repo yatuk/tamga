@@ -333,7 +333,7 @@ Secret for the admin key and the database and Redis URLs, a ServiceAccount, a
 PodDisruptionBudget, an optional HorizontalPodAutoscaler, and a ConfigMap for
 the policy when `policy.inline` is set. It creates no NetworkPolicy and no
 Ingress, and it does not install PostgreSQL, Redis, the analyzer or the
-console. The default image `ghcr.io/yatuk/tamga` exists at the tag `v0.9.0` (and not at `latest`), which is the chart's default. To run later changes, build from `proxy/Dockerfile`. The render
+console. The default image `ghcr.io/yatuk/tamga` exists at the tag of each release (and not at `latest`); the chart's default is the one of its `appVersion`. To run later changes, build from `proxy/Dockerfile`. The render
 fails without an admin key. `.github/workflows/helm.yml` lints and renders both
 charts and installs the `tamga` chart on a kind cluster
 (`scripts/helm-check.sh`). The values are described in

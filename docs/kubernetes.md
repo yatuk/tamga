@@ -30,9 +30,9 @@ Which chart:
 Five images belong to the stack. The release workflow builds them from the
 Dockerfiles in the repository and pushes them when a version tag is pushed
 ([verifying-a-release.md](verifying-a-release.md)). The five defaults below
-exist at the tag `v0.9.0` and pull without logging in; later changes on `main`
-are in no image, so build those yourself. Check the signatures before you use
-them:
+exist at the tag of every release since v0.9.0 and pull without logging in;
+changes on `main` after the last release are in no image, so build those
+yourself. Check the signatures before you use them:
 
 | Chart value | Default repository | Built from |
 |---|---|---|
@@ -52,7 +52,7 @@ nothing. Build the console image with the address the browser reaches the proxy
 at, normally `https://<ingress.proxy.host>`:
 
 ```bash
-docker build -t registry.example.com/yatuk/tamga-dashboard:v0.9.0 \
+docker build -t registry.example.com/yatuk/tamga-dashboard:v0.10.3 \
   --build-arg NEXT_PUBLIC_API_URL=https://tamga.example.com dashboard
 ```
 

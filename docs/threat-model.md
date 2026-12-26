@@ -179,8 +179,8 @@ classifier image fetches its model at build and checks each file against a
 SHA-256 pinned in `classifier/model/files.txt`; a model the operator mounts
 in its place is not verified. The `SHA256SUMS` in an air-gapped archive shows that the packed bytes are
 unchanged, not who packed them; anyone who can rewrite the archive can rewrite
-it ([air-gapped.md](air-gapped.md)). Images exist only at the tag `v0.9.0`; anything built from later
-`main` is the deployment's own build ([deploy/README.md](../deploy/README.md)). The workflows other than the three named above reference actions by
+it ([air-gapped.md](air-gapped.md)). Images exist only at the tags of releases; anything built from
+`main` after the last one is the deployment's own build ([deploy/README.md](../deploy/README.md)). The workflows other than the three named above reference actions by
 tag. Signing rests on GitHub Actions and Sigstore's public instance.
 
 ### 6. A malicious or mistaken administrator

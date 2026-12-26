@@ -49,7 +49,7 @@ OIDC issuer. For a release file, verify its direct cosign bundle and then the
 signed checksum list:
 
 ```bash
-VERSION=v0.9.0
+VERSION=v0.10.3
 IDENTITY="https://github.com/yatuk/tamga/.github/workflows/release.yml@refs/tags/${VERSION}"
 ISSUER="https://token.actions.githubusercontent.com"
 FILE="tamga_${VERSION}_linux_amd64.tar.gz"
@@ -69,8 +69,7 @@ cosign verify "ghcr.io/yatuk/tamga@sha256:<digest>" \
   --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
 ```
 
-Release v0.9.0 exists, but the repository holds no record of these commands
-run against it.
+The repository holds no record of these commands run against a release.
 [Verifying a release](docs/verifying-a-release.md) has the full steps,
 including `sha256sum --check --ignore-missing` for a partial download, the
 SBOM attestations and the build provenance (`gh attestation verify`).
@@ -151,7 +150,7 @@ applications can reach it. Note:
   `scan.on_malformed: raw_scan` forwards it instead; `tamga_malformed_json_total`
   counts both cases.
 
-## Fixed on `main` (unreleased)
+## Fixed in v0.9.0
 
 Found in an internal review on 2026-10-01; see the Security section of
 [CHANGELOG.md](CHANGELOG.md) for details.
