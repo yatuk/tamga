@@ -2624,6 +2624,42 @@ reached they fall back to the last 1000 requests this process saw and say
 The CSV export takes the same filters as the event list and stops at 50,000
 rows, newest first, with `X-Tamga-Export-Truncated: true` when more matched.
 
+### How a request is counted
+
+A request is judged on the way in and its answer on the way back. It is
+counted once, by its outcome: the stronger of the two actions, in the order
+`BLOCK`, `ROUTE`, `STRIP`, `REDACT`, `WARN`, `LOG`, `PASS`. A request that
+passed and had its answer blocked is a blocked request on every screen, in
+`GET /api/v1/stats`, `/timeseries`, the event list's `action_counts` and
+`/metrics`, and the counts by action add up to the total.
+
+| Count | `/stats` | `/metrics` |
+|---|---|---|
+| Blocked | `blocked_requests` | `tamga_blocked_total` |
+| Routed | `routed_requests` | `tamga_routed_total` |
+| Stripped | `stripped_requests` | `tamga_stripped_total` |
+| Redacted | `redacted_requests` | `tamga_redacted_total` |
+| Let through with a warning | `warned_requests` | `tamga_warned_total` |
+| Let through and logged | `logged_requests` | `tamga_logged_total` |
+| Passed untouched, both ways | `passed_requests` | what is left of `tamga_requests_total` |
+
+What was done about answers alone, whatever was done about their requests,
+is in `answer_blocked_requests`, `answer_stripped_requests`,
+`answer_redacted_requests`, `answer_warned_requests` and
+`answer_logged_requests`, and in
+`tamga_answer_actions_total{action="block"}` and so on. An answer counts
+once, however many parts of a stream were judged. The requests that never
+reached a provider are `blocked_requests` less `answer_blocked_requests`.
+
+`GET /api/v1/events?action=BLOCK` lists the requests blocked either way.
+`direction=input` or `direction=output` asks for one side, for example
+`?action=BLOCK&direction=output` for blocked answers. `action=PASS` lists
+only requests that passed both ways. An event carries `action` (the
+request), `output_action` (the answer) and `outcome`; the CSV has the last
+two as its last columns. A request that was redacted and had its answer
+blocked matches `action=REDACT` and `action=BLOCK`, and is counted as
+blocked.
+
 ### What a stored request holds
 
 One row per request the proxy scanned, written once the provider has

@@ -6,6 +6,7 @@ import { Download, DocumentPdf } from "@carbon/icons-react";
 import { Columns } from "@/components/console/charts";
 import { Arrive, Arriving } from "@/components/console/motion";
 import { bucketLabel, bucketName, clockTime, dayLabel, providerName, RANGE_WORDS, typeName } from "@/components/console/names";
+import { decidedOnAnswer } from "@/components/console/outcome";
 import { DataNotice, PageHead, PageLoading, RangeSwitch, Refused, Section, Shares } from "@/components/console/page";
 import { reportFailure } from "./reportFailure";
 import type { useReportsPage } from "./useReportsPage";
@@ -76,6 +77,24 @@ export function ReportsBody({
           <p>
             <b>{n(s.totalRequests)}</b> requests went through the proxy. <b>{n(s.totalBlocked)}</b> were stopped and{" "}
             <b>{n(s.totalRedacted)}</b> went on with something redacted.
+            {s.stoppedAtAnswer > 0 ? (
+              <>
+                {" "}
+                Of those stopped, <b>{n(s.stoppedAtAnswer)}</b> {s.stoppedAtAnswer === 1 ? "was" : "were"} stopped at the answer.
+              </>
+            ) : null}
+            {s.totalStripped > 0 ? (
+              <>
+                {" "}
+                <b>{n(s.totalStripped)}</b> had a whole text stripped out.
+              </>
+            ) : null}
+            {s.totalRecorded > 0 ? (
+              <>
+                {" "}
+                <b>{n(s.totalRecorded)}</b> {s.totalRecorded === 1 ? "was" : "were"} let through and recorded.
+              </>
+            ) : null}
           </p>
           <p>
             The scanners made <b>{n(s.totalFindings)}</b> findings
@@ -109,7 +128,7 @@ export function ReportsBody({
         </dl>
       </div>
 
-      <Section id="traffic" title={`Requests by ${unit}`} note="Red is stopped, ochre is redacted, grey passed.">
+      <Section id="traffic" title={`Requests by ${unit}`} note="Red is stopped, ochre is changed, grey was let through.">
         {!traffic ? (
           <p className="t-empty">No traffic in this window.</p>
         ) : (
@@ -119,11 +138,11 @@ export function ReportsBody({
             columns={points.map((p) => ({
               key: p.t,
               label: bucketLabel(p.t, hourly),
-              says: `${bucketName(p.t, hourly)}: ${n(p.total)} requests, ${n(p.blocked)} stopped, ${n(p.redacted)} redacted${p.routed ? `, ${n(p.routed)} routed` : ""}`,
+              says: `${bucketName(p.t, hourly)}: ${n(p.total)} requests, ${n(p.blocked)} stopped, ${n(p.redacted)} redacted${p.stripped ? `, ${n(p.stripped)} stripped` : ""}${p.routed ? `, ${n(p.routed)} routed` : ""}`,
               parts: [
                 { kind: "blocked" as const, value: p.blocked },
-                { kind: "altered" as const, value: p.redacted + (p.routed ?? 0) },
-                { kind: "passed" as const, value: Math.max(0, p.total - p.blocked - p.redacted - (p.routed ?? 0)) },
+                { kind: "altered" as const, value: p.redacted + (p.stripped ?? 0) + (p.routed ?? 0) },
+                { kind: "passed" as const, value: Math.max(0, p.total - p.blocked - p.redacted - (p.stripped ?? 0) - (p.routed ?? 0)) },
               ],
             }))}
           />
@@ -157,6 +176,7 @@ export function ReportsBody({
                   <span>
                     {providerName(e.provider)}
                     {e.model ? <span className="t-note">, {e.model}</span> : null} <span className="t-note">{dayLabel(e.timestamp)}</span>
+                    {decidedOnAnswer(e) ? <span className="t-note">, answer stopped</span> : null}
                   </span>
                   <Link as={NextLink} href={`/dashboard/security?request_id=${encodeURIComponent(e.request_id)}`}>
                     <span className="t-data">{e.request_id.slice(0, 13)}</span>

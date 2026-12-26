@@ -9,7 +9,7 @@ import { useLiveEventsStream } from "./useLiveEventsStream";
 import { useAdminKey } from "@/hooks/useAdminKey";
 import { VALID_TIMERANGES, type TimeRange } from "@/lib/types";
 
-export type ActionFilter = "pass" | "block" | "redact" | "route" | "warn";
+export type ActionFilter = "pass" | "block" | "redact" | "strip" | "route" | "warn" | "log";
 
 const PAGE_SIZE = 100;
 
@@ -28,7 +28,7 @@ export function useEventsPage() {
   // Read filters from URL
   const filters: Filters = useMemo(() => ({
     actions: (searchParams.getAll("action") as ActionFilter[]).filter((a) =>
-      ["pass", "block", "redact", "route", "warn"].includes(a),
+      ["pass", "block", "redact", "strip", "route", "warn", "log"].includes(a),
     ),
     provider: searchParams.get("provider") ?? "",
     range: ((raw) => (VALID_TIMERANGES as readonly string[]).includes(raw ?? "") ? (raw as TimeRange) : "24h")(searchParams.get("range")),
@@ -114,15 +114,17 @@ export function useEventsPage() {
   // loaded so far, so they stay correct however far the table is scrolled.
   const windowTotals = useMemo(() => {
     const pts = ts?.points ?? [];
-    const sum = (k: "total" | "blocked" | "redacted" | "warned" | "routed") => pts.reduce((n, p) => n + (p[k] ?? 0), 0);
+    const sum = (k: "total" | "blocked" | "redacted" | "stripped" | "warned" | "logged" | "routed") => pts.reduce((n, p) => n + (p[k] ?? 0), 0);
     const all = sum("total");
     const blocked = sum("blocked");
     const redacted = sum("redacted");
+    const stripped = sum("stripped");
     const routed = sum("routed");
     const warned = sum("warned");
-    const passed = Math.max(0, all - blocked - redacted - routed - warned);
+    const logged = sum("logged");
+    const passed = Math.max(0, all - blocked - redacted - stripped - routed - warned - logged);
     // `known` is false until the series is read: no count is drawn from a default 0.
-    return { all, blocked, redacted, routed, warned, passed, passRate: all > 0 ? (passed / all) * 100 : null, known: !!ts };
+    return { all, blocked, redacted, stripped, routed, warned, logged, passed, passRate: all > 0 ? (passed / all) * 100 : null, known: !!ts };
   }, [ts]);
 
 

@@ -54,13 +54,17 @@ type RequestLog struct {
 
 // SecurityEvent is a row from request_logs for dashboard listing.
 type SecurityEvent struct {
-	RequestID     string          `json:"request_id"`
-	Provider      string          `json:"provider,omitempty"`
-	Model         string          `json:"model,omitempty"`
-	ActionTaken   string          `json:"action_taken"`
-	Findings      json.RawMessage `json:"findings"`
-	FindingsCount int             `json:"findings_count"`
-	CreatedAt     time.Time       `json:"created_at"`
+	RequestID   string `json:"request_id"`
+	Provider    string `json:"provider,omitempty"`
+	Model       string `json:"model,omitempty"`
+	ActionTaken string `json:"action_taken"`
+	// OutputAction and OutputFindings are what was decided about the answer
+	// and found in it: empty and nil when it was not judged.
+	OutputAction   string          `json:"output_action,omitempty"`
+	OutputFindings json.RawMessage `json:"output_findings,omitempty"`
+	Findings       json.RawMessage `json:"findings"`
+	FindingsCount  int             `json:"findings_count"`
+	CreatedAt      time.Time       `json:"created_at"`
 }
 
 // EventSearchParams filters request_logs for GET /api/v1/events. Empty
@@ -69,6 +73,10 @@ type SecurityEvent struct {
 type EventSearchParams struct {
 	Page, Limit int
 	Action      string
+	// Direction narrows the search to what was decided about the request
+	// (events.DirectionInput) or about its answer (events.DirectionOutput).
+	// Empty matches Action and the finding filters against both.
+	Direction   string
 	Provider    string // lowercase; "shadow" = non-enterprise providers only
 	ShadowOnly  bool   // if true, Provider is ignored
 	FindingType string
@@ -79,6 +87,10 @@ type EventSearchParams struct {
 	RequestID   string // substring of the request id only (exports)
 	Since       time.Time
 	Until       time.Time
+
+	// noOutput says the table has no columns for the answer yet (see
+	// PostgresStore.searchable).
+	noOutput bool
 }
 
 // ModelTokenUsage aggregates input/output tokens per provider+model from

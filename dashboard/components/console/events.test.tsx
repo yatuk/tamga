@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { createElement, useMemo } from "react";
 import { keepPreviousData, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { SecurityEvent } from "@/lib/api/types-core";
-import { ActionMark, EventTable, useFresh } from "./events";
+import { ActionMark, EventMark, EventTable, useFresh } from "./events";
+import { leadOf } from "./outcome";
 
 /**
  * A row is marked as new only when it arrived on top of rows that were
@@ -350,6 +351,60 @@ describe("the action of a request", () => {
     render(createElement(ActionMark, { action: "ROUTE" }));
     const mark = screen.getByText("Routed");
     expect(mark).toHaveAttribute("data-action", "ROUTE");
+  });
+});
+
+describe("what was done about a request and about its answer", () => {
+  const found = (category: string) => [{ type: "secret", category, severity: "high", confidence: 1, match: "***" }] as SecurityEvent["findings"];
+  const says = (e: Partial<SecurityEvent>) => {
+    const { container, unmount } = render(<EventMark event={{ ...event("r"), ...e }} />);
+    const text = container.textContent;
+    unmount();
+    return text;
+  };
+
+  it("says which way it was done", () => {
+    expect(says({ action: "BLOCK", outcome: "BLOCK" })).toBe("Stopped");
+    expect(says({ action: "PASS", output_action: "BLOCK", outcome: "BLOCK" })).toBe("Answer stopped");
+    expect(says({ action: "PASS", output_action: "WARN", outcome: "WARN" })).toBe("Answer warned about");
+    expect(says({ action: "REDACT", output_action: "BLOCK", outcome: "BLOCK" })).toBe("Answer stopped, request redacted");
+    expect(says({ action: "ROUTE", output_action: "REDACT", outcome: "ROUTE" })).toBe("Routed, answer redacted");
+    expect(says({ action: "REDACT", output_action: "REDACT", outcome: "REDACT", findings: found("email"), output_findings: found("iban") })).toBe("Redacted, answer redacted");
+    expect(says({ action: "REDACT", output_action: "PASS", outcome: "REDACT" })).toBe("Redacted");
+    // A proxy older than the field.
+    expect(says({ action: "BLOCK" })).toBe("Stopped");
+  });
+
+  it("reads an answer that LiteLLM handed over as an answer, once", () => {
+    const e = { action: "REDACT", output_action: "REDACT", outcome: "REDACT", findings: found("email"), output_findings: found("email") };
+    expect(says(e)).toBe("Answer redacted");
+    expect(says({ ...e, action: "BLOCK", output_action: "BLOCK", outcome: "BLOCK" })).toBe("Answer stopped");
+    const read = leadOf({ ...event("r"), ...e, findings_count: 1 });
+    expect([read.inAnswer, read.total]).toEqual([true, 1]);
+  });
+
+  it("offers triage for a stopped answer, and shows what was found in it apart from the request's findings", () => {
+    const e: SecurityEvent = { ...event("req-answer-1"), action: "WARN", output_action: "BLOCK", outcome: "BLOCK", findings: found("email"), findings_count: 1, output_findings: found("aws_key") };
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <EventTable events={[e]} label="Incidents" swapKey="queue" openId={e.request_id} open={e} onToggle={() => undefined} onClose={() => undefined} adminKey="test-key" empty="" />
+      </QueryClientProvider>,
+    );
+    const aside = screen.getByRole("complementary", { name: "Request detail" });
+    expect(within(aside).getByText("Answer stopped")).toHaveAttribute("data-action", "BLOCK");
+    expect(within(aside).getByRole("heading", { level: 3, name: "Triage" })).toBeInTheDocument();
+    expect(within(aside).getByRole("heading", { level: 3, name: "What was found" })).toBeInTheDocument();
+    expect(within(aside).getByRole("heading", { level: 3, name: "What was found in the answer" })).toBeInTheDocument();
+  });
+
+  it("offers triage for a stopped answer to a request that passed", () => {
+    const e: SecurityEvent = { ...event("req-answer-2"), action: "PASS", output_action: "BLOCK", outcome: "BLOCK", output_findings: found("aws_key") };
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <EventTable events={[e]} label="Incidents" swapKey="queue" openId={e.request_id} open={e} onToggle={() => undefined} onClose={() => undefined} adminKey="test-key" empty="" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 3, name: "Triage" })).toBeInTheDocument();
   });
 });
 

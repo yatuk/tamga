@@ -6,10 +6,10 @@ import { bucketName, RANGE_WORDS, typeName } from "@/components/console/names";
 import { DataNotice, NoData, PageHead, PageLoading, RangeSwitch, Section, Shares, Statement } from "@/components/console/page";
 import { useTrendsPage } from "./useTrendsPage";
 
-type Point = { total: number; blocked: number; redacted?: number; warned?: number; routed?: number };
+type Point = { total: number; blocked: number; redacted?: number; warned?: number; routed?: number; stripped?: number };
 
 const percent = (n: number) => `${n.toFixed(n < 10 ? 1 : 0)}%`;
-const acted = (p: Point) => p.blocked + (p.redacted || 0) + (p.routed || 0) + (p.warned || 0);
+const acted = (p: Point) => p.blocked + (p.redacted || 0) + (p.stripped || 0) + (p.routed || 0) + (p.warned || 0);
 
 /** The acted-on share of each half of the window, when both halves saw traffic. */
 function halves(points: Point[]) {
@@ -74,6 +74,7 @@ export default function TrendsPage() {
         facts={[
           ["Requests scanned", totals.attempted.toLocaleString("en")],
           ["Acted on", totals.caught.toLocaleString("en")],
+          ...(totals.logged > 0 ? [["Let through and logged", totals.logged.toLocaleString("en")] as [string, string]] : []),
           ["Passed untouched", totals.passed.toLocaleString("en")],
           ["Kinds of finding seen", byType.length || "None"],
         ]}

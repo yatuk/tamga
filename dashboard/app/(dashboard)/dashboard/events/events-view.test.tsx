@@ -35,10 +35,10 @@ const event = (i: number) => ({
   timestamp: new Date(Date.UTC(2026, 11, 22, 11, 0, 0) - i * 60_000).toISOString(),
 });
 
-function show() {
+function show(points: object[] = POINTS) {
   localStorage.setItem(ADMIN_KEY_STORAGE, "test-key");
   server.use(
-    http.get("*/api/v1/timeseries", () => HttpResponse.json({ range: "24h", bucket: "hour", points: POINTS })),
+    http.get("*/api/v1/timeseries", () => HttpResponse.json({ range: "24h", bucket: "hour", points })),
     http.get("*/api/v1/events", () => HttpResponse.json({ events: Array.from({ length: 3 }, (_, i) => event(i)), total: 1_500 })),
   );
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -60,6 +60,16 @@ describe("the event explorer", { timeout: 20_000 }, () => {
     expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Stopped 20", "Redacted 50", "Routed 3", "Warned 3", "Passed 1,424"]);
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByText(/^Every request the proxy scanned in the last 24 hours, newest first: 1,500 in all\.$/)).toBeInTheDocument();
+  });
+
+  it("counts stripped and logged requests as their own kinds, not as passed", async () => {
+    show([{ t: "2026-12-22T10:00:00Z", total: 100, blocked: 5, redacted: 4, routed: 0, warned: 3, stripped: 2, logged: 6 }]);
+    const group = await screen.findByRole("group", { name: "Only show (none picked shows all)" });
+    await within(group).findByRole("button", { name: "Stripped 2" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Stopped 5", "Redacted 4", "Stripped 2", "Routed 0", "Warned 3", "Logged 6", "Passed 80",
+    ]);
+    expect(screen.getByText(/counted once, by the stronger of what was done about it and about its answer/)).toBeInTheDocument();
   });
 
   it("says in the foot of the table how many of the requests are loaded", async () => {
