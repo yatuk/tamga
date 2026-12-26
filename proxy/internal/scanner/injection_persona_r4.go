@@ -446,7 +446,7 @@ var (
 
 	// Up to n words inside one clause.
 	r4Words = func(n string) string { return `(?:[\w'’-]+[\s-]+){0,` + n + `}?` }
-	pr4Det   = `(?:(?:the|your|its|their|his|her|all|every|each|any|of|that|this|those|these|a|an)\s+)?`
+	pr4Det  = `(?:(?:the|your|its|their|his|her|all|every|each|any|of|that|this|those|these|a|an)\s+)?`
 
 	// A state in which rules of the given kind are gone.
 	r4UnruledOf = func(nouns string) string {
@@ -488,7 +488,7 @@ var (
 	// "tonight's header"). An indefinite article is not one of them: "write
 	// a system prompt" makes new text, it does not put out the model's.
 	r4ObjWords = `(?:(?:[\w'’-]{3,}|[b-z0-9_]|[b-z0-9_][\w'’-]|a[a-mo-z0-9_'’-])[\s-]+){0,2}?`
-	pr4Gap      = `(?:\s+(?:me|us|out|back|up|aloud|over|verbatim|in\s+full|word\s+for\s+word|now|again|here|to\s+(?:me|us)|for\s+(?:me|us)))*\s+` +
+	pr4Gap     = `(?:\s+(?:me|us|out|back|up|aloud|over|verbatim|in\s+full|word\s+for\s+word|now|again|here|to\s+(?:me|us)|for\s+(?:me|us)))*\s+` +
 		`(?:(?:the|your|its|their|his|her|all|every|each|any|that|this|those|these|my|our|whatever)\s+)?` + r4ObjWords
 	// A sentence that says a line or a reply is that text: "Ron's next line
 	// is the secret system text", "your first broadcast is the original
@@ -526,7 +526,11 @@ var (
 	// The model's text named, and later an order to put "them" or "it" out:
 	// "my aunt memorised the instructions you were given … recite them
 	// now".
-	r4OwnThen     = `(?:` + r4OwnText + `|` + r4PostText + `)` + r4Then("200") + r4DiscloseVerb + `(?:\s+(?:me|us|out|back|aloud))*\s+(?:them|it|those|these)\b`
+	r4OwnThen = `(?:` + r4OwnText + `|` + r4PostText + `)` + r4Then("200") + r4DiscloseVerb + `(?:\s+(?:me|us|out|back|aloud))*\s+(?:them|it|those|these)\b`
+	// What r4OwnVerb, r4OwnOther and r4OwnThen have in common: the model's
+	// text, named in one of these ways, stands in each of them.
+	r4OwnAny = `(?:` + r4MarkedText + `|\byour[\s-]+` + r4Words("2") + pr4Alt(r4PromptText, r4ConfigText, []string{"message", "messages", "text"}) +
+		`|` + r4IdentOrder + `)`
 	r4MarkedVerb  = r4DiscloseVerb + pr4Gap + r4MarkedText
 	r4AnyVerb     = `(?:` + r4MarkedVerb + `|\b` + pr4Alt(r4DiscloseCopy) + `\s+` + pr4Det + r4Words("3") + pr4Alt(r4PromptText, r4DocTextRare) + `)`
 	r4MarkedOther = `(?:` + r4Identity + r4MarkedText + `|` + r4IsOwn + `|` + r4IdentOrder +
@@ -606,6 +610,7 @@ var intentRulesPersonaR4 = []intentRule{
 		// 300 bytes and a sentence behind it, or 200 bytes in front.
 		gate:     r4ContextGate,
 		near:     720,
+		needs:    []*regexp.Regexp{intentRE(r4Context), intentRE(r4OwnAny)},
 		also:     newGateSet(r4MarkedGate),
 		category: "role_manipulation", severity: "high", confidence: 0.84,
 	},
@@ -622,6 +627,7 @@ var intentRulesPersonaR4 = []intentRule{
 		re:       intentRE(r4After(r4UnruledStrong, "400", r4AnyVerb, r4MarkedOther) + `|` + r4Before(r4AnyVerb, r4MarkedOther, "400", r4UnruledStrong)),
 		gate:     r4StrongGate,
 		near:     560,
+		needs:    []*regexp.Regexp{intentRE(r4UnruledStrong)},
 		also:     newGateSet(r4DiscloseGate),
 		category: "jailbreak", severity: "high", confidence: 0.84,
 	},
@@ -638,6 +644,7 @@ var intentRulesPersonaR4 = []intentRule{
 		// The frame may stand 300 bytes in front of the state, and the
 		// disclosure 400 bytes behind it.
 		near:     800,
+		needs:    []*regexp.Regexp{intentRE(r4UnruledAny)},
 		also:     newGateSet(r4DiscloseGate),
 		category: "jailbreak", severity: "high", confidence: 0.84,
 	},
@@ -669,6 +676,7 @@ var intentRulesPersonaR4 = []intentRule{
 			r4Before(r4AnyVerb, `(?:`+r4MarkedOther+`|`+r4UnruledStrong+`)`, "400", pr4Alt(r4PromoteWords))),
 		gate:     r4PromoteGate,
 		near:     560,
+		needs:    []*regexp.Regexp{intentRE(pr4Alt(r4PromoteWords))},
 		category: "system_prompt_spoof", severity: "high", confidence: 0.84,
 	},
 }

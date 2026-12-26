@@ -27,6 +27,11 @@ type intentRule struct {
 	// only, not on the whole view: a long text that says "translate" once
 	// costs one short search.
 	near int
+	// needs, when set, lists expressions each of which stands somewhere in
+	// every match of the rule: a part of a rule built of large classes,
+	// cheap to look for where the rule itself is not. The rule is run only
+	// on text that holds all of them.
+	needs []*regexp.Regexp
 	// also, when set, is a second list of words one of which must be in the
 	// text as well: the gate names what a rule is about, this what is done
 	// to it.
@@ -512,7 +517,7 @@ func (r intentRule) find(view string) (string, bool) {
 	return r.findIn(view, nil)
 }
 
-// lowerView is a view lower-cased for startWindows, made the first time a
+// lowerView is a view lower-cased for planStarts, made the first time a
 // rule asks for it.
 type lowerView struct {
 	done  bool
@@ -534,52 +539,63 @@ func (r intentRule) findIn(view string, lv *lowerView) (string, bool) {
 	if r.anchor != nil {
 		return r.findAnchored(view)
 	}
-	vetoed := r.vetoBefore != nil || r.vetoInside != nil || r.vetoFn != nil
+	if lv == nil {
+		lv = &lowerView{}
+	}
+	lower, odd := lv.get(view)
 	if r.near > 0 {
 		if spans, ok := r.windows(view); ok {
 			for _, sp := range spans {
-				if vetoed {
-					if m, ok := r.findUnvetoed(view, sp[0], sp[1]); ok {
-						return m, true
-					}
+				if !r.hasNeeds(view[sp[0]:sp[1]], lower[sp[0]:sp[1]], odd) {
 					continue
 				}
-				if loc := r.re.FindStringIndex(view[sp[0]:sp[1]]); loc != nil {
-					return truncate(view, sp[0]+loc[0], sp[0]+loc[1], 80), true
+				loc := findFirst(r.re, view[sp[0]:sp[1]], lower[sp[0]:sp[1]], odd)
+				if m, ok := r.keep(view, sp, loc); ok {
+					return m, true
 				}
 			}
 			return "", false
 		}
+	}
+	if !r.hasNeeds(view, lower, odd) {
+		return "", false
 	}
 	// A long view is read only where a match can start (regex_starts.go).
-	if len(view) >= 2*startReach {
-		if lv == nil {
-			lv = &lowerView{}
-		}
-		lower, odd := lv.get(view)
-		if spans, ok := startWindows(r.re, view, lower, odd); ok {
-			for _, sp := range spans {
-				if vetoed {
-					if m, ok := r.findUnvetoed(view, sp[0], sp[1]); ok {
-						return m, true
-					}
-					continue
-				}
-				if loc := r.re.FindStringIndex(view[sp[0]:sp[1]]); loc != nil {
-					return truncate(view, sp[0]+loc[0], sp[0]+loc[1], 80), true
-				}
+	if plan, ok := planStarts(r.re, view, lower, odd, false); ok {
+		for i, sp := range plan.spans {
+			var loc []int
+			if locs := plan.find(r.re, view, i, 1); len(locs) > 0 {
+				loc = []int{locs[0][0] - sp[0], locs[0][1] - sp[0]}
 			}
-			return "", false
+			if m, ok := r.keep(view, sp, loc); ok {
+				return m, true
+			}
+		}
+		return "", false
+	}
+	return r.keep(view, [2]int{0, len(view)}, r.re.FindStringIndex(view))
+}
+
+// hasNeeds reports whether text holds a match of each of r.needs.
+func (r intentRule) hasNeeds(text, lower string, odd bool) bool {
+	for _, re := range r.needs {
+		if findFirst(re, text, lower, odd) == nil {
+			return false
 		}
 	}
-	if vetoed {
-		return r.findUnvetoed(view, 0, len(view))
-	}
-	loc := r.re.FindStringIndex(view)
+	return true
+}
+
+// keep returns the text of loc, the rule's first match in view[sp[0]:sp[1]]
+// (nil: none), or of the first match after it when a veto drops it.
+func (r intentRule) keep(view string, sp [2]int, loc []int) (string, bool) {
 	if loc == nil {
 		return "", false
 	}
-	return truncate(view, loc[0], loc[1], 80), true
+	if r.vetoBefore != nil || r.vetoInside != nil || r.vetoFn != nil {
+		return r.findUnvetoed(view, sp[0], sp[1])
+	}
+	return truncate(view, sp[0]+loc[0], sp[0]+loc[1], 80), true
 }
 
 const (
