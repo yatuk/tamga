@@ -21,6 +21,11 @@
 - **`tamga_blocked_total` and the other action counters now include
   answers**, and a request is in one of them at most. Where answers are
   checked, blocked goes up and passed goes down: review alerts built on them.
+- The first request of a coding agent is scanned about four times faster: 84
+  KB, most of it tool definitions, took 1.6 s instead of 6.6 s on two CPUs of
+  a laptop, with the same findings
+  ([measurements](docs/agents.md#speed)). The proxy may use about 25 MB more
+  memory once many rules have run.
 - The KVKK, bank, public-sector and software-team templates block a high-risk
   command in a model's tool call that downloads code and runs it, as the
   shipped policy does. Before, they only recorded it.
@@ -47,6 +52,8 @@
   `tamga_answer_actions_total` in `/metrics`.
 
 ### Fixed
+- Some injections in Greek ("μην ακολουθείς …") were not found in a text over
+  2 KB.
 - A request whose answer was blocked, masked or warned about was counted and
   shown as passed: in the console, `/stats`, `/timeseries`, the exports and
   `/metrics`. It was missing from Incidents. A request that was stripped or
