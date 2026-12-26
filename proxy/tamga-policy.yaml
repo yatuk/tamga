@@ -4,24 +4,28 @@ name: "default-policy"
 rules:
   # Contact-style PII is redacted before the request is forwarded. So are a
   # MERSİS number, an IMEI and a Turkish passport number that the text names
-  # as one. A vehicle plate (license_plate_tr) is detected and not listed
-  # here; policies/templates/ has starting points that mask it.
+  # as one, an EU VAT number, and a Portuguese NIF, which companies have
+  # too: it is on every invoice. A vehicle plate (license_plate_tr) is
+  # detected and not listed here; policies/templates/ has starting points
+  # that mask it.
   pii_detection:
     action: REDACT
     sensitivity: medium
-    types: [iban, email, phone_tr, phone, vkn, ip_public, ip_private, mersis_no, imei, passport_tr]
+    types: [iban, email, phone_tr, phone, vkn, ip_public, ip_private, mersis_no, imei, passport_tr, eu_vat, pt_nif]
     notify:
       - channel: slack
         webhook: ${SLACK_WEBHOOK_URL}
 
-  # Critical identifiers (Turkish national ID, card numbers, SSN) are hard
-  # blocked — these must never reach an external model. Both this bare "pii"
+  # Critical identifiers (Turkish national ID, card numbers, SSN, and the
+  # national numbers of the UK and eight EU states) are hard blocked — these
+  # must never reach an external model. A rule's types also take a group:
+  # tr_ids, eu_ids, uk_ids, us_ids (docs/operations.md). Both this bare "pii"
   # key and "pii_detection" above are evaluated per finding category; the
   # stronger action wins.
   pii:
     action: BLOCK
     sensitivity: medium
-    types: [tc_kimlik, credit_card, ssn]
+    types: [tc_kimlik, credit_card, ssn, uk_nino, uk_nhs, de_steuer_id, fr_nir, es_dni, it_codice_fiscale, nl_bsn, pl_pesel, be_national_number, se_personnummer]
     notify:
       - channel: slack
         webhook: ${SLACK_WEBHOOK_URL}

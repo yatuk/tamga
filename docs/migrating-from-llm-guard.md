@@ -168,7 +168,7 @@ box nothing is scanned in responses.
 
 | LLM Guard | What it does (upstream docs) | Tamga | Degree | Runs on |
 |---|---|---|---|---|
-| `Anonymize` | Finds PII with Presidio and NER models, replaces it with placeholders such as `[REDACTED_PERSON_1]`, keeps the originals in a `Vault` | PII scanner (`proxy/internal/scanner/pii.go`), rules `pii_detection` and `pii` with `action: REDACT`, plus `vault.enabled: true` | **partial.** Patterns, no model: no person names, no organisation names, no crypto wallets, no UUIDs, no US bank numbers, no URLs. Types: `credit_card`, `ssn`, `tc_kimlik`, `iban`, `email`, `phone_tr`, `phone`, `vkn`, `passport_number`, `date_of_birth`, `medical_record`, `npi_number`, `dea_number`, `ip_public`, `ip_private`. See [vault](#anonymize-deanonymize-and-the-vault) | Requests and responses |
+| `Anonymize` | Finds PII with Presidio and NER models, replaces it with placeholders such as `[REDACTED_PERSON_1]`, keeps the originals in a `Vault` | PII scanner (`proxy/internal/scanner/pii.go`), rules `pii_detection` and `pii` with `action: REDACT`, plus `vault.enabled: true` | **partial.** Patterns, no model: no person names, no organisation names, no crypto wallets, no UUIDs, no US bank numbers, no URLs. Types: `credit_card`, `ssn`, `tc_kimlik`, `iban`, `email`, `phone_tr`, `phone`, `vkn`, `passport_number`, `date_of_birth`, `medical_record`, `npi_number`, `dea_number`, `ip_public`, `ip_private`, and the Turkish, UK and EU [national and tax identifiers](operations.md#national-and-tax-identifiers). See [vault](#anonymize-deanonymize-and-the-vault) | Requests and responses |
 | `BanCode` | Detects code in the prompt with a classifier model and rejects it | none. The code-leak scanner reads responses only | **none** | — |
 | `BanCompetitors` | Finds organisation names with an NER model, checks them against your list, flags or redacts | Competitor scanner (`competitor.go`), policy section `competitors` (regular expressions per competitor, matched case-insensitively), decided by the entry's own `action`, a `competitor` rule (the stronger of the two wins) or, with neither, `scan.default_action` | **partial.** A pattern match on the names you list, no NER. A name can be blocked, masked (`[competitor_REDACTED]`), warned about or logged | Requests and responses |
 | `BanSubstrings` | Rejects or redacts text containing any (or all) of a list of substrings, by word or by string | `custom_entities` (one regular expression each, with its own action), or `competitors` | **partial.** You write each substring as a pattern. No "must contain all of them" mode. At most 100 custom entities, 1024 bytes per pattern | Requests and responses |
@@ -224,6 +224,10 @@ replacements for anything above.
   such as "vergi"), `phone_tr`. Card numbers are checked with Luhn and IBANs
   with the mod-97 check and the country's length. None of the three Turkish
   types is in LLM Guard's default entity list.
+- **UK and EU identifiers**, checked by their check digits where they have
+  them and reported where the text names them: `uk_nino`, `uk_nhs`,
+  `de_steuer_id`, `fr_nir`, `es_dni`, `it_codice_fiscale`, `nl_bsn`,
+  `pl_pesel`, `pt_nif`, `be_national_number`, `se_personnummer`, `eu_vat`.
 - **Canary tokens** (`canary`): a token added to the system prompt and looked
   for in the response, to notice a leaked system prompt. Off by default.
 - **Roles.** Tamga reads the request message by message and a rule can be
@@ -565,6 +569,8 @@ Tamga's patterns:
   `proxy/internal/scanner/patterns/README.md`.
 - **Turkish PII**: `tc_kimlik`, `vkn`, `phone_tr`, and Turkish context words
   ("kimlik", "hesap", "telefon") that raise a finding's confidence.
+- **European identifiers**, named in the country's language or in English
+  ([list](operations.md#national-and-tax-identifiers)).
 - **Normalization** before matching: Turkish-aware lower-casing, diacritic
   folding, homoglyph folding, digits spelled out in Turkish words.
 - **Content moderation** phrases in English and Turkish.

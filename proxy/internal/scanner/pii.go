@@ -43,6 +43,13 @@ type piiPattern struct {
 	// gate, when set, names ASCII stems of which one must occur in a text
 	// (in any case) for the pattern to be run on it at all.
 	gate []string
+	// hints, when set, are the kinds of names of which one must occur in a
+	// text for the pattern to be run on it (pii_id_names.go). It is gate
+	// for patterns with many words: all of them are looked for in one pass.
+	hints idKind
+	// find, when set, is run in place of Regex and returns the spans the
+	// pattern matches.
+	find func(text string) [][]int
 	// fingerprint, when set, tells apart two values with the same masked
 	// match (Finding.fp).
 	fingerprint func(matched string) uint64
@@ -101,8 +108,10 @@ func compilePIIPatterns() {
 				return validLuhn(d)
 			},
 			// An IMEI or a MERSİS number that the text names as one
-			// (pii_tr_ids.go).
-			skip: labelledNotACard,
+			// (pii_tr_ids.go), or a French NIR (pii_eu_ids.go).
+			skip: func(text string, loc []int) bool {
+				return labelledNotACard(text, loc) || namedOtherwise(text, loc)
+			},
 			// Luhn passes one number in ten. In a checked reading the
 			// number must also start the way a card of its length does.
 			checked:    cardIssuerShape,
@@ -126,6 +135,7 @@ func compilePIIPatterns() {
 				}
 				return validTCKN(d)
 			},
+			skip: namedNotTurkish,
 			// Two check digits: one number in a hundred passes.
 			checked:    func(string) bool { return true },
 			confidence: 0.95,
@@ -169,6 +179,7 @@ func compilePIIPatterns() {
 			validate: func(m string) bool {
 				return validTRPhone(m)
 			},
+			skip: namedNotPhoneTR,
 			// The reversed reading is for an identity number written
 			// backwards. Turned round, eleven digits of a version string
 			// ("26.1215.22330") read as a landline number.
@@ -200,6 +211,7 @@ func compilePIIPatterns() {
 				return validVKN(m)
 			},
 			needsContext: []string{"vergi", "vkn", "tax id", "tax number"},
+			skip:         namedNotTurkish,
 			forwardOnly:  true,
 			confidence:   0.85,
 		},
@@ -242,6 +254,7 @@ func compilePIIPatterns() {
 		},
 	}
 	piiPatterns = append(piiPatterns, trIDPatterns()...)
+	piiPatterns = append(piiPatterns, euIDPatterns()...)
 }
 
 // PIIScanner detects personally identifiable information using compiled regexp patterns.
@@ -398,6 +411,7 @@ const (
 func scanPIIView(st *scanStop, findings *[]Finding, view normalize.View, via string, mode piiReading) bool {
 	text := view.Text
 	raw := []byte(text)
+	hints := idHints(text)
 	for _, p := range piiPatterns {
 		if (mode == readReversed && p.forwardOnly) || (mode == readChecked && p.checked == nil) {
 			continue
@@ -405,10 +419,19 @@ func scanPIIView(st *scanStop, findings *[]Finding, view normalize.View, via str
 		if len(p.gate) > 0 && !anyStemFold(text, p.gate) {
 			continue
 		}
+		if p.hints != 0 && hints&p.hints == 0 {
+			continue
+		}
 		if st.stopped() {
 			return false
 		}
-		for _, loc := range p.Regex.FindAllIndex(raw, -1) {
+		var matches [][]int
+		if p.find != nil {
+			matches = p.find(text)
+		} else {
+			matches = p.Regex.FindAllIndex(raw, -1)
+		}
+		for _, loc := range matches {
 			loc, ok := p.accept(text, loc)
 			if !ok {
 				continue

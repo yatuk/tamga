@@ -42,8 +42,10 @@ type Notify struct {
 }
 
 type Rule struct {
-	Action            Action   `yaml:"action" json:"action"`
-	Sensitivity       string   `yaml:"sensitivity" json:"sensitivity"` // low, medium, high
+	Action      Action `yaml:"action" json:"action"`
+	Sensitivity string `yaml:"sensitivity" json:"sensitivity"` // low, medium, high
+	// Types limits the rule to these categories; a group of them may be
+	// named too ("eu_ids", type_groups.go). Empty means every category.
 	Types             []string `yaml:"types" json:"types"`
 	Notify            []Notify `yaml:"notify" json:"notify"`
 	Mode              string   `yaml:"mode" json:"mode"` // legacy(default) or confidence_based
@@ -934,7 +936,7 @@ func evalRuleAction(rule Rule, f scanner.Finding) (Action, bool) {
 // ruleBaseAction is evalRuleAction before action_by_role.
 func ruleBaseAction(rule Rule, f scanner.Finding) (Action, bool) {
 	// Category filter: an empty Types list matches every category.
-	if len(rule.Types) > 0 && !containsType(rule.Types, f.Category) {
+	if len(rule.Types) > 0 && !namesCategory(rule.Types, f) {
 		return ActionPass, false
 	}
 	if !rule.appliesToRole(f.Role) {
@@ -999,9 +1001,11 @@ func actionFromConfidenceFinding(f scanner.Finding) Action {
 	}
 }
 
-func containsType(types []string, category string) bool {
+// namesCategory reports whether a rule's types name the finding's category,
+// by itself or by a group it is in (type_groups.go).
+func namesCategory(types []string, f scanner.Finding) bool {
 	for _, t := range types {
-		if strings.EqualFold(t, category) {
+		if strings.EqualFold(t, f.Category) || groupHolds(t, f) {
 			return true
 		}
 	}
@@ -1055,7 +1059,7 @@ func (p *Policy) MatchedRule(f scanner.Finding) (Rule, bool) {
 		if !ok {
 			continue
 		}
-		if len(rule.Types) > 0 && !containsType(rule.Types, f.Category) {
+		if len(rule.Types) > 0 && !namesCategory(rule.Types, f) {
 			continue
 		}
 		if !rule.appliesToRole(f.Role) {
