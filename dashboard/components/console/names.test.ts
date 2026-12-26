@@ -40,6 +40,18 @@ describe("a bridge row", () => {
   });
 });
 
+describe("a European identifier", () => {
+  it("has a name of its own and belongs to the PII family", () => {
+    const categories = [
+      "uk_nino", "uk_nhs", "de_steuer_id", "fr_nir", "es_dni", "it_codice_fiscale", "nl_bsn", "pl_pesel", "pt_nif",
+      "be_national_number", "se_personnummer", "eu_vat",
+    ];
+    for (const c of categories) expect(kindType(c), c).toBe("pii");
+    expect(new Set(categories.map(kindName)).size).toBe(categories.length);
+    expect(kindName("fr_nir")).toBe("French social security number");
+  });
+});
+
 describe("a language finding", () => {
   // The proxy names the languages and their shares in the match, never the text.
   const finding = { type: "language", category: "language_not_allowed", severity: "medium", match: "de 92%, en 8%", confidence: 0.92, role: "user" };
