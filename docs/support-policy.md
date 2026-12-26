@@ -42,8 +42,9 @@ The changelog's headings are the record:
 | v0.10.1 | 2026-12-20 | |
 | v0.10.2 | 2026-12-23 | |
 | v0.10.3 | 2026-12-25 | |
+| v0.11.0 | 2026-12-26 | |
 
-As of 2026-12-26 that is seven dated versions since June 2026, five of them
+As of 2026-12-26 that is eight dated versions since June 2026, six of them
 tags. It is what happened, not a schedule: no document in the repository
 promises a release interval or a date, and one should not be inferred.
 
@@ -90,7 +91,7 @@ this before an upgrade:
 
 ## Pinning a version and verifying it
 
-- From source: `git fetch --tags && git checkout v0.10.3`. A tag can be moved;
+- From source: `git fetch --tags && git checkout v0.11.0`. A tag can be moved;
   note the commit it names.
 - Images: each release has five images, pullable without logging in at its
   tag (`ghcr.io/yatuk/tamga` and four siblings,

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.11.0 (2026-12-26)
 
 ### Changed
 - **The shipped policy no longer refuses a request over an injection in a
@@ -50,6 +50,11 @@
   `outcome` and `output_findings` on an event, `direction` on `/events` and
   its export, and `tamga_stripped_total`, `tamga_logged_total` and
   `tamga_answer_actions_total` in `/metrics`.
+
+### Dependencies
+- Console: `es-toolkit` 1.54.0, for a code injection in its `compat` template
+  function. It comes in through `@carbon/react`, and the console did not run
+  that function.
 
 ### Fixed
 - `noreply@anthropic.com` is no longer masked as an e-mail address. Claude

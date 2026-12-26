@@ -17,7 +17,7 @@ body:
     attributes:
       label: Version
       description: The release tag or commit. The proxy prints it in its startup banner.
-      placeholder: v0.10.3, or commit 3a94508
+      placeholder: v0.11.0, or commit 3a94508
     validations:
       required: true
   - type: dropdown

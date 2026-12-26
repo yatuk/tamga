@@ -11,7 +11,7 @@
 | `migrations/` | The PostgreSQL schema. |
 | `backup/` | Database backup and restore scripts. See [backup/README.md](backup/README.md). |
 
-Each release has images at its own tag, such as `v0.10.3` (no `latest` tag):
+Each release has images at its own tag, such as `v0.11.0` (no `latest` tag):
 `ghcr.io/yatuk/tamga` and the four siblings named in
 [Kubernetes](../docs/kubernetes.md#images). For changes made after the last release, build
 the proxy image from `proxy/Dockerfile`, push it to a registry your cluster
