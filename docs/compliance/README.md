@@ -15,7 +15,7 @@ traffic that is routed through the proxy.
 - [OWASP LLM Top 10](owasp-llm-top-10.md): Tamga's own coverage assessment against the 2025 edition and the 2023-24 edition (v1.1), with a gap analysis; the 2026 edition is not mapped
 
 [Policy templates](../policy-templates.md) are five policies to start from
-(a KVKK baseline, a bank, a public body, a software team). They are starting
+(a KVKK baseline, a GDPR baseline, a bank, a public body, a software team). They are starting
 points, not legal advice. Which identifiers DLP vendors and Turkish law
 name, with sources and with what could not be verified, is in
 [research/turkish-dlp-landscape.md](../research/turkish-dlp-landscape.md).
