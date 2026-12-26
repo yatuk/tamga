@@ -183,6 +183,7 @@ Each row links to the tests or the measurement behind it.
 | | What | Shipped policy | Backed by |
 |---|---|---|---|
 | **Turkish PII** | TC Kimlik (checksum), VKN, MERSIS number, Turkish passport, Turkish IBAN and phone numbers | TC Kimlik blocked, the rest redacted | [`pii_tr_ids_test.go`](proxy/internal/scanner/pii_tr_ids_test.go), [`pii_test.go`](proxy/internal/scanner/pii_test.go) |
+| **European PII** | UK NINO and NHS numbers; German, French, Spanish, Italian, Dutch, Polish, Portuguese, Belgian and Swedish national or tax numbers; EU VAT numbers | National numbers blocked, VAT numbers and the Portuguese NIF redacted | [`pii_eu_ids_test.go`](proxy/internal/scanner/pii_eu_ids_test.go) |
 | **Other PII** | Card numbers (Luhn), IBAN, email, phone, US SSN, IP addresses, IMEI | Cards and SSN blocked, the rest redacted | [`pii_test.go`](proxy/internal/scanner/pii_test.go), [`pii_card_mask_test.go`](proxy/internal/scanner/pii_card_mask_test.go) |
 | **Secrets** | Cloud, code-host, payment and LLM provider keys, JWTs, private keys, connection strings, credentials in URLs ([formats](proxy/internal/scanner/patterns/README.md#secret-formats)) | Blocked | [`secrets_formats_test.go`](proxy/internal/scanner/secrets_formats_test.go) |
 | **Prompt injection** | Instruction override, role play, jailbreak wording, in English, Turkish and German | Blocked | [`injection_test.go`](proxy/internal/scanner/injection_test.go), [`injection_turkish_test.go`](proxy/internal/scanner/injection_turkish_test.go), [`injection_i18n_test.go`](proxy/internal/scanner/injection_i18n_test.go) |
@@ -224,12 +225,15 @@ measured once on one laptop: [docs/benchmarks/comparison.md](docs/benchmarks/com
   an existing deployment notices.
 - **Self-measured numbers.** Every number in [Results](#results) was
   measured by the author, mostly on sets the author wrote.
-- **Identifiers.** The identity numbers it checks by format and checksum
-  are Turkish ones and the US SSN, besides formats used everywhere (cards,
-  IBAN, email, phone, IP addresses). A few more are found only after a
-  keyword (a passport number, US health-care numbers). It has no rules for
-  other countries' national ID numbers, Japan's My Number for example; add
-  them as [custom entities](docs/operations.md#custom-entities).
+- **Identifiers.** The identity numbers it knows are those of Türkiye, the
+  UK, nine EU states (Belgium, France, Germany, Italy, the Netherlands,
+  Poland, Portugal, Spain, Sweden) and the US SSN, besides EU VAT numbers
+  and formats used everywhere (cards, IBAN, email, phone, IP addresses).
+  The European ones are found only where the text names them ("NHS number",
+  "Steuer-ID"), an Italian codice fiscale also without
+  ([list](docs/operations.md#national-and-tax-identifiers)). It has no rules
+  for other countries' national ID numbers, Japan's My Number for example;
+  add them as [custom entities](docs/operations.md#custom-entities).
 - **Request log.** The audit log of administrative actions (policy and key
   changes, refused credentials) is hash-chained. The request log, which holds
   the block, redact and pass decisions, is not, so a change made to it in
@@ -467,7 +471,7 @@ rules:
   pii:                      # national IDs and cards are blocked
     action: BLOCK
     sensitivity: medium
-    types: [tc_kimlik, credit_card, ssn]
+    types: [tc_kimlik, credit_card, ssn, uk_ids, de_steuer_id]
 
   secret_detection:
     action: BLOCK

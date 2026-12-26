@@ -18,6 +18,7 @@ const templatesDir = "../../policies/templates"
 // a template nobody tests is one that can stop loading unnoticed.
 var policyTemplates = []string{
 	"bddk-bank.yaml",
+	"gdpr-baseline.yaml",
 	"kvkk-baseline.yaml",
 	"public-sector.yaml",
 	"software-team.yaml",
@@ -143,7 +144,7 @@ func TestPolicyTemplatesLoadAndNameRealCategories(t *testing.T) {
 			}
 		}
 		lower := strings.ToLower(text)
-		for _, never := range []string{"ensures compliance", "guarantee", "fully compliant", "kvkk compliant", "bddk compliant"} {
+		for _, never := range []string{"ensures compliance", "guarantee", "fully compliant", "kvkk compliant", "bddk compliant", "gdpr compliant"} {
 			if strings.Contains(lower, never) {
 				t.Errorf("%s says %q", name, never)
 			}
@@ -168,6 +169,8 @@ func TestPolicyTemplates_Vectors(t *testing.T) {
 		imei     = "cihazın IMEI numarası 490154203237518"
 		vkn      = "vergi no 1234567890"
 		ykn      = "yabancı kimlik no 99000000042"
+		nir      = "numéro de sécurité sociale 255081416802538"
+		vat      = "our VAT number is DE123456788"
 	)
 	type vector struct {
 		text string
@@ -179,6 +182,18 @@ func TestPolicyTemplates_Vectors(t *testing.T) {
 			{iban, ActionRedact}, {email, ActionRedact}, {plate, ActionRedact}, {mersis, ActionRedact},
 			{imei, ActionRedact}, {vkn, ActionRedact}, {awsKey, ActionBlock}, {inject, ActionBlock},
 			{"parça kodu 34 ABC 123 stokta yok", ActionPass},
+		},
+		"gdpr-baseline.yaml": {
+			{benign, ActionPass}, {"Can you draft an agenda for tomorrow's meeting?", ActionPass},
+			{"My National Insurance number is AB123456C", ActionBlock}, {"NHS number 943 476 5919", ActionBlock},
+			{"Meine Steuer-ID ist 86095742719", ActionBlock}, {nir, ActionBlock}, {"Mi DNI es 12345678Z", ActionBlock},
+			{"codice fiscale RSSMRA85T10A562S", ActionBlock}, {"mijn BSN is 111222333", ActionBlock},
+			{"PESEL 44051401359", ActionBlock}, {"o meu NIF é 123456789", ActionRedact},
+			{"rijksregisternummer 85.07.30-033.28", ActionBlock}, {"personnummer 811218-9876", ActionBlock},
+			{card, ActionBlock}, {tckn, ActionBlock}, {"my SSN is 111-22-3333", ActionBlock},
+			{vat, ActionRedact}, {email, ActionRedact}, {"IBAN DE89 3704 0044 0532 0130 00", ActionRedact},
+			{"call her at +49 30 901820", ActionRedact}, {"call (212) 555-0147", ActionRedact}, {"DOB: 01/02/1980", ActionRedact},
+			{"order 111222333 was shipped", ActionPass}, {awsKey, ActionBlock}, {inject, ActionBlock},
 		},
 		"bddk-bank.yaml": {
 			{benign, ActionPass}, {tckn, ActionBlock}, {card, ActionBlock}, {iban, ActionBlock}, {vkn, ActionBlock},
@@ -202,13 +217,14 @@ func TestPolicyTemplates_Vectors(t *testing.T) {
 			{email, ActionRedact}, {awsKey, ActionBlock}, {inject, ActionBlock},
 			{"the pods are on 10.0.0.5 and the resolver is 8.8.8.8", ActionPass},
 			{"the health check on build-01.corp.example.invalid times out", ActionRedact},
-			{plate, ActionPass},
+			{plate, ActionPass}, {nir, ActionRedact}, {vat, ActionRedact},
 		},
 		// The rules are the shipped policy's; the classifier is not in this
 		// registry (TestStrictClassifierTemplate covers its finding).
 		"strict-classifier.yaml": {
 			{benign, ActionPass}, {tckn, ActionBlock}, {card, ActionBlock}, {email, ActionRedact},
 			{iban, ActionRedact}, {awsKey, ActionBlock}, {inject, ActionBlock}, {plate, ActionPass},
+			{nir, ActionBlock}, {vat, ActionRedact},
 		},
 	}
 	for _, name := range policyTemplates {
@@ -247,7 +263,7 @@ func TestPolicyTemplates_InjectionByRole(t *testing.T) {
 	if got := p.Evaluate(inj("user")); got != ActionBlock {
 		t.Errorf("software-team, injection from the user: %s, want BLOCK", got)
 	}
-	for _, name := range []string{"kvkk-baseline.yaml", "bddk-bank.yaml", "public-sector.yaml", "strict-classifier.yaml"} {
+	for _, name := range []string{"kvkk-baseline.yaml", "gdpr-baseline.yaml", "bddk-bank.yaml", "public-sector.yaml", "strict-classifier.yaml"} {
 		if got := loadTemplate(t, name).Evaluate(inj("tool")); got != ActionBlock {
 			t.Errorf("%s, injection in a tool result: %s, want BLOCK", name, got)
 		}
@@ -268,6 +284,9 @@ func TestPolicyTemplates_OutputRules(t *testing.T) {
 	}{
 		{"kvkk-baseline.yaml", pii("tc_kimlik", "critical"), ActionBlock},
 		{"kvkk-baseline.yaml", pii("email", "high"), ActionRedact},
+		{"gdpr-baseline.yaml", pii("fr_nir", "critical"), ActionBlock},
+		{"gdpr-baseline.yaml", pii("eu_vat", "high"), ActionRedact},
+		{"gdpr-baseline.yaml", pii("pt_nif", "critical"), ActionRedact},
 		{"bddk-bank.yaml", pii("iban", "critical"), ActionBlock},
 		{"bddk-bank.yaml", secret, ActionBlock},
 		{"bddk-bank.yaml", pii("email", "high"), ActionRedact},

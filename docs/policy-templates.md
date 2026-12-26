@@ -7,22 +7,25 @@
 > secret, and whether a request may be sent to a provider at all, is for the
 > organisation and a qualified person to decide.
 
-Five policies an operator can copy and change, in
-[`proxy/policies/templates/`](../proxy/policies/templates/): four for the
+Six policies an operator can copy and change, in
+[`proxy/policies/templates/`](../proxy/policies/templates/): five for the
 data an organisation holds, below, and one that turns the inline classifier
 on ([`strict-classifier.yaml`](#the-strict-classifier-template)). Each begins
 with a comment that says which sources it follows; the sources, with what
 was and was not verified, are in
 [research/turkish-dlp-landscape.md](research/turkish-dlp-landscape.md).
+That research is about Türkiye: `gdpr-baseline.yaml` follows the shape of
+`kvkk-baseline.yaml` and has no research of its own.
 
 | File | For | Identifiers of a person | Contact and business identifiers | Other |
 |---|---|---|---|---|
 | `kvkk-baseline.yaml` | An organisation that holds personal data under Law 6698 | `BLOCK`: TC kimlik (and a foreigner's 99… number), card, Turkish passport | `REDACT`: e-mail, phone, IBAN, VKN, MERSİS, IMEI, vehicle plate, date of birth, public IP | Answers are read |
+| `gdpr-baseline.yaml` | A European organisation that holds personal data under the GDPR | `BLOCK`: card, UK NINO and NHS number, German Steuer-ID, French NIR, Spanish DNI and NIE, Italian codice fiscale, Dutch BSN, Polish PESEL, Belgian national number, Swedish personnummer, TC kimlik, US SSN | `REDACT`: e-mail, phone, IBAN, EU VAT number, Portuguese NIF, IMEI, date of birth, public IP | Answers are read; a tool call that downloads code and runs it is withheld |
 | `bddk-bank.yaml` | A bank, or a supplier handling a bank's data | `BLOCK`: TC kimlik, card, IBAN, VKN, MERSİS, Turkish passport, and two example patterns for a customer number and an account number | `REDACT`: e-mail, phone, IMEI, vehicle plate, date of birth, IP addresses | Answers are read, streamed ones too; `data.hash_findings` is on |
 | `public-sector.yaml` | A public body, a municipality, a university | `BLOCK`: TC kimlik, card, Turkish passport; a text that carries "ÇOK GİZLİ" or "HİZMETE ÖZEL" in capitals | `REDACT`: e-mail, phone, IBAN, VKN, MERSİS, IMEI, vehicle plate, date of birth, IP addresses | Answers are read |
-| `software-team.yaml` | Developers and coding agents | `REDACT`, not block: TC kimlik, card, IBAN, Turkish passport | `REDACT`: e-mail, phone, VKN, MERSİS, IMEI. IP addresses and plates are left alone | Every credential is `BLOCK`; an injection in a tool result is `STRIP`, elsewhere `BLOCK`; higher rate limits |
+| `software-team.yaml` | Developers and coding agents | `REDACT`, not block: TC kimlik, card, IBAN, Turkish passport, the UK and EU national numbers | `REDACT`: e-mail, phone, VKN, EU VAT number, MERSİS, IMEI. IP addresses and plates are left alone | Every credential is `BLOCK`; an injection in a tool result is `STRIP`, elsewhere `BLOCK`; higher rate limits |
 
-All four block secrets (`secret_detection`, sensitivity low) and injections.
+All five block secrets (`secret_detection`, sensitivity low) and injections.
 
 ## The strict classifier template
 
@@ -87,7 +90,7 @@ policy editor of the console, then change it:
 cp proxy/policies/templates/kvkk-baseline.yaml /etc/tamga/tamga-policy.yaml
 ```
 
-Things to change before relying on one of the four:
+Things to change before relying on one of the five:
 
 - **Your own identifiers.** A customer number, an account number, a file
   number and a staff number have a format only you know. The patterns under
@@ -107,7 +110,7 @@ Things to change before relying on one of the four:
 ## What the templates do not do
 
 - They do not recognise a person's name, a postal address, or the special
-  categories of Law 6698 Md. 6 (health, religion, union membership,
+  categories of Law 6698 Md. 6 and GDPR Art. 9 (health, religion, union membership,
   criminal record and the rest) written as prose. There is no detector for
   them; the research page says why no keyword signal was added.
 - They do not know what "müşteri sırrı" is. A customer's account history in
@@ -120,6 +123,10 @@ Things to change before relying on one of the four:
   `license_plate_tr` next to "plaka" or "plate". A bare number of the same
   shape is not reported. The passport pattern has no check digit to hold it
   to, and its format was not confirmed from an official source.
+- The UK and EU identifiers are found where the text names them, an Italian
+  codice fiscale also without its name
+  ([operations: national and tax identifiers](operations.md#national-and-tax-identifiers)).
+  The national numbers of the other EU states are not recognised.
 - The software template blocks a request that says `curl https://` or
   `wget http`, like the shipped policy does: those phrases are `tool_fetch`
   injection findings today. Watch the `BLOCK` events if your developers'

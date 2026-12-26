@@ -402,5 +402,5 @@ func noEffectIssues(p *Policy) []ValidationIssue {
 			issues = append(issues, boundWarning("output_rules.streaming.overlap_bytes", "no_effect", "overlap_bytes has no effect: it is reserved and not read"))
 		}
 	}
-	return issues
+	return append(issues, groupIssues(p)...)
 }

@@ -31,7 +31,7 @@ rules:
   pii_detection:
     action: REDACT
     sensitivity: medium
-    types: [tc_kimlik, credit_card, iban, email, phone_tr, phone, vkn, mersis_no, imei, passport_tr]
+    types: [tc_kimlik, credit_card, iban, email, phone_tr, phone, vkn, mersis_no, imei, passport_tr, uk_nino, uk_nhs, de_steuer_id, fr_nir, es_dni, it_codice_fiscale, nl_bsn, pl_pesel, pt_nif, be_national_number, se_personnummer, eu_vat]
 
   # In tool results: remove the piece and carry on (docs/agents.md).
   injection_detection:

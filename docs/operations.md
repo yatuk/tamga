@@ -574,12 +574,12 @@ rules:
   pii_detection:
     action: REDACT
     sensitivity: medium
-    types: [iban, email, phone_tr, phone, vkn, ip_public, ip_private]
+    types: [iban, email, phone_tr, phone, vkn, eu_vat, ip_public, ip_private]
 
   pii:                      # a finding type has two rule keys: <type>_detection and <type>
     action: BLOCK
     sensitivity: medium
-    types: [tc_kimlik, credit_card]
+    types: [tc_kimlik, credit_card, uk_ids, fr_nir]   # categories and groups
 
   secret_detection:
     action: BLOCK
@@ -601,6 +601,58 @@ rate_limit:
 ```
 
 Full policy reference: [proxy/tamga-policy.yaml](../proxy/tamga-policy.yaml).
+
+### National and tax identifiers
+
+| Category | What it is | Checked by |
+|---|---|---|
+| `tc_kimlik`, `vkn`, `mersis_no`, `passport_tr` | Turkish identity, tax and company number, passport | Check digits; a passport by its format |
+| `uk_nino` | UK National Insurance number | Format and the prefixes that are not issued; it has no check digit |
+| `uk_nhs` | UK NHS number | Check digit |
+| `de_steuer_id` | German tax identification number | Check digit, and how often a digit repeats |
+| `fr_nir` | French social security number (NIR), Corsica included | Two-digit key; a number written without its key is not reported |
+| `es_dni` | Spanish DNI and NIE | Check letter |
+| `it_codice_fiscale` | Italian codice fiscale, with letters in place of digits too (omocodia) | Check letter, month and day |
+| `nl_bsn` | Dutch BSN | Check digit |
+| `pl_pesel` | Polish PESEL | Check digit, date |
+| `pt_nif` | Portuguese NIF; a company's has the same form | Check digit |
+| `be_national_number` | Belgian national number | Two check digits, date |
+| `se_personnummer` | Swedish personal identity and coordination number | Check digit, date |
+| `eu_vat` | VAT number of an EU state or Northern Ireland (`XI`), with its two capital letters | The state's check digits; a Czech number of 9 or 10 digits, a Latvian person's, a Bulgarian one of 10 digits and some Spanish ones by format only |
+| `ssn`, `npi_number`, `dea_number` | US social security number, health-care provider and DEA number | Format; the last two only after "NPI" or "DEA" |
+
+**The text has to name the number.** Every European identifier is reported
+only when a word for it stands at most 60 characters before or 40 after it,
+in the country's language or in English: "Steuer-ID", "numéro de sécurité
+sociale", `"clientBsn":`. "National ID" and "tax ID" count for the types
+they can mean. One in ten or eleven numbers of the right length passes a
+check digit by chance, so without the word an order number would be
+reported; with it, an order number beside the word "BSN" still can be. The
+exception is an Italian codice fiscale written in one piece, which is
+reported anywhere.
+
+A number that is named and passes the check is reported as that type only,
+not as a card, a Turkish identity or tax number, or a phone number as well.
+A card beside such a word stays a card.
+
+A rule's `types` also takes a group, on its own or among categories:
+
+| Group | Stands for |
+|---|---|
+| `tr_ids` | `tc_kimlik`, `vkn`, `mersis_no`, `passport_tr` |
+| `eu_ids` | `de_steuer_id`, `fr_nir`, `es_dni`, `it_codice_fiscale`, `nl_bsn`, `pl_pesel`, `pt_nif`, `be_national_number`, `se_personnummer`, `eu_vat` |
+| `uk_ids` | `uk_nino`, `uk_nhs` |
+| `us_ids` | `ssn`, `npi_number`, `dea_number` |
+
+A group grows when a release adds an identifier to it. It works in the
+`types` of a rule only: in `output_rules` it matches nothing, and the
+validator warns. A name in `types` that is neither a category nor a group
+loads and matches nothing.
+
+A rule with a `types` list leaves a category it does not name alone: the
+finding is recorded and the request passes. A policy written before these
+categories existed therefore does not act on them until they are added; a
+`pii` rule without `types` acts on all of them.
 
 ### Custom entities
 
