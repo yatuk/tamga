@@ -489,7 +489,7 @@ few other open files. Compared with chat:
   mostly the same text. `action_on_exceed: BLOCK` answers 429, which the
   editor shows as a failed completion.
 - **Latency.** Scanning adds under a millisecond for a short text and grows
-  with its length (about 250 KB a second per core;
+  with its length (about 300 KB of prose a second per CPU;
   [speed](agents.md#speed)). Text a request repeats from the one before is
   answered from memory for ten minutes, which suits completion, where the
   window moves a few characters between requests. The extra latency that

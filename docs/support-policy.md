@@ -37,14 +37,15 @@ The changelog's headings are the record:
 |---|---|---|
 | v0.7.0 | 2026-06-20 | "Initial Public Release" |
 | v0.8.0-rc1 | 2026-07-21 | A changelog entry. `SECURITY.md`: no tag or branch exists for it |
-| v0.9.0 | 2026-10-18 | The one git tag in the repository, and the first release `SECURITY.md` names as built by the release workflow |
-| Unreleased | to 2026-11-29 in this checkout | Changes on `main` after v0.9.0 |
+| v0.9.0 | 2026-10-18 | The first git tag in the repository, and the first release `SECURITY.md` names as built by the release workflow |
+| v0.10.0 | 2026-12-17 | |
+| v0.10.1 | 2026-12-20 | |
+| v0.10.2 | 2026-12-23 | |
+| v0.10.3 | 2026-12-25 | |
 
-That is three dated versions between June and October 2026, one of them a
-tag. As of 2026-12-17, the date of this page, no release has followed
-v0.9.0, and the last commit in this checkout is dated 2026-11-29. It is what
-happened, not a schedule: no document in the repository promises a release
-interval or a date, and one should not be inferred.
+As of 2026-12-26 that is seven dated versions since June 2026, five of them
+tags. It is what happened, not a schedule: no document in the repository
+promises a release interval or a date, and one should not be inferred.
 
 ## Which version gets fixes
 
@@ -57,10 +58,9 @@ next release; nothing is backported to an older release.
 | The latest release | until the next release |
 | Anything older | no: update |
 
-So a deployment that stays on v0.9.0 receives no fix once the next
-release exists. `SECURITY.md` lists, under "Fixed on `main`
-(unreleased)", what an internal review found and which versions it
-affected; read it before you decide to stay on a tag.
+So a deployment that stays on an older release receives no fix.
+`SECURITY.md` lists, under "Fixed in v0.9.0", what an internal review found
+and which versions it affected.
 
 ## Reading the changelog
 
@@ -90,12 +90,13 @@ this before an upgrade:
 
 ## Pinning a version and verifying it
 
-- From source: `git fetch --tags && git checkout v0.9.0`. A tag can be moved;
+- From source: `git fetch --tags && git checkout v0.10.3`. A tag can be moved;
   note the commit it names.
-- Images: v0.9.0 has five images, pullable without logging in at the tag
-  `v0.9.0` (`ghcr.io/yatuk/tamga` and four siblings,
-  [Kubernetes](kubernetes.md#images)). Changes after it need your own build. A
-  release made by the workflow names each image by digest in
+- Images: each release has five images, pullable without logging in at its
+  tag (`ghcr.io/yatuk/tamga` and four siblings,
+  [Kubernetes](kubernetes.md#images)). Changes after the last
+  release need your own build. A release made by the workflow names each
+  image by digest in
   `image-digests_<version>.txt`; use the digest, not the tag. There is no
   `latest` tag, and the images are `linux/amd64` only. Helm values take
   `image.tag` and `image.digest` ([Kubernetes](kubernetes.md#images)).
@@ -104,7 +105,7 @@ this before an upgrade:
   changelog section. Each file has a keyless Sigstore bundle, and
   `SHA256SUMS` is signed. [Verifying a release](verifying-a-release.md) has
   the commands and the identity to require (the workflow file and the tag).
-  The repository holds no record of the commands run against v0.9.0; if
+  The repository holds no record of the commands run against a release; if
   one fails, it is a defect to report.
 - Offline: [Air-gapped installation](air-gapped.md) packs a pinned set, and
   its `SHA256SUMS` shows that the bytes did not change, not who made them.

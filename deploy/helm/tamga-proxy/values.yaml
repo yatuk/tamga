@@ -1,8 +1,8 @@
 # This chart deploys the proxy only. PostgreSQL, Redis, the analyzer, NATS and
 # the console are not part of it; point the proxy at them with the values below.
 
-# The default is the release image of the chart's appVersion (v0.9.0). For later
-# changes, build one from proxy/Dockerfile, push it to a registry your cluster
+# The default is the release image of the chart's appVersion. For later changes,
+# build one from proxy/Dockerfile, push it to a registry your cluster
 # can pull from, and set repository and tag.
 image:
   repository: ghcr.io/yatuk/tamga
