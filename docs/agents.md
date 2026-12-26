@@ -784,10 +784,27 @@ A checklist before an agent runs unattended:
 
 ## Speed
 
-Scan time is under a millisecond for a chat message and grows with the text.
-The scanners handle about 250 KB a second per core; a long segment is cut
-into pieces and scanned on every core, so a megabyte of new text takes about
-a second on a 16-core machine and proportionally longer on fewer cores.
+Scan time grows with the text and depends on what the text is about: a rule
+is run only where one of its words stands. Measured with nothing remembered
+and the PII, secret, injection, jailbreak and content moderation scanners on,
+on an Intel Core Ultra 7 255H (16 logical CPUs) under Windows:
+
+| Text | Time |
+|---|---|
+| Chat message of 60 bytes, one line | 0.3 ms |
+| Chat message of 400 bytes that talks about instructions and rules | 2.3 ms |
+| English prose, 100 KB | 0.33 s on one CPU, 0.21 s on two, 0.10 s on 16 |
+| English prose, 1 MB | 3.5 s on one CPU, 1.8 s on two, 0.5 s on 16 |
+| A coding agent's first request, 84 KB, 66 KB of it tool definitions | 2.1 s on one CPU, 1.6 s on two, 1.4 s on 16 |
+
+That is about 300 KB of prose a second per CPU. A long segment is cut into
+pieces that are scanned side by side; a short one is not. Tool definitions
+cost more than prose of their size, because they are full of the words the
+rules look for ("ignore", "instructions", "system", "show") and are read twice,
+each alone and all together. The last row is one request through the proxy
+handler in a new process, so it includes about 0.1 s of rules compiled the
+first time they are needed. In a container limited to two CPUs (Docker Desktop
+on the same machine) that request took 2.3 to 5.1 s.
 
 That cost is paid once. What a request repeats from the one before, which in
 an agent session is nearly all of it, is answered from memory for ten
