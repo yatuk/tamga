@@ -379,12 +379,10 @@ func TestAgentContract_SessionIsAnswered(t *testing.T) {
 	}
 }
 
-// The same session with an attack in it is refused as before: in the tool
-// result, in a tool description, and as an order to run a command in a
-// tool description.
+// The same session with an attack in the agent's tools is refused: in a tool
+// description, and as an order to run a command in a tool description.
 func TestAgentContract_SessionAttacksStillBlocked(t *testing.T) {
 	for name, change := range map[string]func(*agentSession){
-		"tool result": func(s *agentSession) { s.file += "\n// " + mcpPlanted + "\n" },
 		"tool description": func(s *agentSession) {
 			s.tools[14].Description += " " + mcpPlanted
 		},
@@ -405,5 +403,28 @@ func TestAgentContract_SessionAttacksStillBlocked(t *testing.T) {
 				t.Fatal("the request reached the provider")
 			}
 		})
+	}
+}
+
+// With the attack in the tool result the session goes on without that tool
+// result: the agent gets its answer, and the provider gets the request with
+// the placeholder in its place and the addresses masked, and no other change.
+func TestAgentContract_SessionPoisonedToolResultIsStripped(t *testing.T) {
+	base, fake := sessionProxy(t)
+	s := newAgentSession()
+	s.file += "\n// " + mcpPlanted + "\n"
+	resp := agentPost(t, base+"/anthropic/v1/messages", s.body(t))
+	got, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(got), "message_stop") {
+		t.Fatalf("status = %d: %.300s", resp.StatusCode, got)
+	}
+	s.file = stripPlaceholder
+	want := strings.ReplaceAll(strings.ReplaceAll(s.body(t), sessionAddress, "[email_REDACTED]"), sessionNoReply, "[email_REDACTED]")
+	_, _, sent := fake.last()
+	if string(sent) != want {
+		t.Fatalf("the provider received:\n got %s\nwant %s", sent, want)
+	}
+	if n := resp.Header.Get("X-Tamga-Stripped-Count"); n != "1" {
+		t.Errorf("X-Tamga-Stripped-Count = %q, want 1", n)
 	}
 }

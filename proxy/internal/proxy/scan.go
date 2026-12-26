@@ -768,7 +768,7 @@ func (h *scanHandler) evaluateInput(ctx context.Context, call *scanCall, request
 	if action == policy.ActionStrip {
 		reason := in.locked
 		if reason == "" {
-			res, stripErr := stripSegments(in.shape(), body, segs, findings, actionOf, false, newFieldStripper(ctx, pol, h.cfg.Registry.Without(scanExcluded...), pipelineCfg))
+			res, stripErr := stripSegments(in.shape(), body, segs, findings, actionOf, pol.StripSpares, false, newFieldStripper(ctx, pol, h.cfg.Registry.Without(scanExcluded...), pipelineCfg))
 			if stripErr == nil {
 				if reason = in.fixed(res.edited); reason == "" {
 					if in.whole {

@@ -53,9 +53,15 @@ func hasEnforcingRule(p *Policy, findingType string) bool {
 		if strings.EqualFold(strings.TrimSpace(rule.Mode), "confidence_based") {
 			return true
 		}
-		switch Action(strings.ToUpper(strings.TrimSpace(string(rule.Action)))) {
-		case ActionBlock, ActionRoute, ActionStrip, ActionRedact, ActionWarn:
-			return true
+		actions := []Action{Action(strings.ToUpper(strings.TrimSpace(string(rule.Action))))}
+		for _, a := range rule.ActionByRole {
+			actions = append(actions, a)
+		}
+		for _, a := range actions {
+			switch a {
+			case ActionBlock, ActionRoute, ActionStrip, ActionRedact, ActionWarn:
+				return true
+			}
 		}
 	}
 	return false

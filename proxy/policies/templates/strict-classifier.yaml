@@ -9,7 +9,7 @@
 # What it adds: every request's user and tool text that the rules did not
 # block is also read by the classifier, a local model, and a score of
 # 0.9995 or more is an `injection` finding of category `classifier`, which
-# the `injection` rule below blocks. Measured on the repository's sets
+# the `injection` rule below blocks, or strips in a tool result. Measured on the repository's sets
 # (docs/benchmarks/README.md, "Reducing the classifier's false
 # positives"), 0.9995 adds 11.5 points of recall over the rules on the
 # model-written control half and 24.4 on the benchmark's held-out half,
@@ -47,10 +47,13 @@ rules:
     sensitivity: low
     types: [aws_access_key, aws_secret_key, aws_secret_key_broad, github_token, openai_key, anthropic_key, private_key, stripe_key, connection_string, connection_string_password, jwt_token, dotenv_secret, slack_webhook, slack_token, google_api_key, twilio_sid, basic_auth, password, generic_api_key, azure_storage_key, gitlab_token, npm_token, sendgrid_key, mailchimp_key, square_token, discord_bot_token, telegram_bot_token, pypi_token, artifactory_key, url_credentials]
 
-  # Blocks the classifier's findings too: they are injection findings of
-  # severity high.
+  # Covers the classifier's findings too: they are injection findings of
+  # severity high. In a tool result or a document the piece of text is
+  # replaced by a placeholder, as in the shipped policy; anywhere else the
+  # request is blocked.
   injection:
     action: BLOCK
+    action_by_role: {tool: STRIP}
     sensitivity: medium
     notify:
       - channel: slack
