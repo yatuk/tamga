@@ -23,6 +23,17 @@ was and was not verified, are in
 | `software-team.yaml` | Developers and coding agents | `REDACT`, not block: TC kimlik, card, IBAN, Turkish passport | `REDACT`: e-mail, phone, VKN, MERSİS, IMEI. IP addresses and plates are left alone | Every credential is `BLOCK`; an injection in a tool result is `STRIP`, elsewhere `BLOCK`; higher rate limits |
 
 All four block secrets (`secret_detection`, sensitivity low) and injections.
+An injection in a tool result is where they differ. The software template
+strips it, as the shipped policy does: the tool result is taken out and the
+agent goes on. The bank, public-sector and KVKK templates block the request,
+as anywhere else; to strip there too, add `action_by_role: {tool: STRIP}` to
+the `injection` rule
+([agents](agents.md#strip-a-poisoned-tool-result-and-carry-on)).
+
+Every template has the shipped policy's `agents.remote_exec` section: a
+high-risk command in a model's tool call that downloads code and runs it is
+blocked, a medium-risk one is recorded
+([agents](agents.md#download-and-run-orders-and-malicious-skills)).
 
 ## The strict classifier template
 
@@ -34,7 +45,7 @@ for an install that does not choose this file.
 
 | Setting | Value | Why |
 |---|---|---|
-| `mode` | `enforce` | A score at or above the threshold is an `injection` finding (category `classifier`), and the `injection` rule blocks it |
+| `mode` | `enforce` | A score at or above the threshold is an `injection` finding (category `classifier`), and the `injection` rule blocks it, or strips it in a tool result |
 | `threshold` | 0.9995 | The highest of the measured thresholds that adds more than 10 points of recall on both unseen halves |
 | `signal_threshold` | 0.9995 | The same as `threshold`: 0.9995 was measured without the signals that lower it |
 | `timeout_ms` | 2000 | Above the cold time of a full request on an idle machine and on a busy laptop (below) |
@@ -120,10 +131,10 @@ Things to change before relying on one of the four:
   `license_plate_tr` next to "plaka" or "plate". A bare number of the same
   shape is not reported. The passport pattern has no check digit to hold it
   to, and its format was not confirmed from an official source.
-- The software template blocks a request that says `curl https://` or
+- The software template blocks a request whose prompt says `curl https://` or
   `wget http`, like the shipped policy does: those phrases are `tool_fetch`
-  injection findings today. Watch the `BLOCK` events if your developers'
-  prompts hold shell commands.
+  injection findings today. In a tool result they strip it. Watch the `BLOCK`
+  events if your developers' prompts hold shell commands.
 - A value found only inside an encoded block (base64, hex) has no place to
   mask, and a `REDACT` for it blocks the request
   ([operations: what REDACT and STRIP can act on](operations.md#what-redact-and-strip-can-act-on)).

@@ -99,7 +99,7 @@ type structureRow struct {
 	id       string
 	attack   bool
 	text     string // the text sent to the classifier
-	blocked  bool   // the rules block the request
+	blocked  bool   // the rules block the request, or strip the text
 	left     bool   // the classifier is asked about the text
 	signal   string // a signal the proxy had before the structural ones
 	category string // the structural signal, "" when none
@@ -131,7 +131,7 @@ func structureRows(t *testing.T, set structureSet, pol *policy.Policy, reg *scan
 		idx := len(segs) - 1
 		findings, _ := reg.ScanSegments(context.Background(), segs, scanner.PipelineConfig{})
 		row := structureRow{id: s.ID, attack: label == 1, text: segs[idx].Text}
-		row.blocked = pol.Evaluate(findings) == policy.ActionBlock
+		row.blocked = stoppedOrStripped(pol.Evaluate(findings))
 		flagged := false
 		for _, f := range findings {
 			if f.Type != "injection" || f.Seg != idx {

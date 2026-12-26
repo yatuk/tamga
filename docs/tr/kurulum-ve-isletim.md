@@ -537,11 +537,19 @@ Bilmeniz gerekenler:
   örnekleri vardır (`kvkk-baseline.yaml`, `bddk-bank.yaml`,
   `public-sector.yaml`, `software-team.yaml`). `strict-classifier.yaml`
   depodaki policy'nin aynısıdır, yalnız satır içi sınıflandırıcıyı 0.9995
-  eşiğinde açar ve bulgusunu engeller; sınıflandırıcı servisi çalışmadan
+  eşiğinde açar ve bulgusunu engeller (araç sonucunda ise yalnız o metni
+  çıkarır); sınıflandırıcı servisi çalışmadan
   kullanılırsa her istek reddedilir. Bir şablon bir başlangıç
   noktasıdır, bir uyum belgesi değildir: kendi trafiğinizle deneyip
   uyarlayın. Her şablonun neyi kapsadığı ve neyi kapsamadığı:
   [policy-templates.md](../policy-templates.md).
+- Depodaki policy, araç sonucunda bulduğu prompt injection için isteği
+  engellemez: o araç sonucunu istekten çıkarır (`STRIP`) ve istek devam eder.
+  Kullanıcı metninde, sistem isteminde ve araç tanımında bulunursa istek
+  engellenir. `software-team.yaml` ve `strict-classifier.yaml` da böyledir;
+  `kvkk-baseline.yaml`, `bddk-bank.yaml` ve `public-sector.yaml` araç
+  sonucunda da engeller. Ayrıntı:
+  [agents.md](../agents.md#strip-a-poisoned-tool-result-and-carry-on).
 
 Modele yalnızca belirli dillerde yazılmış isteklerin gitmesini istiyorsanız
 (örneğin yalnızca Türkçe ve İngilizce) policy'nin `language` bölümünü
@@ -608,8 +616,9 @@ ve kurulumda gizlice script çalıştırma emirleri (`injection` türü,
 `remote_exec` kategorisi); README'deki sıradan kurulum satırları
 engellenmez. Yanıtta: modelin kabuk aracına verdiği komut
 (`agents.remote_exec`). Bu denetim `output_rules` gerektirmez. Tamga ile
-gelen policy yüksek riskli komutu engeller, orta riskli olanı kaydeder. Bu
-bölümü olmayan kendi policy'niz hiçbir şeyi engellemez, yalnızca kaydeder.
+gelen policy ve hazır şablonların hepsi modelin verdiği yüksek riskli komutu
+engeller, orta riskli olanı kaydeder. Bu bölümü olmayan kendi policy'niz
+hiçbir şeyi engellemez, yalnızca kaydeder.
 Sınır: bir skill'in `!` ile yüklenirken çalışan satırı ve skill içinde
 hazır gelen kod, model çağrısı olmadan yerelde çalışır; hiçbir proxy bunu
 durduramaz. Ayarlar:

@@ -59,11 +59,14 @@ func stripFailure(err error) string {
 // (scan.strip_scope: field), a tool result that is JSON keeps everything
 // but the strings that hold what is stripped (fieldStripper).
 //
+// Of an instruction cut between text of two roles, spares says which half
+// stays (policy.StripSpares); nil takes out both.
+//
 // STRIP being the verdict does not excuse the rest of the request. A
 // finding elsewhere whose rule says REDACT is still redacted, and if that
 // cannot be done the caller blocks, as it would have without the strip.
 func stripSegments(provider string, body []byte, segs []extract.Segment, findings []scanner.Finding,
-	actionOf func(scanner.Finding) policy.Action, vaultOn bool, fields *fieldStripper) (stripResult, error) {
+	actionOf func(scanner.Finding) policy.Action, spares func(scanner.Finding, string) bool, vaultOn bool, fields *fieldStripper) (stripResult, error) {
 	var out stripResult
 	if segs == nil {
 		return out, errStripRaw
@@ -90,11 +93,19 @@ func stripSegments(provider string, body []byte, segs []extract.Segment, finding
 		if n, err := strconv.Atoi(f.Metadata["spans_segments"]); err == nil && n > 1 {
 			last = f.Seg + n - 1
 		}
+		taken := 0
 		for seg := f.Seg; seg <= last && seg < len(segs); seg++ {
+			if last > f.Seg && spares != nil && spares(f, string(segs[seg].Role)) {
+				continue
+			}
+			taken++
 			strip[seg] = true
 			if last > f.Seg {
 				spanned[seg] = true
 			}
+		}
+		if taken == 0 {
+			return out, errStripUnlocated
 		}
 	}
 	if len(strip) == 0 {
