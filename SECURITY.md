@@ -38,8 +38,8 @@ person" means for support is in [Support policy](docs/support-policy.md).
 | Version | Security fixes |
 |---------|-----------|
 | `main` | ✅ |
-| v0.10.3 | ✅ until the next release |
-| v0.10.2, v0.10.1, v0.10.0 and v0.9.0 | ❌ Update to v0.10.3 |
+| v0.11.0 | ✅ until the next release |
+| v0.10.3, v0.10.2, v0.10.1, v0.10.0 and v0.9.0 | ❌ Update to v0.11.0 |
 | v0.8.0-rc1 and earlier (changelog entries; no tag or branch exists) | ❌ Update to `main` |
 
 ## Verifying a Release
@@ -49,7 +49,7 @@ OIDC issuer. For a release file, verify its direct cosign bundle and then the
 signed checksum list:
 
 ```bash
-VERSION=v0.10.3
+VERSION=v0.11.0
 IDENTITY="https://github.com/yatuk/tamga/.github/workflows/release.yml@refs/tags/${VERSION}"
 ISSUER="https://token.actions.githubusercontent.com"
 FILE="tamga_${VERSION}_linux_amd64.tar.gz"

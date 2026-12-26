@@ -52,7 +52,7 @@ nothing. Build the console image with the address the browser reaches the proxy
 at, normally `https://<ingress.proxy.host>`:
 
 ```bash
-docker build -t registry.example.com/yatuk/tamga-dashboard:v0.10.3 \
+docker build -t registry.example.com/yatuk/tamga-dashboard:v0.11.0 \
   --build-arg NEXT_PUBLIC_API_URL=https://tamga.example.com dashboard
 ```
 
