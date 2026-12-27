@@ -9,7 +9,7 @@ son sürümden sonraki değişiklikler
 [CHANGELOG.md](../../CHANGELOG.md) içinde "Unreleased" başlığı altındadır.
 Ayrıntının tamamı İngilizce
 [işletim belgesinde](../operations.md); burada kurulum ve günlük işletim
-için gerekenler var.
+için gerekenler var. Sık sorulan sorular [ayrı bir sayfadadır](sss.md).
 
 Bazı terimleri sahada kullanıldığı gibi İngilizce bıraktık: **proxy** (vekil
 sunucu: uygulama ile model sağlayıcı arasında duran servis), **policy** (kural
