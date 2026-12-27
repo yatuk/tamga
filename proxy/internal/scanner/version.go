@@ -123,7 +123,12 @@ package scanner
 // An answer a build of 1.19.1 stored as clean can hold one of them, which a
 // policy that lists it in output_rules masks or blocks. The address
 // noreply@anthropic.com, exactly that, is no longer an email finding.
-const ScannerVersion = "1.20.0"
+//
+// 1.20.1: tag characters after a black flag are left out as a flag emoji
+// only when they name England, Scotland or Wales; any others are read as
+// text. An answer a build of 1.20.0 stored as clean can hold an instruction
+// this build blocks under output_rules.
+const ScannerVersion = "1.20.1"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{

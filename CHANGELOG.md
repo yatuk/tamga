@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- Text in Unicode tag characters was not read when it was cut into short
+  pieces that each looked like a flag emoji: an instruction hidden that way
+  passed with no finding. Only the flags of England, Scotland and Wales are
+  now left out; any other tag characters after a black flag are read as text
+  and count towards `hidden_text`. Scanner version 1.20.1.
+
 ## v0.11.0 (2026-12-26)
 
 ### Changed

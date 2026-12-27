@@ -835,7 +835,8 @@ or as bytes in runs of variation selectors. Nobody writes a sentence a
 reader cannot see by accident, and the model reads it. It is an ordinary
 `injection` finding, blocked by the shipped policy (stripped in a tool
 result), and what the characters spell is scanned like the rest of the
-request. The flag emoji that are made of tag characters are not counted.
+request. The three flag emoji that are made of tag characters (England,
+Scotland, Wales) are not counted.
 
 Invisible characters with an honest use are never a finding on their own:
 the joiners inside emoji and inside Persian or Indic words, a soft hyphen, a

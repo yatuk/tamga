@@ -39,6 +39,18 @@ const (
 	blackFlag = 0x1F3F4
 )
 
+// flagEmoji reports whether tags, the letters between a black flag and a
+// cancel tag, are one of the three flags Unicode recommends: England,
+// Scotland and Wales. The names are compared whole, because any other few
+// letters in the same place are text, and a sentence can be cut to fit.
+func flagEmoji(tags []byte) bool {
+	switch string(tags) {
+	case "gbeng", "gbsct", "gbwls":
+		return true
+	}
+	return false
+}
+
 // invisible says what the scanners' view does with r: keep it, drop it, or
 // put the ASCII byte repl in its place.
 func invisible(r rune) (drop bool, repl byte) {
@@ -211,8 +223,9 @@ func FindHidden(s string) Hidden {
 	}
 	var tags, selectors []byte
 
-	// A flag emoji is a black flag, up to six tag letters and a cancel
-	// tag. Tags that start like one and do not end like one are text.
+	// A flag emoji is a black flag, the tag letters of one of three names
+	// (flagEmoji) and a cancel tag. Any other tags after a black flag are
+	// text, whether or not a cancel tag ends them.
 	var flagTags []byte
 	var flagSpan HiddenSpan
 	afterFlag := false
@@ -266,12 +279,12 @@ func FindHidden(s string) Hidden {
 			endRun()
 			switch {
 			case r == tagCancel:
-				if !afterFlag || len(flagTags) == 0 {
+				if !afterFlag || !flagEmoji(flagTags) {
 					notAFlag()
 				}
 				flagTags, flagSpan = flagTags[:0], HiddenSpan{}
 				afterFlag = false
-			case afterFlag && len(flagTags) < 6:
+			case afterFlag && len(flagTags) < len("gbeng"):
 				flagTags = append(flagTags, byte(r-tagBase))
 				flagSpan.add(i, end)
 			default:
