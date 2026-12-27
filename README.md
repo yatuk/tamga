@@ -534,7 +534,7 @@ A wider comparison by product class is in [docs/comparison.md](docs/comparison.m
 | [Compliance](docs/compliance/) | KVKK, BDDK, GDPR and OWASP LLM Top 10 mappings |
 | [Threat model](docs/threat-model.md) · [SECURITY.md](SECURITY.md) | Trust boundaries and reporting a vulnerability |
 | [Development](docs/development.md) · [Writing a scanner](docs/scanner-development.md) | Repository layout, local commands |
-| [Kurulum ve işletim](docs/tr/kurulum-ve-isletim.md) | Installation and operations in Turkish |
+| [Kurulum ve işletim](docs/tr/kurulum-ve-isletim.md) · [Sık sorulan sorular](docs/tr/sss.md) | Installation and operations, and the FAQ, in Turkish |
 | [Use cases](docs/use-cases.md) · [FAQ](docs/faq.md) · [Changelog](CHANGELOG.md) | |
 
 ## Contributing
