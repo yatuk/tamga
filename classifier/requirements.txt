@@ -1,5 +1,5 @@
 grpcio==1.86.1
-protobuf>=7.36.2,<8
+protobuf>=7.37.1,<8
 onnxruntime>=1.31.0,<2
 tokenizers>=0.23.3,<1
 numpy>=1.26
