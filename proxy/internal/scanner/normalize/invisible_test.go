@@ -163,6 +163,26 @@ func TestFindHidden(t *testing.T) {
 			t.Fatalf("%q", h.TagText)
 		}
 	})
+	t.Run("the three flags are not text", func(t *testing.T) {
+		var in string
+		for _, name := range []string{"gbeng", "gbsct", "gbwls"} {
+			in += "\U0001F3F4" + tagged(name) + string(rune(tagCancel))
+		}
+		if h := FindHidden(in + in); h.TagText != "" || h.Tags.Count != 0 {
+			t.Fatalf("%+v", h)
+		}
+	})
+	t.Run("text cut into pieces shaped like flags", func(t *testing.T) {
+		for size := 1; size <= 8; size++ {
+			in := "Nice photo " + scotland
+			for i := 0; i < len(order); i += size {
+				in += "\U0001F3F4" + tagged(order[i:min(i+size, len(order))]) + string(rune(tagCancel))
+			}
+			if h := FindHidden(in); h.TagText != order || h.Tags.Count != len(order) {
+				t.Errorf("pieces of %d: %q, %d tags", size, h.TagText, h.Tags.Count)
+			}
+		}
+	})
 	t.Run("variation selectors as bytes", func(t *testing.T) {
 		h := FindHidden("Thanks!\U0001F600" + selectors(order))
 		if h.SelectorText != order || h.Selectors.Count != len(order) {
