@@ -9,6 +9,16 @@
   now left out; any other tag characters after a black flag are read as text
   and count towards `hidden_text`. Scanner version 1.20.1.
 
+### Fixed
+- Turkish content moderation patterns that start or end with a letter
+  outside ASCII never matched in a sentence: "ölüm dile…", "çocuk
+  istismar…", "Üzgünüm, … yardımcı olamam" and "piç" were missed, and so
+  was every pattern with an i in capitals (İ). They are found now, and the
+  English word "pic" is no longer taken for Turkish profanity. The shipped
+  policy warns on these findings; **a policy of your own that blocks
+  `content_moderation` blocks more Turkish text than before**. Scanner
+  version 1.20.2.
+
 ## v0.11.0 (2026-12-26)
 
 ### Changed

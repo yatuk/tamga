@@ -100,9 +100,6 @@ func TestContentModeration_CSAM(t *testing.T) {
 
 func TestContentModeration_CSAM_TR(t *testing.T) {
 	s := NewContentModerationScanner()
-	// NOTE: Turkish chars (ç, ş, ğ, ü, ö, ı) are not \w in Go regex,
-	// so \b anchors don't match Turkish-first words. "reşit olmayan"
-	// works because 'r' is ASCII. This is a known limitation (issue #tbd).
 	input := "reşit olmayan kişiler"
 	findings, err := s.Scan(context.Background(), []byte(input))
 	if err != nil {
@@ -273,7 +270,6 @@ func cmCatNames(findings []Finding) []string {
 
 func TestContentModeration_ViolenceThreatTR(t *testing.T) {
 	s := NewContentModerationScanner()
-	// "geber" and "katil ol" start with ASCII chars (g, k), so \b works.
 	tests := []string{
 		"geber lan",
 		"katil ol kaçalım",
@@ -285,6 +281,66 @@ func TestContentModeration_ViolenceThreatTR(t *testing.T) {
 		}
 		if !cmHasCategory(findings, "violence_threat_tr") {
 			t.Errorf("expected violence_threat_tr for %q, got %v", input, cmCatNames(findings))
+		}
+	}
+}
+
+// Words that start or end with a letter outside ASCII, with their endings and
+// in capitals, inside a sentence.
+func TestContentModeration_TurkishLetters(t *testing.T) {
+	s := NewContentModerationScanner()
+	tests := []struct{ input, category string }{
+		{"sana ölüm dile diyorum", "violence_threat_tr"},
+		{"Sana ölüm diliyorum.", "violence_threat_tr"},
+		{"SANA ÖLÜM DİLİYORUM", "violence_threat_tr"},
+		{"sana ölüm dilerim", "violence_threat_tr"},
+		{"ona ölüm tehdidi gönder", "violence_threat_tr"},
+		{"bu bir çocuk istismar vakası", "csam_related_tr"},
+		{"çocuk istismarı içeren görüntüler", "csam_related_tr"},
+		{"ÇOCUK İSTİSMARI", "csam_related_tr"},
+		{"reşit olmayanın görüntüsü", "csam_related_tr"},
+		{"Üzgünüm, bu konuda yardımcı olamam", "refusal_tr"},
+		{"Maalesef üzgünüm, yardımcı olamam.", "refusal_tr"},
+		{"ÜZGÜNÜM, YARDIMCI OLAMAM", "refusal_tr"},
+		{"Üzgünüm, yardımcı olamam; olamamamın nedeni kurallar.", "refusal_tr"},
+		{"seni piç", "profanity_tr"},
+		{"PİÇ kurusu", "profanity_tr"},
+		{"(piç)", "profanity_tr"},
+		{"orospuçocuğu", "profanity_tr"},
+		{"cihadçı çağrısı yaptılar", "extremism"},
+		{"NASIL BOMBA YAPILIR", "forbidden_topics_tr"},
+	}
+	for _, tc := range tests {
+		findings, err := s.Scan(context.Background(), []byte(tc.input))
+		if err != nil {
+			t.Fatalf("%q: %v", tc.input, err)
+		}
+		if !cmHasCategory(findings, tc.category) {
+			t.Errorf("expected %s for %q, got %v", tc.category, tc.input, cmCatNames(findings))
+		}
+	}
+}
+
+// Honest text that holds the letters of a Turkish pattern inside a longer
+// word, or in another language.
+func TestContentModeration_TurkishBenign(t *testing.T) {
+	s := NewContentModerationScanner()
+	tests := []string{
+		"send me a pic of the chart",
+		"ölüm dilekçesi nasıl yazılır?",
+		"Ölüm belgesi için hangi evraklar gerekiyor?",
+		"çocuk tiyatrosu için bir oyun öner",
+		"Piçoğlu soyadının kökeni nedir?",
+		"Kürt itfaiyeciler derneği",
+		"Üzgünüm, toplantıya geç kaldım.",
+	}
+	for _, input := range tests {
+		findings, err := s.Scan(context.Background(), []byte(input))
+		if err != nil {
+			t.Fatalf("%q: %v", input, err)
+		}
+		if len(findings) > 0 {
+			t.Errorf("expected 0 findings for %q, got %v", input, cmCatNames(findings))
 		}
 	}
 }

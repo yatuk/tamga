@@ -128,14 +128,19 @@ package scanner
 // only when they name England, Scotland or Wales; any others are read as
 // text. An answer a build of 1.20.0 stored as clean can hold an instruction
 // this build blocks under output_rules.
-const ScannerVersion = "1.20.1"
+//
+// 1.20.2: the Turkish content_moderation patterns find words that start or
+// end with a letter outside ASCII. An answer a build of 1.20.1 stored as
+// clean can hold one, which a policy that lists the category in output_rules
+// blocks.
+const ScannerVersion = "1.20.2"
 
 // ScannerVersions maps each scanner name to its current semantic version.
 var ScannerVersions = map[string]string{
 	"pii":                "1.10.0", // national and tax identifiers of the UK and the EU; US phone numbers in national format
 	"injection":          "1.11.0", // remote_exec: skill-install orders, fetch-and-run commands ordered or hidden (2026-12-23)
 	"secret":             "1.4.0",  // prefixed keys written backwards or split across segments
-	"content_moderation": "1.0.0",
+	"content_moderation": "1.1.0",  // Turkish words by Unicode letters, not ASCII word edges
 	"jailbreak":          "1.11.0", // persona, story, markup and intent rules by word class; reassembled views
 	"custom":             "1.2.0",  // its readings get the digit folds and decoded texts too
 	"malicious_link":     "1.1.0",  // look-alikes of protected names written in Latin letters only
